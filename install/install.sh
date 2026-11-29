@@ -229,6 +229,14 @@ for _ in $(seq 1 30); do
   [ -S /run/own/helper.sock ] && ss -Hltn "sport = :$PORT" | grep -q . && break
   sleep 0.5
 done
+# Some cloud images (Oracle Cloud's Ubuntu, for one) come with iptables rules
+# that reject everything except SSH. Let the panel through so the setup link
+# works; Project OWN's own firewall takes over from those rules during setup.
+if command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -Eq '^-A INPUT -j (REJECT|DROP)'; then
+  iptables -C INPUT -p tcp --dport "$PORT" -m comment --comment own-setup -j ACCEPT 2>/dev/null || \
+    iptables -I INPUT -p tcp --dport "$PORT" -m comment --comment own-setup -j ACCEPT
+  ok "Let the panel through this server's existing firewall"
+fi
 systemctl is-active --quiet own-helper || fail "the helper didn't start: journalctl -u own-helper"
 systemctl is-active --quiet own-panel || fail "the panel didn't start: journalctl -u own-panel"
 ok "Panel and helper running"
@@ -242,4 +250,19 @@ if [ -f "$STATE_DIR/state.json" ] && grep -q '"role": "owner"' "$STATE_DIR/state
 else
   printf '%sProject OWN is installed.%s\n\n' "$bold" "$reset"
   OWN_PANEL_PORT="$PORT" /usr/local/bin/own setup-link
+fi
+
+# Cloud providers with a firewall of their own: the ports must be opened there too.
+tag=$(cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null || true)
+vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)
+cloud=""; where=""
+case "$tag|$vendor" in
+  "OracleCloud.com|"*) cloud="Oracle Cloud"; where="the Security List of the server's subnet" ;;
+  *"|Amazon EC2") cloud="AWS"; where="the instance's Security Group" ;;
+  *"|Google") cloud="Google Cloud"; where="the VPC firewall rules" ;;
+  "7783-7084-3265-9085-8269-3286-77|"*) cloud="Azure"; where="the Network Security Group" ;;
+esac
+if [ -n "$cloud" ]; then
+  printf '\n%sOne more step:%s this server runs on %s, which has a firewall of its own.\n' "$bold" "$reset" "$cloud"
+  printf 'Open TCP ports %s, 80 and 443 in %s, or the link above won'"'"'t load.\n' "$PORT" "$where"
 fi
