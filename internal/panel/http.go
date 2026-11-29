@@ -244,6 +244,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/sites/{id}/app/env", s.h(s.getSiteAppEnv))
 	m.HandleFunc("PUT /api/sites/{id}/app/env", s.h(s.setSiteAppEnv))
 	m.HandleFunc("GET /api/sites/{id}/logs", s.h(s.siteLogs))
+	m.HandleFunc("POST /api/mcp", s.mcp)
+	m.HandleFunc("GET /api/mcp", s.mcp)
+	m.HandleFunc("DELETE /api/mcp", s.mcp)
 	m.HandleFunc("POST /api/import/cpanel", s.uploadCPanel)
 	m.HandleFunc("POST /api/import/cpanel/{id}/inspect", s.h(s.inspectCPanel))
 	m.HandleFunc("POST /api/import/cpanel/{id}/run", s.h(s.runCPanelImport))
@@ -281,12 +284,12 @@ func (s *Server) audited(r *http.Request, p *principal, action, target string, e
 	}
 	if p != nil {
 		e.Actor, e.Via = p.user.Username, p.via
-	} else {
-		e.Actor, e.Via = "anonymous", "panel"
-	}
 		if p.mcp {
 			e.Via += " via MCP"
 		}
+	} else {
+		e.Actor, e.Via = "anonymous", "panel"
+	}
 	if err != nil {
 		e.Detail = err.Error()
 		if len(e.Detail) > 300 {

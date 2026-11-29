@@ -112,6 +112,8 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 			DBUsers:   []cpanel.DBUser{{Name: "acme_wp", Databases: []string{"acme_wp"}}, {Name: "acme_shop", Databases: []string{"acme_shop"}, NeedsPass: true}}}}
 	case "cpanel.db":
 		res = []helper.ImportedUser{{Name: "acme_wp"}}
+	case "site.logs":
+		res = helper.SiteLog{Log: "php", Text: "PHP Fatal error: Uncaught Error: Call to undefined function wp() in /srv/own/sites/a.example.com/public/index.php:3"}
 	case "offsite.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
 	case "offsite.list":
@@ -1478,4 +1480,148 @@ func TestCPanelImport(t *testing.T) {
 		t.Errorf("an upload without the CSRF token was taken: %d", code)
 	}
 	owner.csrf = csrf
+}
+
+func TestMCP(t *testing.T) {
+	_, _, ts, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "a.example.com", "www": true, "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	siteID := out["siteId"].(string)
+	full := owner.must("POST", "/api/tokens", map[string]any{"name": "assistant"}, 200)["token"].(string)
+	ro := owner.must("POST", "/api/tokens", map[string]any{"name": "looker", "readOnly": true}, 200)["token"].(string)
+
+	rpc := func(token, msg string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", ts.URL+"/api/mcp", strings.NewReader(msg))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out := map[string]any{}
+		json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	call := func(token, name string, args map[string]any) (string, bool) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+		code, out := rpc(token, string(b))
+		res, ok := out["result"].(map[string]any)
+		if code != 200 || !ok {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+		isErr, _ := res["isError"].(bool)
+		return res["content"].([]any)[0].(map[string]any)["text"].(string), isErr
+	}
+	names := func(token string) map[string]bool {
+		t.Helper()
+		_, out := rpc(token, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)
+		got := map[string]bool{}
+		for _, x := range out["result"].(map[string]any)["tools"].([]any) {
+			tool := x.(map[string]any)
+			if tool["inputSchema"].(map[string]any)["type"] != "object" {
+				t.Errorf("%s: its input isn't an object", tool["name"])
+			}
+			got[tool["name"].(string)] = true
+		}
+		return got
+	}
+
+	code, out := rpc(full, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
+	res, _ := out["result"].(map[string]any)
+	if code != 200 || res["protocolVersion"] != "2025-06-18" || res["serverInfo"].(map[string]any)["name"] != "project-own" || res["instructions"] == "" {
+		t.Fatalf("initialize: %d %v", code, out)
+	}
+	if _, out := rpc(full, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}`); out["result"].(map[string]any)["protocolVersion"] != mcpVersions[0] {
+		t.Errorf("an unknown version should get the newest: %v", out)
+	}
+	if code, _ := rpc(full, `{"jsonrpc":"2.0","method":"notifications/initialized"}`); code != 202 {
+		t.Errorf("a notification got %d", code)
+	}
+	if _, out := rpc(full, `{"jsonrpc":"2.0","id":2,"method":"resources/list"}`); out["error"].(map[string]any)["code"] != float64(rpcNoMethod) {
+		t.Errorf("unknown method: %v", out)
+	}
+	if code, _ := rpc(full, `not json`); code != 400 {
+		t.Errorf("not JSON got %d", code)
+	}
+	if code, _ := rpc("", `{"jsonrpc":"2.0","id":1,"method":"ping"}`); code != 401 {
+		t.Errorf("no token got %d", code)
+	}
+	// a browser session can't drive it, even with its CSRF token
+	owner.must("POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}, 403)
+
+	if n := names(full); !n["backup_site"] || !n["site_logs"] || !n["run_doctor"] {
+		t.Errorf("full token's tools: %v", n)
+	}
+	if n := names(ro); n["backup_site"] || n["deploy_site"] || !n["site_logs"] || !n["check_email"] {
+		t.Errorf("read-only token's tools: %v", n)
+	}
+
+	// sites are found by domain, however they're written
+	if text, isErr := call(full, "get_site", map[string]any{"site": "https://www.A.example.com/"}); isErr || !strings.Contains(text, siteID) {
+		t.Errorf("get_site: %v %s", isErr, text)
+	}
+	if text, isErr := call(ro, "site_logs", map[string]any{"site": "a.example.com", "log": "php"}); isErr || !strings.Contains(text, "undefined function wp()") {
+		t.Errorf("site_logs: %v %s", isErr, text)
+	}
+	if text, isErr := call(full, "get_site", map[string]any{"site": "nope.example.com"}); !isErr || !strings.Contains(text, "no site") {
+		t.Errorf("an unknown site: %v %s", isErr, text)
+	}
+	if _, out := rpc(full, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"rm_rf","arguments":{}}}`); out["error"] == nil {
+		t.Error("an unknown tool was accepted")
+	}
+	// deploys: the webhook secret stays with people; a rollback needs an
+	// earlier release (the fake server has only one)
+	d := owner.must("PUT", "/api/sites/"+siteID+"/deploy", map[string]any{"repo": "git@github.com:me/app.git", "branch": "main", "auto": true}, 200)
+	if text, isErr := call(full, "deploy_status", map[string]any{"site": "a.example.com"}); isErr || !strings.Contains(text, "git@github.com:me/app.git") || strings.Contains(text, d["webhookSecret"].(string)) {
+		t.Errorf("deploy_status: %v %s", isErr, text)
+	}
+	if text, isErr := call(full, "rollback_deploy", map[string]any{"site": "a.example.com"}); !isErr || !strings.Contains(text, "no earlier release") {
+		t.Errorf("rollback with nothing to go back to: %v %s", isErr, text)
+	}
+
+	// changes: not with the read-only token, even asked for by name, nor
+	// through the API itself
+	if text, _ := call(ro, "backup_site", map[string]any{"site": "a.example.com"}); !strings.Contains(text, "can look but not change") {
+		t.Errorf("read-only backup_site: %s", text)
+	}
+	looker := newClient(t, ts.URL)
+	looker.auth = ro
+	looker.must("GET", "/api/sites/"+siteID, nil, 200)
+	looker.must("POST", "/api/sites/"+siteID+"/backups", nil, 403)
+	if text, isErr := call(full, "backup_site", map[string]any{"site": "a.example.com"}); isErr || !strings.Contains(text, `"status":"done"`) {
+		t.Errorf("backup_site: %v %s", isErr, text)
+	}
+	marked := false
+	for _, e := range owner.must("GET", "/api/audit", nil, 200)["list"].([]any) {
+		m := e.(map[string]any)
+		if m["action"] == "backup.run" && m["via"] == "token:assistant via MCP" {
+			marked = true
+		}
+	}
+	if !marked {
+		t.Error("the backup isn't in the activity log as made through MCP")
+	}
+
+	// a member's token sees only their sites, and no admin tools
+	owner.must("POST", "/api/users", map[string]any{"username": "dev", "password": "dev password 1234", "role": "member"}, 200)
+	dev := newClient(t, ts.URL)
+	lo := dev.must("POST", "/api/login", map[string]string{"username": "dev", "password": "dev password 1234"}, 200)
+	dev.csrf = lo["csrf"].(string)
+	devTok := dev.must("POST", "/api/tokens", map[string]any{"name": "dev assistant"}, 200)["token"].(string)
+	if n := names(devTok); n["run_doctor"] || n["recent_activity"] || !n["list_sites"] {
+		t.Errorf("member's tools: %v", n)
+	}
+	if text, isErr := call(devTok, "get_site", map[string]any{"site": "a.example.com"}); !isErr || strings.Contains(text, siteID) {
+		t.Errorf("a member reached a site they weren't given: %s", text)
+	}
+
+	_, out = rpc(full, `{"jsonrpc":"2.0","id":5,"method":"prompts/get","params":{"name":"troubleshoot_site","arguments":{"site":"a.example.com","problem":"error 500"}}}`)
+	if msg := fmt.Sprint(out["result"]); !strings.Contains(msg, "a.example.com") || !strings.Contains(msg, "error 500") {
+		t.Errorf("prompt: %v", out)
+	}
 }
