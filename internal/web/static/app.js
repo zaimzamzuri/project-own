@@ -379,7 +379,7 @@ function loginView() {
       render();
     } catch (e2) { err.show(e2); btn.disabled = false; }
   } }, field('Username', user), field('Password', pass), codeField, err, h('div', { class: 'actions' }, btn));
-  box.append(h('div', { class: 'card' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Project OWN'),
+  box.append(h('div', { class: 'card' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
     h('h1', {}, 'Sign in'), form));
   setTimeout(() => user.focus(), 0);
   return box;
@@ -424,7 +424,7 @@ async function shell(r) {
     ? h('div', { class: 'sep' })
     : h('a', { href: '#/' + n[0], class: (r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin'))) ? 'active' : '' }, n[1])));
   const out = h('button', { class: 'link', onclick: async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; render(); } }, 'Sign out');
-  const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Project OWN'), nav,
+  const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav,
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, backups: backupsView,

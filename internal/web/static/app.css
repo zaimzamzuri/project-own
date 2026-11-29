@@ -32,6 +32,7 @@ code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; f
 .side { background: var(--surface); border-right: 1px solid var(--border); padding: 1rem .75rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; padding: .2rem .5rem 1rem; }
 .brand img { width: 26px; height: 26px; }
+.brand small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: .01em; line-height: 1.2; }
 .nav a { display: block; padding: .45rem .65rem; border-radius: 8px; color: var(--text); text-decoration: none; margin: 1px 0; }
 .nav a:hover { background: var(--surface-2); }
 .nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
