@@ -192,7 +192,7 @@ func applyOLS(ctx context.Context, c ols.Config, log *logBuf) error {
 		sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart")
 		return errors.New("the web server stopped after the change, so the old settings are back")
 	}
-	log.Printf("Web server settings applied for %d site(s)", len(c.Sites))
+	log.Printf("Web server settings applied for %s", count(len(c.Sites), "site", "sites"))
 	return nil
 }
 

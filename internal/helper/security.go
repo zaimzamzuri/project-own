@@ -191,7 +191,7 @@ func configureFail2ban(ctx context.Context, panelPort int, log *logBuf) error {
 	if r, err := sysx.Run(ctx, time.Minute, nil, "systemctl", "restart", "fail2ban"); err != nil {
 		return fmt.Errorf("fail2ban didn't restart: %s", sysx.Tail(r.Output, 3))
 	}
-	log.Printf("fail2ban is watching SSH, the panel's sign-in and %d site(s)", len(siteAccessLogs()))
+	log.Printf("fail2ban is watching SSH, the panel's sign-in and %s", count(len(siteAccessLogs()), "site", "sites"))
 	return nil
 }
 
