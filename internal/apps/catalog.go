@@ -37,7 +37,28 @@ type App struct {
 	// Game is set for game servers: they have no site; players connect
 	// straight to a public port.
 	Game *Game `json:"game,omitempty"`
+	// Backup says how the app is backed up.
+	Backup BackupSpec `json:"backup"`
 }
+
+// BackupSpec is how an app is backed up. Unless it has console commands to
+// pause its saving, it stops for the moment of the backup and starts again
+// straight after, so its databases are copied at rest and a restore is a
+// plain copy of files.
+type BackupSpec struct {
+	// Exclude lists folders under the app's folder that backups leave out:
+	// caches, and big libraries that are made again or kept elsewhere.
+	Exclude []string `json:"exclude,omitempty"`
+	// Before and After are console commands for apps that keep running:
+	// flush and pause saving, then resume it.
+	Before []string `json:"-"`
+	After  []string `json:"-"`
+	// Note says, in plain words, what's left out or how it's done.
+	Note string `json:"note,omitempty"`
+}
+
+// Live says whether the app keeps running while it's backed up.
+func (b BackupSpec) Live() bool { return len(b.Before) > 0 }
 
 // Game describes a game server's public side.
 type Game struct {
@@ -178,7 +199,8 @@ var catalog = map[string]*App{
 	"minecraft-java": {
 		Name: "minecraft-java", Title: "Minecraft: Java Edition", Category: "Games",
 		Purpose:  "A Minecraft server for you and your friends on PCs and Macs. Paper (fast, with plugins), plain Vanilla or Fabric (mods).",
-		MemoryMB: 1500, MinMemoryMB: 2048, DiskMB: 1500, Version: "2026.11.1", Homepage: "https://docker-minecraft-server.readthedocs.io",
+		MemoryMB: 1200, MinMemoryMB: 2048, DiskMB: 1500, Version: "2026.11.1", Homepage: "https://docker-minecraft-server.readthedocs.io",
+		Backup:  BackupSpec{Before: []string{"save-off", "save-all flush"}, After: []string{"save-on"}, Note: "It keeps running: saving pauses for the moment of the backup, so nobody is disconnected."},
 		After:   "Add yourself to the players allowed in, from the server's Console: whitelist add YourName, and op YourName to manage it. Then connect in Minecraft with this server's address.",
 		secrets: []string{"rcon_password"},
 		Game: &Game{Port: 25565, Protocol: "tcp", EULA: "https://www.minecraft.net/en-us/eula", Service: "mc", Console: []string{"rcon-cli"}, MinHeapMB: 1024,
@@ -218,8 +240,9 @@ var catalog = map[string]*App{
 	"minecraft-bedrock": {
 		Name: "minecraft-bedrock", Title: "Minecraft: Bedrock Edition", Category: "Games",
 		Purpose:  "A Minecraft server for phones, tablets, Windows, Xbox, PlayStation and Switch. Light enough for a small server.",
-		MemoryMB: 400, MinMemoryMB: 1024, DiskMB: 400, Version: "2026.11.1", Homepage: "https://github.com/itzg/docker-minecraft-bedrock-server",
-		After: "Add yourself to the players allowed in, from the server's Console: allowlist add YourGamertag. Then in Minecraft, under Servers, add this server's address and port.",
+		MemoryMB: 350, MinMemoryMB: 1024, DiskMB: 400, Version: "2026.11.1", Homepage: "https://github.com/itzg/docker-minecraft-bedrock-server",
+		Backup: BackupSpec{Note: "It stops for the moment of the backup, so players are disconnected briefly."},
+		After:  "Add yourself to the players allowed in, from the server's Console: allowlist add YourGamertag. Then in Minecraft, under Servers, add this server's address and port.",
 		Game: &Game{Port: 19132, Protocol: "udp", EULA: "https://www.minecraft.net/en-us/eula", Service: "bedrock", Console: []string{"send-command"},
 			Options: []Option{mcMode, mcDifficulty, mcPlayers, mcName, mcAllow}},
 		compose: `services:
@@ -301,7 +324,8 @@ var catalog = map[string]*App{
 		Name: "jellyfin", Title: "Jellyfin", Category: "Media",
 		Purpose:  "Your own Netflix: stream your films, series and music to TVs, phones and browsers.",
 		MemoryMB: 200, MinMemoryMB: 1536, DiskMB: 2500, Version: "12.4", Homepage: "https://jellyfin.org",
-		After: "Open it and follow its setup. Put your media in the app's media folder (upload it over SFTP or copy it on the server), then add that folder in Jellyfin as /media.",
+		Backup: BackupSpec{Exclude: []string{"cache", "media"}, Note: "The media folder (your films, shows and music) is left out: keep those somewhere else too. Settings, users and watch history are backed up."},
+		After:  "Open it and follow its setup. Put your media in the app's media folder (upload it over SFTP or copy it on the server), then add that folder in Jellyfin as /media.",
 		compose: `services:
   jellyfin:
     image: docker.io/jellyfin/jellyfin:12.4
@@ -396,6 +420,7 @@ var catalog = map[string]*App{
 		Name: "onlyoffice", Title: "OnlyOffice Docs", Category: "Files and office",
 		Purpose:  "Edit Word, Excel and PowerPoint files in the browser, together. Connects to Nextcloud and other file apps.",
 		MemoryMB: 600, MinMemoryMB: 2048, DiskMB: 3200, Version: "10.0.0", Homepage: "https://www.onlyoffice.com",
+		Backup:  BackupSpec{Exclude: []string{"logs"}},
 		After:   "Give the site a free certificate. Then in Nextcloud, install the ONLYOFFICE app and enter this site's address and the secret key below.",
 		Login:   []string{"secret key"},
 		secrets: []string{"jwt_secret"},
@@ -416,6 +441,7 @@ var catalog = map[string]*App{
 		Name: "paperless-ngx", Title: "Paperless-ngx", Category: "Files and office",
 		Purpose:  "Scan your paper documents once, then find any of them in seconds: letters, receipts, contracts.",
 		MemoryMB: 650, MinMemoryMB: 2048, DiskMB: 3800, Version: "3.5.1", Homepage: "https://docs.paperless-ngx.com",
+		Backup:  BackupSpec{Exclude: []string{"consume"}, Note: "The consume folder (files waiting to be read in) is left out."},
 		After:   "Give the site a free certificate, then sign in with the admin account below.",
 		Login:   []string{"admin user", "admin password"},
 		secrets: []string{"admin_password", "secret_key"},
@@ -445,6 +471,7 @@ var catalog = map[string]*App{
 		Name: "immich", Title: "Immich", Category: "Media",
 		Purpose:  "Your own Google Photos: back up the photos and videos from your phone, with faces, places and search.",
 		MemoryMB: 2500, MinMemoryMB: 4096, DiskMB: 4800, Version: "3.4.2", Homepage: "https://immich.app",
+		Backup:  BackupSpec{Exclude: []string{"model-cache", "library/thumbs", "library/encoded-video"}, Note: "Thumbnails, converted videos and the face-recognition models are left out: Immich makes them again."},
 		After:   "Give the site a free certificate. Then open it: the first account you create is the administrator. Install the Immich app on your phone and enter this site's address.",
 		secrets: []string{"db_password"},
 		compose: `services:

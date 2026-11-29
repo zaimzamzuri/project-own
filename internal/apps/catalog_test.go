@@ -88,3 +88,20 @@ func TestGameOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupSpecs(t *testing.T) {
+	for _, a := range All() {
+		for _, ex := range a.Backup.Exclude {
+			top := strings.SplitN(ex, "/", 2)[0]
+			if !strings.Contains(a.compose, "{{.Data}}/"+top+":") || strings.Contains(ex, "..") || strings.HasPrefix(ex, "/") {
+				t.Errorf("%s leaves out %q, which isn't one of its folders", a.Name, ex)
+			}
+		}
+		if a.Backup.Live() && (a.Game == nil || len(a.Game.Console) == 0 || len(a.Backup.After) == 0) {
+			t.Errorf("%s keeps running during backups but has no console to pause and resume saving", a.Name)
+		}
+		if len(a.Backup.Exclude) > 0 && a.Backup.Note == "" && a.Name != "onlyoffice" {
+			t.Errorf("%s leaves folders out of backups without saying so", a.Name)
+		}
+	}
+}
