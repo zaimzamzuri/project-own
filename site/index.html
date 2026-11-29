@@ -32,21 +32,21 @@ html, body { margin: 0; background: var(--bg); color: var(--text); }
 body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
 a { color: var(--accent); }
 .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 18px 0; }
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 18px; padding-bottom: 18px; }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.05rem; color: var(--text); text-decoration: none; }
 .brand img { width: 28px; height: 28px; }
 nav.links { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: .95rem; }
 nav.links a { color: var(--muted); text-decoration: none; }
 nav.links a:hover { color: var(--text); }
-.hero { padding: 56px 0 40px; }
+.hero { padding-top: 56px; padding-bottom: 40px; }
 .hero h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 1rem; max-width: 16ch; }
 .hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 44rem; margin: 0 0 1.8rem; }
-.install { background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 14px 14px 14px 18px; display: flex; align-items: center; gap: 12px; max-width: 46rem; }
+.install { background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 14px 14px 14px 18px; display: flex; align-items: center; gap: 12px; max-width: 56rem; }
 .install code { font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; flex: 1; scrollbar-width: thin; }
 .install code .prompt { color: #7d8590; user-select: none; }
 button.copy { flex: none; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: .9rem; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; }
 button.copy:focus-visible { outline: 2px solid var(--code-text); outline-offset: 2px; }
-.note { font-size: .92rem; color: var(--muted); margin: .9rem 0 0; max-width: 46rem; }
+.note { font-size: .92rem; color: var(--muted); margin: .9rem 0 0; max-width: 56rem; }
 .beta { display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .04em; padding: .15rem .55rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); margin-bottom: 1rem; }
 section { padding: 36px 0; }
 section h2 { font-size: 1.55rem; letter-spacing: -.01em; margin: 0 0 .4rem; }
@@ -163,11 +163,12 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
     <h2>Where it is now</h2>
     <p class="sub">Honest status, so you know what you're getting.</p>
     <div class="two">
-      <div class="card"><h3>Working and tested</h3><ul>
+      <div class="card"><h3>Working today</h3><ul>
         <li>Install, setup wizard and two-factor sign-in</li>
         <li>PHP and static sites, databases, certificates</li>
         <li>Backups and restore, firewall, people and API</li>
-        <li>Tailscale, Cloudflare Tunnel and share links</li>
+        <li>Share links from home, with a QR code</li>
+        <li>Tailscale and Cloudflare Tunnel (new: tested up to signing in to those services)</li>
       </ul></div>
       <div class="card"><h3>Not done yet</h3><ul>
         <li>Node.js, Python and Docker apps</li>

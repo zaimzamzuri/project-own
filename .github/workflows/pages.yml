@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   deploy:
+    # GitHub Pages needs a public repository (on a free account).
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
