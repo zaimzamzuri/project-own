@@ -2,6 +2,25 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.8.0 (2026-11-30)
+
+**Added**
+- **Backups of apps and game servers**, like a site's: on a schedule or by hand, each in its own encrypted store, with a keep rule, restore, offsite copies and the recovery kit.
+  - An app stops for the moment of its backup and starts again straight after, so its databases are copied at rest and a restore is a plain copy of files.
+  - A Minecraft Java server keeps running: its saving pauses for the backup, so nobody is disconnected.
+  - Folders that are made again or kept elsewhere are left out, and the app says so: Immich's thumbnails and converted videos, Jellyfin's media library, caches.
+  - A restore takes a safety backup first, keeps the current files until the restored app runs, and puts them back if it won't start.
+  - Backups start off for web apps, since some hold a lot (such as a photo library) and backups share the disk first, and daily for game servers.
+- **Bringing apps back on a new server**: the recovery kit now lists apps and game servers too, and bringing one back restores its data and saved passwords, gives it a port on the new server and starts it.
+
+**Changed**
+- The panel, website and README say what OWN means: **Open Web Node**, your own server on the open web, run with open software nobody can take away from you.
+- The Minecraft cards show measured memory: about 1.2 GB for Java (with up to 1 GB for the game) and 350 MB for Bedrock.
+
+**Fixed**
+- **On Ubuntu 22.04, backups of real-sized sites were reported as failed** (since v0.1.0), though they were saved. Its restic (0.12) prints a line per file even when asked to be quiet, and the backup's ID comes last; Project OWN kept only the first 64 KB of a command's output, so a site with more than a few thousand files (any WordPress site) lost the ID. It now keeps the start and the end of long output, which also keeps the error lines of long commands that fail. The test sites were small, so this showed only when a Minecraft server was backed up; the backup suite now backs up a site of 5000 files.
+- Bringing a site back on a new server (since v0.5.0) used the newest backup of any kind. If the newest was the safety backup taken before a restore, that is the state the restore had replaced, so the site came back as it was before the restore. Recovery now uses the newest regular backup, and a safety backup only if there's nothing else. Found by the new app backup test.
+
 ## v0.7.0 (2026-11-30)
 
 **Added**
