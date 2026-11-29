@@ -4,146 +4,314 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project OWN</title>
-<meta name="description" content="A free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites, in one line.">
+<meta name="description" content="A free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites and apps, in one line.">
+<meta property="og:title" content="Project OWN: own your whole stack, in one line">
+<meta property="og:description" content="A free, open-source server control panel for Debian and Ubuntu. Sites, databases, backups, Git deploys and remote access, guided step by step.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/dashboard.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
   --bg: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f4; --text: #1b1f24; --muted: #5d6673;
   --border: #dde1e6; --accent: #0f766e; --accent-text: #ffffff; --accent-soft: #e3f4f2;
-  --warn: #9a6700; --warn-soft: #fff4d6; --code-bg: #0d1117; --code-text: #e6edf3;
+  --chart: #0d9488; --warn: #9a6700; --warn-soft: #fff4d6; --good: #1a7f37;
+  --code-bg: #0d1117; --code-text: #e6edf3; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 12px 32px rgba(15,23,42,.08);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111418; --surface: #191d22; --surface-2: #20252b; --text: #e8eaed; --muted: #9aa3ad;
-    --border: #2d333a; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
-    --warn: #e3b341; --warn-soft: #33290f; --code-bg: #0b0e12; --code-text: #e6edf3;
+    --bg: #0f1215; --surface: #171b20; --surface-2: #1f242a; --text: #e8eaed; --muted: #9aa3ad;
+    --border: #2a3038; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
+    --chart: #1fae9f; --warn: #e3b341; --warn-soft: #33290f; --good: #57c46f;
+    --code-bg: #0a0d10; --code-text: #e6edf3; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #111418; --surface: #191d22; --surface-2: #20252b; --text: #e8eaed; --muted: #9aa3ad;
-  --border: #2d333a; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
-  --warn: #e3b341; --warn-soft: #33290f; --code-bg: #0b0e12; --code-text: #e6edf3;
+  --bg: #0f1215; --surface: #171b20; --surface-2: #1f242a; --text: #e8eaed; --muted: #9aa3ad;
+  --border: #2a3038; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
+  --chart: #1fae9f; --warn: #e3b341; --warn-soft: #33290f; --good: #57c46f;
+  --code-bg: #0a0d10; --code-text: #e6edf3; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.35);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
 a { color: var(--accent); }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+img { max-width: 100%; height: auto; display: block; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+svg.i { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* header */
 header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 18px; padding-bottom: 18px; }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.05rem; color: var(--text); text-decoration: none; }
 .brand img { width: 28px; height: 28px; }
-nav.links { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: .95rem; }
+nav.links { display: flex; gap: 1.3rem; flex-wrap: wrap; font-size: .95rem; }
 nav.links a { color: var(--muted); text-decoration: none; }
 nav.links a:hover { color: var(--text); }
-.hero { padding-top: 56px; padding-bottom: 40px; }
-.hero h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 1rem; max-width: 16ch; }
-.hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 44rem; margin: 0 0 1.8rem; }
-.install { background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 14px 14px 14px 18px; display: flex; align-items: center; gap: 12px; max-width: 56rem; }
-.install code { font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; flex: 1; scrollbar-width: thin; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding-top: 48px; padding-bottom: 56px; }
+.hero > * { min-width: 0; } /* the install line never wraps; let it scroll instead of widening its column */
+.hero h1 { font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 1rem; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero p.lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 1.6rem; }
+.beta { display: inline-block; font-size: .76rem; font-weight: 700; letter-spacing: .05em; padding: .2rem .6rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); margin-bottom: 1rem; }
+.install { background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 12px 12px 12px 16px; display: flex; align-items: center; gap: 12px; }
+.install code { font: 14.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; flex: 1; scrollbar-width: thin; }
 .install code .prompt { color: #7d8590; user-select: none; }
 button.copy { flex: none; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: .9rem; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; }
 button.copy:focus-visible { outline: 2px solid var(--code-text); outline-offset: 2px; }
-.note { font-size: .92rem; color: var(--muted); margin: .9rem 0 0; max-width: 56rem; }
-.beta { display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .04em; padding: .15rem .55rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); margin-bottom: 1rem; }
-section { padding: 36px 0; }
-section h2 { font-size: 1.55rem; letter-spacing: -.01em; margin: 0 0 .4rem; }
-section > .wrap > p.sub { color: var(--muted); margin: 0 0 1.6rem; max-width: 44rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
-.card h3 { font-size: 1.02rem; margin: 0 0 .35rem; }
+.note { font-size: .9rem; color: var(--muted); margin: .8rem 0 0; }
+.hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.1rem; }
+.chip { font-size: .82rem; padding: .25rem .65rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+.shot { border-radius: 14px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow); background: var(--surface); }
+.shot .bar { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.shot .bar span { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+
+/* sections */
+section { padding: 44px 0; }
+section h2 { font-size: clamp(1.5rem, 3vw, 1.9rem); letter-spacing: -.015em; margin: 0 0 .4rem; }
+section .sub { color: var(--muted); margin: 0 0 1.8rem; max-width: 46rem; }
+.alt { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+/* steps */
+.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: s; }
+.steps li { position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 20px 18px; counter-increment: s; }
+.alt .steps li { background: var(--bg); }
+.steps .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: .8rem; }
+.steps li::after { content: counter(s); position: absolute; top: 16px; right: 18px; font-size: 2rem; font-weight: 800; color: var(--border); line-height: 1; }
+.steps strong { display: block; margin-bottom: .25rem; }
+.steps span { color: var(--muted); font-size: .94rem; }
+
+/* how it fits */
+.flow { display: grid; grid-template-columns: 1fr auto 1.1fr auto 1.4fr; gap: 14px; align-items: center; }
+.col { display: grid; gap: 10px; }
+.node { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+.node b { display: block; font-size: .95rem; }
+.node small { color: var(--muted); font-size: .84rem; line-height: 1.4; display: block; }
+.node .i { color: var(--accent); margin-top: 2px; }
+.node.key { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.arrow { color: var(--muted); display: grid; place-items: center; text-align: center; font-size: .78rem; gap: 4px; }
+.arrow svg { width: 40px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.flow-note { color: var(--muted); font-size: .9rem; margin-top: 1.2rem; }
+
+/* memory chart */
+.mem { display: grid; grid-template-columns: 1.3fr 1fr; gap: 32px; align-items: center; }
+.bars { display: grid; gap: 14px; }
+.bar-row { display: grid; grid-template-columns: 9.5rem 1fr; gap: 12px; align-items: center; }
+.bar-row .name { font-size: .92rem; }
+.bar-row .name small { display: block; color: var(--muted); font-size: .78rem; }
+.track { display: flex; align-items: center; gap: 8px; }
+.fill { height: 18px; background: var(--chart); border-radius: 0 4px 4px 0; }
+.val { font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+.tile .label { font-size: .85rem; color: var(--muted); }
+.tile .value { font-size: 2rem; font-weight: 650; letter-spacing: -.02em; }
+.tile.wide { grid-column: span 2; }
+.chart-note { color: var(--muted); font-size: .85rem; margin-top: 1rem; }
+
+/* features */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+.alt .card { background: var(--bg); }
+.card .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: .7rem; }
+.card h3 { font-size: 1.02rem; margin: 0 0 .3rem; }
 .card p { margin: 0; color: var(--muted); font-size: .95rem; }
-.who .card h3 { color: var(--accent); }
-ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
-ol.steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
-ol.steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .9rem; margin-bottom: .5rem; }
-ol.steps strong { display: block; margin-bottom: .2rem; }
-ol.steps span { color: var(--muted); font-size: .95rem; }
+
+/* gallery */
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+figure { margin: 0; }
+figcaption { color: var(--muted); font-size: .9rem; margin-top: .6rem; }
+
+/* principles, status */
 ul.principles { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-ul.principles li { padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+ul.principles li { padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; }
+.alt ul.principles li { background: var(--bg); }
 ul.principles strong { display: block; }
 ul.principles span { color: var(--muted); font-size: .94rem; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
 .two ul { margin: .4rem 0 0; padding-left: 1.2rem; color: var(--muted); }
-.two li { margin: .2rem 0; }
+.two li { margin: .25rem 0; }
+.cta { text-align: center; padding: 56px 0; }
+.cta h2 { margin-bottom: 1rem; }
+.cta .install { max-width: 720px; margin: 0 auto; text-align: left; }
 footer { border-top: 1px solid var(--border); padding: 26px 0 40px; color: var(--muted); font-size: .92rem; }
 footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: 32px; padding-top: 28px; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  .flow { grid-template-columns: 1fr; }
+  .arrow svg { transform: rotate(90deg); }
+  .mem { grid-template-columns: 1fr; }
+  .gallery { grid-template-columns: 1fr; }
+}
 @media (max-width: 560px) {
   nav.links { display: none; }
-  .hero { padding-top: 28px; }
+  .steps { grid-template-columns: 1fr; }
   .install { flex-direction: column; align-items: stretch; }
   button.copy { align-self: flex-end; }
+  .bar-row { grid-template-columns: 7.5rem 1fr; }
 }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15h4.5"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.4-3.1 8.2-7.5 9.5-4.4-1.3-7.5-5.1-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M16.2 10.1C13 11.5 8.5 11 6 16"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l3 2"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.3c2.3.3 3.9 1.9 4.5 4.7"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.5h2"/></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 40 16"><path d="M2 8h34M30 3l6 5-6 5"/></symbol>
+  </defs>
+</svg>
+
 <header class="wrap top">
   <a class="brand" href="./"><img src="icon.svg" alt="">Project OWN</a>
   <nav class="links" aria-label="Main">
+    <a href="#how">How it works</a>
     <a href="#features">Features</a>
-    <a href="#who">Who it's for</a>
-    <a href="#principles">Principles</a>
+    <a href="#screens">Screenshots</a>
     <a href="https://github.com/zaimzamzuri/project-own">GitHub</a>
   </nav>
 </header>
 
 <main>
 <div class="wrap hero">
-  <span class="beta">EARLY BETA</span>
-  <h1>Own your whole stack, in one line.</h1>
-  <p class="lead">A free, open-source control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites. Then a step-by-step panel walks you through the rest.</p>
-  <div class="install">
-    <code id="cmd"><span class="prompt">$ </span>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code>
-    <button class="copy" type="button" id="copy">Copy</button>
+  <div>
+    <span class="beta">EARLY BETA · FREE AND OPEN SOURCE</span>
+    <h1>Own your whole stack, <em>in one line.</em></h1>
+    <p class="lead">A free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites. A step-by-step panel walks you through the rest.</p>
+    <div class="install">
+      <code id="cmd"><span class="prompt">$ </span>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code>
+      <button class="copy" type="button" data-copy="curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash">Copy</button>
+    </div>
+    <p class="note">Debian 12 or 13, Ubuntu 22.04 or 24.04 · amd64 or arm64 · 1 GB of memory is enough. Early version: try it on a spare machine first.</p>
+    <div class="hero-chips"><span class="chip">No licence fees</span><span class="chip">No tracking</span><span class="chip">AGPL-3.0</span><span class="chip">Works behind a home router</span></div>
   </div>
-  <p class="note">For Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64. No curl? Run <code>apt install curl</code> first. This is an early version: try it on a spare machine before you trust it with real sites.</p>
+  <div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/dashboard.webp" width="1280" height="800" alt="The Project OWN dashboard: memory and disk meters, sites, and a list of things that need attention"></div>
 </div>
 
-<section>
+<section class="alt" id="how">
   <div class="wrap">
     <h2>From a blank server to a live site</h2>
     <p class="sub">No config files, no copying commands from forums. Each step says what happens and what to do next.</p>
     <ol class="steps">
-      <li><strong>Run one line</strong><span>The installer checks the server, installs only the panel and prints a one-time link.</span></li>
-      <li><strong>Open the link</strong><span>Create your account and turn on two-factor sign-in with your phone.</span></li>
-      <li><strong>Pick a starting set</strong><span>WordPress, Laravel, static sites or the bare minimum, with the memory each one needs shown up front.</span></li>
-      <li><strong>Add your site</strong><span>Type the domain. It gets its own space, PHP, database if you want, and a free certificate.</span></li>
+      <li><div class="ic"><svg class="i"><use href="#i-terminal"/></svg></div><strong>Run one line</strong><span>The installer checks the server, installs only the panel and prints a one-time link.</span></li>
+      <li><div class="ic"><svg class="i"><use href="#i-qr"/></svg></div><strong>Open the link</strong><span>Create your account and scan a QR code to turn on two-factor sign-in.</span></li>
+      <li><div class="ic"><svg class="i"><use href="#i-box"/></svg></div><strong>Pick a starting set</strong><span>WordPress, Laravel, static sites or the bare minimum, with the memory each needs shown first.</span></li>
+      <li><div class="ic"><svg class="i"><use href="#i-globe"/></svg></div><strong>Add your site</strong><span>Type the domain. It gets its own space, PHP, a database if you want, and a free certificate.</span></li>
     </ol>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>How it fits together</h2>
+    <p class="sub">Two small programs and the software you picked. The part you talk to has no special rights; only a tiny helper can change the system, and only in ways it knows.</p>
+    <div class="flow">
+      <div class="col">
+        <div class="node"><svg class="i"><use href="#i-monitor"/></svg><div><b>Your browser</b><small>The panel, from anywhere</small></div></div>
+        <div class="node"><svg class="i"><use href="#i-phone"/></svg><div><b>Your phone</b><small>Over Tailscale, by QR code</small></div></div>
+        <div class="node"><svg class="i"><use href="#i-git"/></svg><div><b>GitHub or CI</b><small>Webhooks and API tokens</small></div></div>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg><use href="#i-arrow"/></svg>HTTPS</div>
+      <div class="col">
+        <div class="node key"><svg class="i"><use href="#i-users"/></svg><div><b>Panel</b><small>Runs as its own user with no special rights. Sign-in with two-factor, roles, activity log.</small></div></div>
+        <div class="node key"><svg class="i"><use href="#i-lock"/></svg><div><b>Helper</b><small>The only part with root. A fixed list of actions, every input checked, never a shell.</small></div></div>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg><use href="#i-arrow"/></svg>only what you picked</div>
+      <div class="col">
+        <div class="node"><svg class="i"><use href="#i-globe"/></svg><div><b>OpenLiteSpeed and PHP</b><small>Each site its own user and PHP version</small></div></div>
+        <div class="node"><svg class="i"><use href="#i-db"/></svg><div><b>MariaDB and Valkey</b><small>Databases listen only inside the server</small></div></div>
+        <div class="node"><svg class="i"><use href="#i-restore"/></svg><div><b>Backups</b><small>Encrypted restic snapshots</small></div></div>
+        <div class="node"><svg class="i"><use href="#i-shield"/></svg><div><b>Firewall and fail2ban</b><small>Closed by default; guessers get banned</small></div></div>
+      </div>
+    </div>
+    <p class="flow-note">Everything is standard Debian or Ubuntu with ordinary config files. Remove the panel and your sites keep running.</p>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>Small enough for a 1 GB server</h2>
+    <p class="sub">Measured on a real 1 GB Oracle Cloud server with the WordPress set installed and one site. Nothing runs that you didn't pick.</p>
+    <div class="mem">
+      <figure>
+        <div class="bars" role="img" aria-label="Memory per program: MariaDB 102 MB, PHP 79 MB while serving requests, Project OWN 31 MB, OpenLiteSpeed 23 MB">
+          <div class="bar-row" title="MariaDB: 102 MB"><div class="name">MariaDB<small>sizes itself to the server</small></div><div class="track"><div class="fill" style="width:85%"></div><span class="val">102 MB</span></div></div>
+          <div class="bar-row" title="PHP: 79 MB while serving requests"><div class="name">PHP<small>only while busy</small></div><div class="track"><div class="fill" style="width:66%"></div><span class="val">79 MB</span></div></div>
+          <div class="bar-row" title="Project OWN: 31 MB"><div class="name">Project OWN<small>panel and helper</small></div><div class="track"><div class="fill" style="width:26%"></div><span class="val">31 MB</span></div></div>
+          <div class="bar-row" title="OpenLiteSpeed: 23 MB"><div class="name">OpenLiteSpeed<small>the web server</small></div><div class="track"><div class="fill" style="width:19%"></div><span class="val">23 MB</span></div></div>
+        </div>
+        <figcaption class="chart-note">Resident memory per program. A Valkey cache adds about 14 MB.</figcaption>
+      </figure>
+      <div class="tiles">
+        <div class="tile"><div class="label">In use, everything included</div><div class="value">335 MB</div></div>
+        <div class="tile"><div class="label">Still free</div><div class="value">617 MB</div></div>
+        <div class="tile wide"><div class="label">That 335 MB includes the cloud provider's own agents. On the same server, every live test passed: sites, databases, backups and restores, remote access.</div></div>
+      </div>
+    </div>
   </div>
 </section>
 
 <section id="features">
   <div class="wrap">
     <h2>What it does today</h2>
-    <p class="sub">Small enough for a 1 GB server, and nothing runs that you didn't pick.</p>
+    <p class="sub">Everything is optional and off until you pick it.</p>
     <div class="grid">
-      <div class="card"><h3>Only what you choose</h3><p>OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, a Valkey cache and backups. Each card shows its measured memory and disk use before you install it.</p></div>
-      <div class="card"><h3>Sites kept apart</h3><p>Each site has its own Linux user and folder, and its PHP runs as that user. A deleted site waits in a bin for 7 days.</p></div>
-      <div class="card"><h3>Free certificates</h3><p>Let's Encrypt certificates for every site, renewed by themselves.</p></div>
-      <div class="card"><h3>Backups with easy restore</h3><p>Encrypted snapshots on a schedule. A restore takes a safety snapshot first and puts the site back by itself if it breaks.</p></div>
-      <div class="card"><h3>Reach it from anywhere</h3><p>Tailscale for your own devices, Cloudflare Tunnel for public sites from home without opening ports, and share links with a QR code for your phone.</p></div>
-      <div class="card"><h3>A firewall that can't lock you out</h3><p>Everything is closed except what you use. If a change cuts you off, it undoes itself after 90 seconds.</p></div>
-      <div class="card"><h3>Teams and an API</h3><p>Owners, admins and members with access to chosen sites. Everything the panel does is in a JSON API with limited tokens.</p></div>
-      <div class="card"><h3>Doctor and activity log</h3><p>A check-up of the server with the fix for each problem, and a record of who did what.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-box"/></svg></div><h3>Only what you choose</h3><p>OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey, backups, security and remote access. Each shows its memory before you install it.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-globe"/></svg></div><h3>Sites kept apart</h3><p>Each site has its own Linux user, folder and PHP version, a free certificate, and a bin that keeps it 7 days after deleting.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-git"/></svg></div><h3>Deploy from Git</h3><p>Connect GitHub, GitLab or Gitea. Deploy on every push, build as the site's user, switch with no downtime, roll back in one click.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-restore"/></svg></div><h3>Backups with easy restore</h3><p>Encrypted snapshots on a schedule. A restore takes a safety copy first and undoes itself if the site breaks.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-wifi"/></svg></div><h3>Reach it from anywhere</h3><p>Tailscale for your devices, Cloudflare Tunnel for public sites from home, and share links with a QR code for your phone.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><h3>Security built in</h3><p>A firewall that can't lock you out, fail2ban against password guessing, two-factor sign-in and an activity log.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-upload"/></svg></div><h3>SFTP for site files</h3><p>Upload with FileZilla or WinSCP. Each site gets its own sign-in, files only, with no shell.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Teams and an API</h3><p>Owners, admins and members with access to chosen sites. Everything the panel does is in a JSON API.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-pulse"/></svg></div><h3>Doctor and updates</h3><p>A check-up with the fix for each problem, an email-sending check, and one-click updates of the panel itself.</p></div>
     </div>
   </div>
 </section>
 
-<section id="who" class="who">
+<section class="alt" id="screens">
+  <div class="wrap">
+    <h2>A look inside</h2>
+    <p class="sub">Plain words, one step at a time. Light and dark mode follow your device.</p>
+    <div class="gallery">
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/packages.webp" width="1280" height="800" loading="lazy" alt="The Packages page: cards for each piece of software with its memory and disk use"></div><figcaption>Pick only what you need; each card shows its measured memory.</figcaption></figure>
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/site.webp" width="1280" height="800" loading="lazy" alt="A site's page: deploy from Git, upload files over SFTP, and a share link with a QR code"></div><figcaption>A site: deploy from Git, upload over SFTP, share with a QR code.</figcaption></figure>
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/remote.webp" width="1280" height="800" loading="lazy" alt="The Remote access page with Tailscale and Cloudflare Tunnel"></div><figcaption>Remote access for a server at home: no router settings.</figcaption></figure>
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/security.webp" width="1280" height="800" loading="lazy" alt="The Security page: fail2ban watching SSH, panel and WordPress logins"></div><figcaption>Security: password guessers are banned automatically.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="who">
   <div class="wrap">
     <h2>Who it's for</h2>
-    <p class="sub">Anyone who wants to host their own things, without paying for a panel or becoming a Linux expert first.</p>
+    <p class="sub">Anyone who wants to host their own things without paying for a panel or becoming a Linux expert first.</p>
     <div class="grid">
-      <div class="card"><h3>An old PC or laptop at home</h3><p>Give spare hardware a second life as a web server. Remote access works behind a home router, with no port forwarding.</p></div>
-      <div class="card"><h3>Offices and IT departments</h3><p>Host internal sites and tools on your own machines, keep the panel off the internet, and give each team access to only its sites.</p></div>
-      <div class="card"><h3>Developers on cheap servers</h3><p>A small VPS, a fast stack and a clean API, without a monthly licence for the panel itself.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-monitor"/></svg></div><h3>An old PC or laptop at home</h3><p>Give spare hardware a second life as a server. Remote access works behind a home router, with no port forwarding.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Offices and IT departments</h3><p>Host internal sites and tools on your own machines, keep the panel off the internet, and give each team access to only its sites.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-terminal"/></svg></div><h3>Developers on cheap servers</h3><p>A small VPS, a fast stack, Git deploys and a clean API, without a monthly licence for the panel itself.</p></div>
     </div>
   </div>
 </section>
 
-<section id="principles">
+<section class="alt" id="principles">
   <div class="wrap">
     <h2>Principles</h2>
     <p class="sub">The mission: help people host anything, as easily, efficiently and freely as possible.</p>
@@ -151,7 +319,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
       <li><strong>Free forever, every feature</strong><span>No paid tier, no licence keys.</span></li>
       <li><strong>Open source, and it stays open</strong><span>AGPL-3.0, so improvements come back to everyone.</span></li>
       <li><strong>Yours, not ours</strong><span>No account, no tracking, no phoning home.</span></li>
-      <li><strong>No lock-in</strong><span>Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.</span></li>
+      <li><strong>No lock-in</strong><span>Plain Debian or Ubuntu with standard config files.</span></li>
       <li><strong>Built for cheap servers</strong><span>Small, and nothing runs that you didn't pick.</span></li>
       <li><strong>Guided, not overwhelming</strong><span>One step at a time, in plain words.</span></li>
     </ul>
@@ -165,19 +333,29 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
     <div class="two">
       <div class="card"><h3>Working today</h3><ul>
         <li>Install, setup wizard and two-factor sign-in</li>
-        <li>PHP and static sites, databases, certificates</li>
-        <li>Backups and restore, firewall, people and API</li>
-        <li>Share links from home, with a QR code</li>
-        <li>Tailscale and Cloudflare Tunnel (new: tested up to signing in to those services)</li>
+        <li>PHP and static sites, databases, certificates, SFTP</li>
+        <li>Deploys from Git, backups and restore</li>
+        <li>Firewall, fail2ban, people and API, updates</li>
+        <li>Share links; Tailscale and Cloudflare Tunnel (tested up to signing in to those services)</li>
       </ul></div>
-      <div class="card"><h3>Not done yet</h3><ul>
-        <li>Node.js, Python and Docker apps</li>
-        <li>SFTP accounts and backups to other places</li>
-        <li>Moving sites in from cPanel, an app catalogue</li>
-        <li>An outside security review and signed releases</li>
+      <div class="card"><h3>Coming next</h3><ul>
+        <li>An app catalogue: Immich, Nextcloud, OnlyOffice, code-server and more</li>
+        <li>Node.js and Python apps, Docker apps</li>
+        <li>Backups to other places (another PC, S3)</li>
+        <li>Moving sites in from cPanel; an outside security review</li>
       </ul></div>
     </div>
-    <p class="note">Found a problem or want to help? Everything happens on <a href="https://github.com/zaimzamzuri/project-own">GitHub</a>. Security problems: please report them privately, as described in the security policy there.</p>
+  </div>
+</section>
+
+<section class="alt cta">
+  <div class="wrap">
+    <h2>Try it on a spare machine</h2>
+    <div class="install">
+      <code><span class="prompt">$ </span>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code>
+      <button class="copy" type="button" data-copy="curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash">Copy</button>
+    </div>
+    <p class="note">No curl? Run <code>apt install curl</code> first. Problems or ideas: <a href="https://github.com/zaimzamzuri/project-own">GitHub</a>. Security problems: please report them privately, as the security policy there describes.</p>
   </div>
 </section>
 </main>
@@ -190,12 +368,13 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
 </footer>
 
 <script>
-document.getElementById('copy').addEventListener('click', async function () {
-  var text = 'curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash';
-  var btn = this;
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
-  catch (e) { var r = document.createRange(); r.selectNodeContents(document.getElementById('cmd')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; }
-  setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+document.querySelectorAll('button.copy').forEach(function (btn) {
+  btn.addEventListener('click', async function () {
+    var text = btn.getAttribute('data-copy');
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+    catch (e) { var r = document.createRange(); r.selectNodeContents(btn.previousElementSibling); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; }
+    setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+  });
 });
 </script>
 </body>
