@@ -106,11 +106,11 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Fonts on the website
+## Fonts
 
-The project's website (`site/`, not the program) serves two fonts itself, so visitors' browsers never ask a font service:
+The panel (built into the program, in `internal/web/static/fonts`) and the project's website (`site/fonts`) serve two fonts themselves, so browsers never ask a font service:
 
-- **Archivo** (variable, Latin), copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+- **Geist** (variable, Latin), copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
 - **JetBrains Mono** (variable, Latin), copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
-Both are under the SIL Open Font License 1.1. The full licence texts are next to the fonts, in [site/fonts/OFL-Archivo.txt](site/fonts/OFL-Archivo.txt) and [site/fonts/OFL-JetBrainsMono.txt](site/fonts/OFL-JetBrainsMono.txt). The font files come from the Fontsource packages (`@fontsource-variable/archivo` and `@fontsource-variable/jetbrains-mono`, version 5.3.0).
+Both are under the SIL Open Font License 1.1. The full licence texts are next to the fonts in both places, such as [site/fonts/OFL-Geist.txt](site/fonts/OFL-Geist.txt) and [site/fonts/OFL-JetBrainsMono.txt](site/fonts/OFL-JetBrainsMono.txt). The font files come from the Fontsource packages (`@fontsource-variable/geist` and `@fontsource-variable/jetbrains-mono`, version 5.3.0).

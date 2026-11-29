@@ -410,22 +410,77 @@ function totpEnroll(required) {
 
 // ---------------------------------------------------------------- main layout
 
+// Icons for the sidebar and buttons: plain line drawings, made with the
+// DOM (no markup strings).
+const ICONS = {
+  gauge: 'M4 17a8 8 0 1 1 16 0M12 17l4-5',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  db: 'M5 6c0 1.7 3.1 3 7 3s7-1.3 7-3-3.1-3-7-3-7 1.3-7 3zM5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3',
+  mail: 'M3 6h18v12H3zM3.5 6.5l8.5 6.5 8.5-6.5',
+  restore: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5M12 8v4l3 2',
+  box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  shield: 'M12 3l7.5 3v5.5c0 4.4-3.1 8.2-7.5 9.5-4.4-1.3-7.5-5.1-7.5-9.5V6zM9 12l2.2 2.2L15.5 10',
+  wifi: 'M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0M12 19h.01',
+  lock: 'M5 10.5h14v10H5zM8 10.5V8a4 4 0 0 1 8 0v2.5',
+  pulse: 'M3 12h4l2.5-6 5 12 2.5-6h4',
+  users: 'M9 11.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2M17 11.4a2.4 2.4 0 1 0 0-4.8M16.5 14.3c2.3.3 3.9 1.9 4.5 4.7',
+  key: 'M14.5 9.5a4.5 4.5 0 1 1-1.3-3.2M14.5 9.5L21 16v3h-3v-2h-2v-2h-2l-1.3-1.3',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.8-4 4-6 8-6s7.2 2 8 6',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  out: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4',
+  plus: 'M12 5v14M5 12h14',
+};
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', ICONS[name] || '');
+  svg.append(p);
+  return svg;
+}
+
+// Light or dark: follows the device until you choose, and remembers.
+function theme() {
+  const t = document.documentElement.dataset.theme;
+  return t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('own-theme', t); } catch (_) { /* private window */ }
+}
+try { const t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) { /* private window */ }
+
+// The sidebar: [route, label, admin only, icon], or ['group', label].
 const NAV = [
-  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['mail', 'Email'], ['backups', 'Backups', true], ['sep'],
-  ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['security', 'Security', true], ['doctor', 'Doctor', true], ['sep'],
-  ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
+  ['group', 'Hosting'],
+  ['', 'Dashboard', false, 'gauge'], ['sites', 'Sites', false, 'globe'], ['apps', 'Apps', true, 'grid'], ['databases', 'Databases', false, 'db'],
+  ['mail', 'Email', false, 'mail'], ['backups', 'Backups', true, 'restore'],
+  ['group', 'Server'],
+  ['packages', 'Packages', true, 'box'], ['firewall', 'Firewall', true, 'shield'], ['remote', 'Remote access', true, 'wifi'],
+  ['security', 'Security', true, 'lock'], ['doctor', 'Doctor', true, 'pulse'],
+  ['group', 'People'],
+  ['people', 'People', true, 'users'], ['tokens', 'API tokens', false, 'key'], ['activity', 'Activity', true, 'list'], ['account', 'Your account', false, 'user'],
 ];
 
 async function shell(r) {
   const admin = state.me.role === 'owner' || state.me.role === 'admin';
-  // Drop admin-only links, then any divider left with nothing after it.
-  const items = NAV.filter((n) => !n[2] || admin).filter((n, i, all) => n[0] !== 'sep' || (all[i + 1] && all[i + 1][0] !== 'sep'));
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, items.map((n) => n[0] === 'sep'
-    ? h('div', { class: 'sep' })
-    : h('a', { href: '#/' + n[0], class: (r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin' || r.name === 'import'))) ? 'active' : '' }, n[1])));
-  const out = h('button', { class: 'link', onclick: async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; render(); } }, 'Sign out');
-  const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav,
-    h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
+  // Drop admin-only links, then any group left with nothing in it.
+  const items = NAV.filter((n) => n[0] === 'group' || !n[2] || admin).filter((n, i, all) => n[0] !== 'group' || (all[i + 1] && all[i + 1][0] !== 'group'));
+  const isActive = (n) => r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin' || r.name === 'import'));
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, items.map((n) => n[0] === 'group'
+    ? h('div', { class: 'group' }, n[1])
+    : h('a', { href: '#/' + n[0], class: isActive(n) ? 'active' : '', 'aria-current': isActive(n) ? 'page' : null }, icon(n[3]), h('span', {}, n[1]))));
+  const out = h('button', { class: 'iconbtn', title: 'Sign out', 'aria-label': 'Sign out', onclick: async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; render(); } }, icon('out'));
+  const mode = h('button', { class: 'iconbtn', title: 'Switch between light and dark', 'aria-label': 'Switch between light and dark',
+    onclick: () => { setTheme(theme() === 'dark' ? 'light' : 'dark'); mode.replaceChildren(icon(theme() === 'dark' ? 'sun' : 'moon')); } }, icon(theme() === 'dark' ? 'sun' : 'moon'));
+  const me = h('div', { class: 'me' }, h('div', { class: 'avatar', 'aria-hidden': 'true' }, (state.me.username || '?').slice(0, 1)),
+    h('div', { class: 'who' }, h('b', { title: state.me.username }, state.me.username), h('span', { class: 'role' }, state.me.role)), h('div', { class: 'tools' }, mode, out));
+  const side = h('aside', { class: 'side' }, h('a', { class: 'brand', href: '#/', style: 'text-decoration:none;color:inherit' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav, me);
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
@@ -446,17 +501,24 @@ async function dashboard() {
     admin ? api('GET', '/api/doctor').catch(() => []) : Promise.resolve([])]);
   const problems = checks.filter((c) => c.level !== 'ok');
   const memUsed = sys.memTotalMb - sys.memAvailMb, diskUsed = sys.diskTotalMb - sys.diskFreeMb;
-  const attention = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Needs attention'),
-    problems.length === 0 ? h('p', {}, h('span', { class: 'badge good' }, 'All good'), ' Nothing needs your attention right now.')
-      : problems.slice(0, 6).map((c) => h('div', { class: `notice ${c.level}` }, h('strong', {}, c.title), c.fix ? h('div', { class: 'small' }, c.fix) : null)),
-    problems.length > 6 ? h('a', { href: '#/doctor' }, `See all ${problems.length}`) : null);
+  const pct = (a, b) => b > 0 ? Math.round(100 * a / b) : 0;
+  const attention = h('div', { class: 'card' }, h('div', { class: 'spread' }, h('h2', { style: 'margin:0' }, 'Needs attention'),
+    problems.length ? h('a', { class: 'small', href: '#/doctor' }, 'Open Doctor') : null),
+  problems.length === 0 ? h('p', { style: 'margin:.7rem 0 0' }, h('span', { class: 'badge good' }, 'All good'), ' Nothing needs your attention right now.')
+    : problems.slice(0, 6).map((c) => h('div', { class: `notice ${c.level}` }, h('strong', {}, c.title), c.fix ? h('div', { class: 'small' }, c.fix) : null)),
+  problems.length > 6 ? h('a', { href: '#/doctor' }, `See all ${problems.length}`) : null);
+  const tile = (label, big, unit, sub, extra, href) => h(href ? 'a' : 'div', { class: 'tile', href: href || null },
+    h('div', { class: 'label' }, label), h('div', { class: 'big' }, big, unit ? h('small', {}, unit) : null), sub ? h('div', { class: 'sub' }, sub) : null, extra);
+  const health = !admin ? null : problems.length === 0 ? tile('Health', 'Good', '', 'Doctor found nothing to fix', null, '#/doctor')
+    : tile('Health', String(problems.length), problems.length === 1 ? 'thing' : 'things', 'to look at, in Doctor', null, '#/doctor');
   return h('div', {}, pageTop('Dashboard', `${sys.hostname || 'This server'} · ${sys.os || ''}`,
-    admin ? h('a', { class: 'btn', href: '#/add-site' }, 'Add a site') : null),
+    admin ? h('a', { class: 'btn primary', href: '#/add-site' }, 'Add a site') : null),
+  h('div', { class: 'tiles' },
+    tile('Memory', String(pct(memUsed, sys.memTotalMb)), '%', `${fmtMB(memUsed)} of ${fmtMB(sys.memTotalMb)} in use`, meter(memUsed, sys.memTotalMb, 'Memory used')),
+    tile('Disk', String(pct(diskUsed, sys.diskTotalMb)), '%', `${fmtMB(sys.diskFreeMb)} free of ${fmtMB(sys.diskTotalMb)}`, meter(diskUsed, sys.diskTotalMb, 'Disk used')),
+    tile('Sites', String(sites.length), '', sites.length ? 'Open the list' : 'None yet', null, '#/sites'),
+    health),
   admin ? attention : null,
-  h('div', { class: 'grid' },
-    h('div', { class: 'card' }, h('div', { class: 'spread' }, h('strong', {}, 'Memory'), h('span', { class: 'muted small' }, `${fmtMB(memUsed)} of ${fmtMB(sys.memTotalMb)}`)), meter(memUsed, sys.memTotalMb, 'Memory used')),
-    h('div', { class: 'card' }, h('div', { class: 'spread' }, h('strong', {}, 'Disk'), h('span', { class: 'muted small' }, `${fmtMB(diskUsed)} of ${fmtMB(sys.diskTotalMb)}`)), meter(diskUsed, sys.diskTotalMb, 'Disk used')),
-    h('div', { class: 'card' }, h('strong', {}, 'Sites'), h('p', { style: 'font-size:1.6rem;margin:.2rem 0' }, sites.length), h('a', { href: '#/sites' }, 'Open sites'))),
   sites.length === 0 && admin ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Next: add your first site'),
     h('p', {}, 'A site is a domain such as shop.example.com with its own folder, PHP version and database.'),
     h('a', { class: 'btn', href: '#/add-site' }, 'Add a site')) : null,
