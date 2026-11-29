@@ -1,5 +1,7 @@
 # Project OWN
 
+[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml)
+
 **Own your whole stack, in one line.**
 
 Project OWN is a free, open-source, lightweight control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites. After that, a step-by-step web panel walks you through the rest.
@@ -156,7 +158,19 @@ Read [SECURITY.md](SECURITY.md) for the security model and how to report a probl
 
 ## Measured resource use
 
-MEASURED_MEMORY
+Measured on fresh test servers with the WordPress set installed and one site, by resident memory. The ranges cover Debian 12 and 13 and Ubuntu 22.04 and 24.04.
+
+| Process | Memory |
+|---|---|
+| MariaDB (it sizes itself to the server's memory) | 117 to 136 MB |
+| PHP, only while serving requests (it stops when idle) | 60 to 96 MB |
+| OpenLiteSpeed | 55 to 56 MB |
+| Project OWN panel and helper together | 37 MB, or 27 MB counting their shared program code once |
+| Valkey, or Redis where it stands in | 12 to 14 MB |
+| Tailscale, if you install it | 43 MB |
+| Cloudflare Tunnel, only while a tunnel or share link is on | 42 MB |
+
+The panel's goal is 30 MB.
 
 ## Building and testing
 
