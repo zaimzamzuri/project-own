@@ -332,7 +332,10 @@ function firewallStep() {
     try {
       const r = await api('POST', '/api/setup/finish', {});
       await api('POST', '/api/firewall/confirm', {});
-      body.replaceChildren(h('div', { class: 'notice good' }, 'The firewall is on. Open to the internet: ', describePorts(r.firewall.ports), '.'));
+      const fw = await api('GET', '/api/firewall').catch(() => null);
+      body.replaceChildren(h('div', { class: 'notice good' }, 'The firewall is on. Open to the internet: ', describePorts(r.firewall.ports), '.'),
+        r.kept && r.kept.length ? h('p', { class: 'small' }, `Kept open because this server's old firewall allowed them: ${r.kept.join(', ')}. You can close them on the Firewall page.`) : '',
+        fw ? cloudNote(fw.status) || '' : '');
       state.me.setupDone = true;
       btn.textContent = 'Go to the dashboard';
       btn.disabled = false;
@@ -689,7 +692,9 @@ async function firewallView() {
       h('div', { class: 'row' }, h('span', { class: 'badge good' }, `SSH (${(fw.status.sshPorts || [22]).join(', ')})`), h('span', { class: 'badge good' }, `Panel (${planned.panelPort})`),
         (planned.ports || []).some((p) => ['80/tcp', '443/tcp', '443/udp'].includes(p)) ? h('span', { class: 'badge good' }, 'Web (80, 443)') : null,
         (planned.ports || []).filter((p) => !['80/tcp', '443/tcp', '443/udp'].includes(p)).map((p) => h('span', { class: 'badge good' }, p))),
-      fw.status.active ? null : h('div', { class: 'notice bad' }, 'The firewall isn\'t active.')),
+      fw.status.active ? null : h('div', { class: 'notice bad' }, 'The firewall isn\'t active.'),
+      fw.status.other && fw.status.other.ufw ? h('div', { class: 'notice warn' }, 'UFW is also turned on. Turn it off with ', h('span', { class: 'mono' }, 'sudo ufw disable'), '; this firewall already blocks everything you haven\'t opened.') : null,
+      cloudNote(fw.status)),
     h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); save.disabled = true; err.show(null);
       try {
@@ -890,6 +895,13 @@ function shareCard(site, manage) {
   return card;
 }
 
+// cloudNote reminds people that their cloud provider has a firewall too.
+function cloudNote(status) {
+  const c = status && status.cloud;
+  return c ? h('div', { class: 'notice warn' }, h('strong', {}, `This server runs on ${c.name}, which has a firewall of its own. `),
+    `Open the same ports in ${c.firewall} too, or visitors (and you) can't reach them.`) : null;
+}
+
 // ---------------------------------------------------------------- doctor and activity
 
 async function doctorView() {
@@ -906,7 +918,7 @@ async function doctorView() {
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', login: 'Signed in',
   'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
   'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
   'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',

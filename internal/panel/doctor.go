@@ -124,7 +124,8 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	if setupDone {
 		if fw, err := s.call(ctx, nil, "firewall.status", nil); err == nil {
 			var st struct {
-				Active bool `json:"active"`
+				Active bool                 `json:"active"`
+				Other  helper.OtherFirewall `json:"other"`
 			}
 			json.Unmarshal(fw.Result, &st)
 			if !st.Active {
@@ -132,6 +133,16 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 					Fix: "Open Firewall and save the rules again."})
 			} else {
 				add(Check{ID: "firewall", Level: "ok", Title: "Firewall is on"})
+			}
+			if st.Other.UFW {
+				add(Check{ID: "ufw", Level: "warn", Title: "UFW is also turned on",
+					Detail: "Two firewalls at once can block ports you opened here.",
+					Fix:    "Run `sudo ufw disable` on the server. Project OWN's firewall already blocks everything you haven't opened."})
+			}
+			if st.Other.CatchAll {
+				add(Check{ID: "other-firewall", Level: "warn", Title: "Another firewall on this server rejects most traffic",
+					Detail: "Your sites may be unreachable even though the ports are open here.",
+					Fix:    "Open Firewall and click Save and apply: Project OWN then takes over from that rule (it keeps a backup)."})
 			}
 		}
 	}

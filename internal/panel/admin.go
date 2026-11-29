@@ -455,6 +455,7 @@ func (s *Server) removePackage(r *http.Request, p *principal) (any, error) {
 		_, err := s.call(ctx, j, "pkg.remove", map[string]string{"name": a.Name})
 		s.audited(r, p, "pkg.remove", a.Name, err)
 		if err == nil {
+			s.refreshFirewall(ctx, j) // close the ports it needed
 			j.logf("Removed: %s", titles([]string{a.Name}))
 		}
 		return nil, err
@@ -596,6 +597,7 @@ func (s *Server) setupFinish(r *http.Request, p *principal) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
+	kept := s.keepOtherFirewallPorts(ctx)
 	rules := s.firewallRules(ctx, true)
 	if _, err := s.call(ctx, nil, "firewall.apply", rules); err != nil {
 		return nil, err
@@ -609,7 +611,41 @@ func (s *Server) setupFinish(r *http.Request, p *principal) (any, error) {
 	})
 	os.Remove(s.setupTokenFile())
 	s.audited(r, p, "setup.finish", "", err)
-	return map[string]any{"firewall": rules, "confirmWithin": 90}, err
+	return map[string]any{"firewall": rules, "confirmWithin": 90, "kept": kept}, err
+}
+
+// keepOtherFirewallPorts keeps ports open that the server's existing firewall
+// already allowed to everyone (a VPN or game server, say), so taking over the
+// firewall doesn't cut them off. SSH and the panel are handled already.
+func (s *Server) keepOtherFirewallPorts(ctx context.Context) []string {
+	resp, err := s.call(ctx, nil, "firewall.status", nil)
+	if err != nil {
+		return nil
+	}
+	var st struct {
+		Other helper.OtherFirewall `json:"other"`
+	}
+	json.Unmarshal(resp.Result, &st)
+	panel := fmt.Sprintf("%d/tcp", s.panelPort())
+	var kept []string
+	s.store.Update(func(x *store.State) error {
+		have := map[string]bool{panel: true}
+		for _, p := range x.Settings.ExtraPorts {
+			have[p] = true
+		}
+		for _, p := range st.Other.OpenPorts {
+			if !have[p] {
+				have[p] = true
+				kept = append(kept, p)
+			}
+		}
+		x.Settings.ExtraPorts = append(x.Settings.ExtraPorts, kept...)
+		return nil
+	})
+	if len(kept) > 0 {
+		s.audit.Add(store.Entry{Actor: "system", Via: "setup", Action: "firewall.keep", Target: strings.Join(kept, ","), OK: true})
+	}
+	return kept
 }
 
 func (s *Server) getFirewall(r *http.Request, p *principal) (any, error) {

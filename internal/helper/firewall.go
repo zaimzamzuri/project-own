@@ -51,12 +51,14 @@ func init() {
 	register("firewall.confirm", func(ctx context.Context, _ json.RawMessage, log *logBuf) (any, error) {
 		sysx.Run(ctx, 30*time.Second, nil, "systemctl", "stop", fwRevert+".timer")
 		sysx.Run(ctx, 30*time.Second, nil, "systemctl", "reset-failed", fwRevert+".service")
+		keepOtherFirewallChange(log)
 		log.Printf("Firewall change confirmed")
 		return nil, nil
 	})
 	register("firewall.status", func(ctx context.Context, _ json.RawMessage, _ *logBuf) (any, error) {
 		r, err := sysx.Run(ctx, 30*time.Second, nil, "nft", "list", "table", "inet", fwTable)
-		return map[string]any{"active": err == nil, "rules": r.Output, "sshPorts": sshPorts()}, nil
+		return map[string]any{"active": err == nil, "rules": r.Output, "sshPorts": sshPorts(),
+			"other": readOtherFirewall(ctx), "cloud": detectCloud()}, nil
 	})
 }
 
@@ -223,12 +225,15 @@ func applyFirewall(ctx context.Context, r FirewallRules, log *logBuf) error {
 	if err := ensureFirewallUnit(ctx); err != nil {
 		log.Printf("The rules are active, but couldn't be set to load at boot: %v", err)
 	}
+	if relaxOtherFirewall(ctx, log) && !r.AutoRevert {
+		keepOtherFirewallChange(log)
+	}
 	if r.AutoRevert {
 		sysx.Run(ctx, 30*time.Second, nil, "systemctl", "stop", fwRevert+".timer")
 		sysx.Run(ctx, 30*time.Second, nil, "systemctl", "reset-failed", fwRevert+".service")
-		res, err := sysx.Run(ctx, 30*time.Second, nil, "systemd-run", "--unit", fwRevert, "--on-active=90",
+		res, err := sysx.Run(ctx, 30*time.Second, nil, "systemd-run", "--unit", fwRevert, "--on-active=90", "--timer-property=AccuracySec=1s",
 			"--description=Project OWN: undo an unconfirmed firewall change",
-			"/bin/sh", "-c", "cp "+fwPrev+" "+fwFile+" && /usr/sbin/nft -f "+fwFile)
+			"/bin/sh", "-c", "cp "+fwPrev+" "+fwFile+" && /usr/sbin/nft -f "+fwFile+"; "+restoreOtherFirewallCmd())
 		if err != nil {
 			log.Raw(res.Output)
 			return fmt.Errorf("couldn't set the safety timer: %w", err)
