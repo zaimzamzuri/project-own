@@ -863,7 +863,77 @@ async function firewallView() {
 
 // ---------------------------------------------------------------- apps
 
-function installAppDialog(app) {
+// gameAddress is where players connect: this server's address and the
+// game's port.
+const gameAddress = (pub) => `${location.hostname}:${String(pub).split('/')[0]}`;
+
+function installGameDialog(app, memTotalMb) {
+  const err = errorBox();
+  const g = app.game;
+  const inputs = {};
+  const fields = g.options.map((o) => {
+    const el = o.choices && o.choices.length
+      ? h('select', {}, o.choices.map((c) => h('option', { value: c, selected: c === o.default ? 'selected' : null }, c.toLowerCase())))
+      : h('input', { type: 'text', value: o.default, spellcheck: 'false' });
+    inputs[o.key] = el;
+    return field(o.label, el, o.hint);
+  });
+  const heapDefault = Math.max(g.minHeapMb || 0, Math.min(8192, Math.floor((memTotalMb / 2 - 512) / 256) * 256));
+  const heap = g.minHeapMb ? h('input', { type: 'number', min: g.minHeapMb, max: Math.max(g.minHeapMb, memTotalMb - 256), step: 256, value: heapDefault }) : null;
+  const eula = h('input', { type: 'checkbox' });
+  const close = modal([h('h2', {}, `Install ${app.title}`),
+    h('p', { class: 'small' }, app.purpose),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.show(null);
+      if (!eula.checked) { err.show(new Error('Accept the licence (EULA) to go on.')); return; }
+      const options = {};
+      for (const [k, el] of Object.entries(inputs)) options[k] = el.value.trim();
+      try {
+        const r = await api('POST', '/api/apps', { name: app.name, eula: true, options, memoryMb: heap ? Number(heap.value) : 0, anyway: !app.fits });
+        close();
+        const res = await runJob(r.job, `Installing ${app.title}`);
+        showGameReady(app, res);
+      } catch (e2) { err.show(e2); }
+    } }, ...fields,
+    heap ? field('Memory for the game (MB)', heap, `The world, players and plugins live in it. This server has ${fmtMB(memTotalMb)}; leave room for the rest.`) : null,
+    h('p', { class: 'small muted' }, `Players connect on port ${g.port}/${g.protocol} (or the next free one), which the firewall opens. About ${fmtMB(app.diskMb)} of disk.`),
+    h('label', { class: 'check' }, eula, h('span', {}, 'I accept the ', h('a', { href: g.eula, target: '_blank', rel: 'noopener noreferrer' }, 'Minecraft End User License Agreement'))),
+    app.fits ? null : h('div', { class: 'notice warn small' }, `This server is smaller than ${app.title} needs (${app.reason}). It may be slow or stop.`),
+    err, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
+      app.noDisk ? null : h('button', { class: 'primary', type: 'submit' }, app.fits ? 'Install' : 'Install anyway'))),
+  ]);
+}
+
+function showGameReady(app, res) {
+  const addr = gameAddress(res.public);
+  const close = modal([h('h2', {}, `${app.title} is ready`),
+    h('p', {}, 'Players connect to: ', h('span', { class: 'mono' }, addr), ' ', copyButton(addr)),
+    h('p', { class: 'small' }, res.after || app.after),
+    h('p', { class: 'small muted' }, `At a cloud provider (Oracle, AWS, Google, Azure), also open port ${res.public} in its own firewall. At home behind a router, forward that port to this server.`),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))]);
+}
+
+// consoleDialog sends commands to a game server and shows its answers.
+function consoleDialog(a) {
+  const out = h('div', { class: 'log' }, 'Type a command, such as list, whitelist add Name, op Name or say Hello.');
+  const cmd = h('input', { type: 'text', placeholder: a.name === 'minecraft-bedrock' ? 'allowlist add YourGamertag' : 'whitelist add YourName', autocapitalize: 'off', spellcheck: 'false' });
+  modal([h('h2', {}, `${a.title}: console`),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      const c = cmd.value.trim();
+      if (!c) return;
+      try {
+        const r = await api('POST', `/api/apps/${a.id}/command`, { command: c });
+        out.textContent = `> ${c}\n${r.output || '(done: see the log for the server\'s answer)'}\n\n` + out.textContent;
+        cmd.value = '';
+      } catch (e2) { out.textContent = `> ${c}\n${e2.message}\n\n` + out.textContent; }
+    } }, h('div', { class: 'row' }, cmd, h('button', { class: 'primary', type: 'submit' }, 'Send'))),
+    out, h('p', { class: 'small muted' }, 'Every command goes in the activity log.')]);
+  cmd.focus();
+}
+
+function installAppDialog(app, memTotalMb) {
+  if (app.game) return installGameDialog(app, memTotalMb);
   const err = errorBox();
   const domain = h('input', { type: 'text', placeholder: `${app.name.split('-')[0]}.example.com`, autocapitalize: 'off', spellcheck: 'false' });
   const close = modal([h('h2', {}, `Install ${app.title}`),
@@ -905,20 +975,20 @@ async function appsView() {
       h('td', {}, h('strong', {}, a.title), h('div', { class: 'small muted' }, `version ${a.version}`),
         a.updateAvailable ? h('button', { class: 'primary small', style: 'margin-top:4px', onclick: () => {
           const close = modal([h('h2', {}, `Update ${a.title} to ${a.latest}?`),
-            h('p', {}, `It keeps its data and passwords. ${a.domain} is offline for a minute or two while ${a.title} restarts, longer if it has to upgrade its data.`),
+            h('p', {}, `It keeps its data and passwords. ${a.public ? "Players are disconnected" : a.domain + " is offline"} for a minute or two while ${a.title} restarts, longer if it has to upgrade its data.`),
             h('p', { class: 'small muted' }, 'A backup first is wise: its data is in ', h('span', { class: 'mono' }, `/srv/own/apps/${a.id}`), '.'),
             h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', onclick: async () => {
               try { const r = await api('POST', `/api/apps/${a.id}/update`); close(); await runJob(r.job, `Updating ${a.title}`); render(); } catch (e) { close(); err.show(e); }
             } }, 'Update'))]);
         } }, `Update to ${a.latest}`) : null),
-      h('td', {}, h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.domain)),
+      h('td', {}, a.public ? h('span', { class: 'mono' }, gameAddress(a.public)) : h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.domain)),
       h('td', {}, a.status.running ? h('span', { class: 'badge good' }, 'Running') : h('span', { class: 'badge bad' }, 'Not running')),
-      h('td', {}, h('button', { class: 'link', onclick: async () => {
+      h('td', {}, a.console ? h('button', { class: 'link', onclick: () => consoleDialog(a) }, 'Console') : null, a.console ? ' ' : null, h('button', { class: 'link', onclick: async () => {
         try { const l = await api('GET', `/api/apps/${a.id}/logs`); modal([h('h2', {}, `${a.title}: recent log`), h('div', { class: 'log' }, l.logs || '(empty)')]); } catch (e) { err.show(e); }
       } }, 'Log'), ' ',
       h('button', { class: 'link', style: 'color:var(--bad)', onclick: () => {
         const keep = h('input', { type: 'checkbox', checked: true });
-        const close = modal([h('h2', {}, `Remove ${a.title}?`), h('p', {}, `${a.domain} stops answering.`),
+        const close = modal([h('h2', {}, `Remove ${a.title}?`), h('p', {}, a.public ? `Players can't connect any more, and port ${a.public} closes.` : `${a.domain} stops answering.`),
           h('label', { class: 'check' }, keep, h('span', {}, 'Keep its data on the server', h('div', { class: 'hint' }, `In /srv/own/apps/${a.id}. Untick to delete everything, which can't be undone.`))),
           h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'danger', onclick: async () => {
             try { const r = await api('DELETE', `/api/apps/${a.id}${keep.checked ? '' : '?deleteData=1'}`); close(); await runJob(r.job, `Removing ${a.title}`); render(); } catch (e) { err.show(e); }
@@ -931,8 +1001,8 @@ async function appsView() {
       : a.noDisk ? h('span', { class: 'badge bad' }, 'Not enough disk') : a.fits ? null : h('span', { class: 'badge warn' }, 'Needs more memory')),
     h('p', { class: 'small' }, a.purpose),
     h('p', { class: 'small muted' }, `About ${fmtMB(a.memoryMb)} of memory · ${fmtMB(a.diskMb)} of disk · `, h('a', { href: a.homepage, target: '_blank', rel: 'noopener noreferrer' }, 'website')),
-    d.installed.some((x) => x.name === a.name) ? h('button', { onclick: () => installAppDialog(a) }, 'Install another')
-      : h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a) }, 'Install'))))));
+    d.installed.some((x) => x.name === a.name) ? h('button', { onclick: () => installAppDialog(a, d.memTotalMb) }, 'Install another')
+      : h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a, d.memTotalMb) }, 'Install'))))));
   return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
     err, installed, catalog,
     h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
