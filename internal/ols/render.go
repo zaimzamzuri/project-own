@@ -26,18 +26,26 @@ const (
 
 // Site is what the generator needs to know about one site.
 type Site struct {
-	ID         string   `json:"id"`
-	Domain     string   `json:"domain"`
-	Aliases    []string `json:"aliases,omitempty"`
-	Kind       string   `json:"kind"` // php, static, or proxy (an app on this server)
-	PHPVersion string   `json:"phpVersion,omitempty"`
-	ProxyPort  int      `json:"proxyPort,omitempty"` // proxy: the app's port on 127.0.0.1
-	SysUser    string   `json:"sysUser"`
+	ID      string   `json:"id"`
+	Domain  string   `json:"domain"`
+	Aliases []string `json:"aliases,omitempty"`
+	// Kind is php, static, proxy (an app on this server that you run), or
+	// node or python (an app Project OWN runs for you).
+	Kind       string `json:"kind"`
+	PHPVersion string `json:"phpVersion,omitempty"`
+	ProxyPort  int    `json:"proxyPort,omitempty"` // proxy, node, python: the app's port on 127.0.0.1
+	SysUser    string `json:"sysUser"`
 }
 
 // Root is the site's directory; DocRoot is what the web serves.
 func (s Site) Root() string    { return filepath.Join(SitesRoot, s.Domain) }
 func (s Site) DocRoot() string { return filepath.Join(s.Root(), "public") }
+
+// Forwards says whether the site hands its visitors to an app on a port.
+func (s Site) Forwards() bool { return s.Kind == "proxy" || s.RunsApp() }
+
+// RunsApp says whether Project OWN runs the site's app (Node.js or Python).
+func (s Site) RunsApp() bool { return s.Kind == "node" || s.Kind == "python" }
 
 // Validate checks every field that ends up in a config file.
 func (s Site) Validate() error {
@@ -57,7 +65,7 @@ func (s Site) Validate() error {
 	}
 	switch s.Kind {
 	case "static":
-	case "proxy":
+	case "proxy", "node", "python":
 		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
 			return fmt.Errorf("the app's port must be between 1024 and 65535, not %d", s.ProxyPort)
 		}
@@ -332,7 +340,7 @@ accessLog $VH_ROOT/logs/access.log {
   logUserAgent            1
 }
 
-{{- if ne .Kind "proxy"}}
+{{- if not .Forwards}}
 index {
   useServer               0
   indexFiles              {{if eq .Kind "php"}}index.php, {{end}}index.html
@@ -349,7 +357,7 @@ rewrite {
   enable                  1
   autoLoadHtaccess        1
 }
-{{if eq .Kind "proxy"}}
+{{if .Forwards}}
 # Forward everything (except certificate checks above) to the app, which
 # listens only on 127.0.0.1, including WebSocket connections.
 extprocessor own_{{.ID}}_app {
