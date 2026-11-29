@@ -33,6 +33,9 @@ type appArgs struct {
 	Port    int               `json:"port"`
 	Domain  string            `json:"domain"`
 	Secrets map[string]string `json:"secrets,omitempty"`
+	// Game servers only.
+	MemoryMB int               `json:"memoryMb,omitempty"`
+	Options  map[string]string `json:"options,omitempty"`
 }
 
 // AppStatus is what the panel shows about an installed app.
@@ -48,6 +51,26 @@ func (a appArgs) check() (*apps.App, error) {
 	app, err := apps.Get(a.Name)
 	if err != nil {
 		return nil, err
+	}
+	if g := app.Game; g != nil {
+		// The panel picks a game's port so no app or site already has it
+		// (Minecraft's own 25565 sits among the apps' ports).
+		if a.Port < 1024 || a.Port > 65535 {
+			return nil, errors.New("a game server's port must be 1024 to 65535")
+		}
+		if a.Domain != "" {
+			return nil, errors.New("a game server has no domain")
+		}
+		if _, err := g.CheckOptions(a.Options); err != nil {
+			return nil, err
+		}
+		if g.MinHeapMB > 0 {
+			total := meminfo()["MemTotal"] / 1024
+			if a.MemoryMB < g.MinHeapMB || (total > 0 && a.MemoryMB > total-256) {
+				return nil, fmt.Errorf("give it between %d MB and %d MB of memory", g.MinHeapMB, total-256)
+			}
+		}
+		return app, nil
 	}
 	if a.Port < 20000 || a.Port > 29999 {
 		return nil, errors.New("app ports are between 20000 and 29999")
@@ -82,6 +105,18 @@ func init() {
 			return nil, err
 		}
 		return nil, appUpdate(ctx, a, log)
+	})
+	register("app.command", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Command string `json:"command"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		out, err := appCommand(ctx, a.ID, a.Name, a.Command)
+		return map[string]string{"output": out}, err
 	})
 	register("app.status", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -197,7 +232,10 @@ func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
 // writeAppCompose writes the app's compose file from the catalogue and has
 // Docker Compose check it.
 func writeAppCompose(ctx context.Context, a appArgs, app *apps.App) error {
-	in := apps.Install{ID: a.ID, Port: a.Port, Domain: a.Domain, Data: appDir(a.ID), Secrets: a.Secrets, TZ: serverTZ()}
+	in := apps.Install{ID: a.ID, Port: a.Port, Domain: a.Domain, Data: appDir(a.ID), Secrets: a.Secrets, TZ: serverTZ(), MemoryMB: a.MemoryMB}
+	if app.Game != nil {
+		in.Options, _ = app.Game.CheckOptions(a.Options) // checked already
+	}
 	text, err := app.Compose(in)
 	if err != nil {
 		return err
@@ -308,6 +346,9 @@ func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error 
 		log.Raw(sysx.Tail(r.Output, 8))
 		return fmt.Errorf("%s didn't start: %s", app.Title, sysx.Tail(r.Output, 2))
 	}
+	if app.Game != nil {
+		return waitHealthy(ctx, a.ID, app, log)
+	}
 	// Wait until it answers; some apps take minutes on their first start.
 	url := "http://127.0.0.1:" + strconv.Itoa(a.Port) + "/"
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -328,6 +369,63 @@ func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error 
 		}
 	}
 	return fmt.Errorf("%s started but didn't answer within 10 minutes; its logs may say why", app.Title)
+}
+
+// waitHealthy waits for a game server's own health check: the first start
+// downloads the game and makes the world, which takes a few minutes.
+func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) error {
+	log.Printf("Downloading the game and making the world (a few minutes the first time)")
+	deadline := time.Now().Add(15 * time.Minute)
+	for time.Now().Before(deadline) {
+		r, _ := compose(ctx, id, time.Minute, "ps", "--all", "--format", "json")
+		for _, c := range parseComposePS(r.Output) {
+			if c.Service != app.Game.Service {
+				continue
+			}
+			switch {
+			case c.Health == "healthy" || (c.Health == "" && c.State == "running"):
+				log.Printf("%s is ready for players", app.Title)
+				return nil
+			case c.State == "exited" || c.State == "dead":
+				return fmt.Errorf("%s stopped while starting; its logs say why", app.Title)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	return fmt.Errorf("%s started but wasn't ready within 15 minutes; its logs may say why", app.Title)
+}
+
+// gameCommandRe is what a console command may contain: printable text on
+// one line. It's passed to the game as one argument, never to a shell.
+var gameCommandRe = regexp.MustCompile(`^[\x20-\x7e]{1,300}$`)
+
+// appCommand sends a command to a game server's console and returns what
+// it said.
+func appCommand(ctx context.Context, id, name, command string) (string, error) {
+	if err := validate.ID(id); err != nil {
+		return "", err
+	}
+	app, err := apps.Get(name)
+	if err != nil {
+		return "", err
+	}
+	if app.Game == nil || len(app.Game.Console) == 0 {
+		return "", errors.New("this app has no console")
+	}
+	command = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(command), "/"))
+	if !gameCommandRe.MatchString(command) {
+		return "", errors.New("a command is one line of plain text, up to 300 characters")
+	}
+	args := append([]string{"exec", "-T", app.Game.Service}, app.Game.Console...)
+	r, err := compose(ctx, id, time.Minute, append(args, command)...)
+	if err != nil {
+		return "", fmt.Errorf("the server didn't take the command (is it running?): %s", sysx.Tail(r.Output, 2))
+	}
+	return strings.TrimSpace(r.Output), nil
 }
 
 func appStatus(ctx context.Context, id string) AppStatus {
