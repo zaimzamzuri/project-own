@@ -154,8 +154,11 @@ type Settings struct {
 	// WebConfigFor is the version of Project OWN that last wrote the web
 	// server's settings for every site. After an update they're written
 	// again, so older sites get what's new.
-	WebConfigFor string    `json:"webConfigFor,omitempty"`
-	CreatedAt    time.Time `json:"createdAt"`
+	WebConfigFor string `json:"webConfigFor,omitempty"`
+	// MailHost is the name the server gives when it sends email (its
+	// reverse DNS should match). Empty: the first domain with email.
+	MailHost  string    `json:"mailHost,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Deploy connects a site to a Git repository.
@@ -209,6 +212,10 @@ type State struct {
 	Plans     []*BackupPlan `json:"plans"`
 	Deploys   []*Deploy     `json:"deploys,omitempty"`
 	Apps      []*App        `json:"apps,omitempty"`
+	// Email
+	MailDomains []*MailDomain `json:"mailDomains,omitempty"`
+	Mailboxes   []*Mailbox    `json:"mailboxes,omitempty"`
+	MailAliases []*MailAlias  `json:"mailAliases,omitempty"`
 }
 
 // DeployFor returns a site's Git settings, or nil.

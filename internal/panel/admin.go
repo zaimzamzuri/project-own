@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -421,6 +422,13 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 	j := s.startJob("Install "+strings.Join(a.Names, ", "), p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "pkg.install", map[string]any{"names": a.Names})
 		s.audited(r, p, "pkg.install", strings.Join(a.Names, ","), err)
+		if err == nil && slices.Contains(a.Names, "mail") {
+			// Right away: the system's own mail settings would let Linux
+			// accounts sign in to read mail.
+			mailMu.Lock()
+			err = s.applyMail(ctx, j)
+			mailMu.Unlock()
+		}
 		if err == nil {
 			s.refreshFirewall(ctx, j)
 			s.refreshSecurity(ctx, j)
@@ -484,6 +492,8 @@ func (s *Server) stillNeeded(name string) string {
 			why = "sites still use the web server; delete them first (including any in the bin)"
 		case name == "mariadb" && len(st.Databases) > 0:
 			why = "databases still exist; delete them first"
+		case name == "mail" && len(st.MailDomains) > 0:
+			why = "domains still have email; turn it off for each on the Email page first"
 		case name == "restic":
 			for _, pl := range st.Plans {
 				if pl.Schedule != "" && pl.Schedule != "off" {

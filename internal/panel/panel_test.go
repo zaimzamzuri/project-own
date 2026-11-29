@@ -21,10 +21,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/cpanel"
 	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/store"
 )
@@ -36,6 +39,9 @@ type fakeHelper struct {
 	shares []helper.Share
 	sftpOn bool
 	keys   map[string]string // backup keys, by site ID
+
+	mailCfg  mail.Config // the last email settings applied
+	mailFail bool        // the mail servers refuse the next settings
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -46,7 +52,25 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 	switch action {
 	case "system.info":
 		res = helper.SystemInfo{Hostname: "test", OS: "Debian GNU/Linux 13", Supported: true, MemTotalMB: 1024, MemAvailMB: 600,
-			DiskTotalMB: 20000, DiskFreeMB: 15000, Packages: map[string]bool{"openlitespeed": true, "php8.4": true}, Services: map[string]string{"lsws": "active"}}
+			DiskTotalMB: 20000, DiskFreeMB: 15000, Packages: map[string]bool{"openlitespeed": true, "php8.4": true, "mail": true}, Services: map[string]string{"lsws": "active"}}
+	case "mail.apply":
+		var c mail.Config
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &c)
+		if err := c.Validate(); err != nil {
+			return helper.Response{}, err
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.mailFail {
+			f.mailFail = false
+			return helper.Response{}, fmt.Errorf("postfix refused the settings")
+		}
+		f.mailCfg = c
+	case "mail.dkim":
+		res = map[string]string{"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA"}
+	case "mail.usage":
+		res = map[string]helper.MailboxUsage{"alice@shop.example.com": {UsedMB: 12, LimitMB: 1024}}
 	case "backup.list":
 		res = []helper.Snapshot{}
 	case "site.trash":
@@ -1626,5 +1650,108 @@ func TestMCP(t *testing.T) {
 	_, out = rpc(full, `{"jsonrpc":"2.0","id":5,"method":"prompts/get","params":{"name":"troubleshoot_site","arguments":{"site":"a.example.com","problem":"error 500"}}}`)
 	if msg := fmt.Sprint(out["result"]); !strings.Contains(msg, "a.example.com") || !strings.Contains(msg, "error 500") {
 		t.Errorf("prompt: %v", out)
+	}
+}
+
+func TestMail(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "shop.example.com", "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	siteID := out["siteId"].(string)
+	lastCfg := func() mail.Config {
+		fh.mu.Lock()
+		defer fh.mu.Unlock()
+		return fh.mailCfg
+	}
+
+	en := owner.must("POST", "/api/mail/domains", map[string]any{"siteId": siteID}, 200)
+	if recs := en["records"].([]any); len(recs) != 4 || !strings.Contains(fmt.Sprint(recs[2]), "p=MIIBIjAN") {
+		t.Errorf("DNS records: %v", en["records"])
+	}
+	owner.must("POST", "/api/mail/domains", map[string]any{"siteId": siteID}, 409)
+	if c := lastCfg(); len(c.Domains) != 1 || c.Hostname != "shop.example.com" {
+		t.Errorf("mail settings after turning it on: %+v", c)
+	}
+
+	// a mailbox with a made password, shown once: only its hash is kept
+	mb := owner.must("POST", "/api/mail/mailboxes", map[string]any{"address": "Alice@Shop.example.com", "quotaMb": 1024}, 200)
+	pw, _ := mb["password"].(string)
+	if mb["address"] != "alice@shop.example.com" || len(pw) < 16 {
+		t.Fatalf("mailbox: %v", mb)
+	}
+	c := lastCfg()
+	if len(c.Mailboxes) != 1 || c.Mailboxes[0].QuotaMB != 1024 ||
+		bcrypt.CompareHashAndPassword([]byte(strings.TrimPrefix(c.Mailboxes[0].Hash, "{BLF-CRYPT}")), []byte(pw)) != nil {
+		t.Errorf("the mail servers didn't get the mailbox with its password's hash: %+v", c.Mailboxes)
+	}
+	if b, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "state.json")); bytes.Contains(b, []byte(pw)) {
+		t.Error("the mailbox password is in the panel's state")
+	}
+	owner.must("POST", "/api/mail/mailboxes", map[string]any{"address": "bob@shop.example.com", "password": "short"}, 400)
+	owner.must("POST", "/api/mail/mailboxes", map[string]any{"address": "bob@other.example.com"}, 404)
+	owner.must("POST", "/api/mail/mailboxes", map[string]any{"address": "bob@shop.example.com", "password": "bob's own password 1"}, 200)
+
+	// forwards, which can't take an address that's a mailbox
+	owner.must("POST", "/api/mail/aliases", map[string]any{"address": "info@shop.example.com", "to": []string{"alice@shop.example.com", "boss@gmail.com"}}, 200)
+	owner.must("POST", "/api/mail/aliases", map[string]any{"address": "alice@shop.example.com", "to": []string{"x@gmail.com"}}, 409)
+	owner.must("POST", "/api/mail/aliases", map[string]any{"address": "loop@shop.example.com", "to": []string{"loop@shop.example.com"}}, 400)
+	if c := lastCfg(); len(c.Aliases) != 1 || len(c.Aliases[0].To) != 2 {
+		t.Errorf("forwards: %+v", c.Aliases)
+	}
+
+	// when the mail servers refuse a change, the panel doesn't keep it
+	fh.mu.Lock()
+	fh.mailFail = true
+	fh.mu.Unlock()
+	owner.must("POST", "/api/mail/mailboxes", map[string]any{"address": "carol@shop.example.com"}, 400)
+	ov := owner.must("GET", "/api/mail", nil, 200)
+	dom := ov["domains"].([]any)[0].(map[string]any)
+	if n := len(dom["mailboxes"].([]any)); n != 2 || strings.Contains(fmt.Sprint(dom), "carol") {
+		t.Errorf("a refused mailbox was kept: %v", dom["mailboxes"])
+	}
+	if c := lastCfg(); len(c.Mailboxes) != 2 {
+		t.Errorf("the settings weren't put back: %+v", c.Mailboxes)
+	}
+	if !strings.Contains(fmt.Sprint(dom["mailboxes"]), "usedMb:12") || strings.Contains(fmt.Sprint(ov), "BLF-CRYPT") {
+		t.Errorf("overview: %v", dom)
+	}
+
+	np := owner.must("PATCH", "/api/mail/mailboxes/alice@shop.example.com", map[string]any{"newPassword": true}, 200)
+	if p2, _ := np["password"].(string); len(p2) < 16 || p2 == pw {
+		t.Errorf("new password: %v", np)
+	}
+	owner.must("PATCH", "/api/mail/mailboxes/alice@shop.example.com", map[string]any{"quotaMb": 2048}, 200)
+	if c := lastCfg(); c.Mailboxes[0].QuotaMB != 2048 && c.Mailboxes[1].QuotaMB != 2048 {
+		t.Errorf("size limit: %+v", c.Mailboxes)
+	}
+
+	// a site with email can't be deleted
+	owner.must("DELETE", "/api/sites/"+siteID, nil, 409)
+
+	// someone who can only view the site sees its email but can't change it
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member",
+		"sites": map[string]string{siteID: "view"}}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mv := mem.must("GET", "/api/mail", nil, 200)["domains"].([]any)
+	if len(mv) != 1 || mv[0].(map[string]any)["manage"] != false {
+		t.Errorf("viewer's email: %v", mv)
+	}
+	mem.must("POST", "/api/mail/mailboxes", map[string]any{"address": "eve@shop.example.com"}, 403)
+	mem.must("DELETE", "/api/mail/domains/shop.example.com", nil, 403)
+	mem.must("GET", "/api/mail/log", nil, 403)
+
+	// turning email off takes its mailboxes and forwards with it
+	owner.must("DELETE", "/api/mail/domains/shop.example.com?deleteMail=1", nil, 200)
+	if c := lastCfg(); len(c.Domains)+len(c.Mailboxes)+len(c.Aliases) != 0 || !fh.saw("mail.forget") {
+		t.Errorf("after turning email off: %+v", c)
+	}
+	owner.must("DELETE", "/api/sites/"+siteID, nil, 200)
+	actions := fmt.Sprint(owner.must("GET", "/api/audit", nil, 200)["list"])
+	for _, want := range []string{"mail.domain.enable", "mail.mailbox.add", "mail.alias.add", "mail.mailbox.change", "mail.domain.disable"} {
+		if !strings.Contains(actions, want) {
+			t.Errorf("%s isn't in the activity log", want)
+		}
 	}
 }

@@ -76,6 +76,9 @@ func (s *Server) renewCert(ctx context.Context, j *Job, site *store.Site, names 
 		x.CertUntil = &until
 		return nil
 	})
+	if err == nil {
+		s.refreshMail(ctx, j) // mail apps connect with the site's certificate too
+	}
 	return res.NotAfter, err
 }
 

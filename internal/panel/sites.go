@@ -55,6 +55,7 @@ type siteView struct {
 	Level     store.Level       `json:"level"`
 	Databases []string          `json:"databases"`
 	Plan      *store.BackupPlan `json:"plan,omitempty"`
+	Mail      bool              `json:"mail,omitempty"` // its domain has email
 }
 
 func (s *Server) viewSite(st *store.State, x *store.Site, p *principal) siteView {
@@ -69,6 +70,7 @@ func (s *Server) viewSite(st *store.State, x *store.Site, p *principal) siteView
 		pc := *pl
 		v.Plan = &pc
 	}
+	v.Mail = st.MailDomainFor(x.ID) != nil
 	return v
 }
 
@@ -346,6 +348,11 @@ func (s *Server) deleteSite(r *http.Request, p *principal) (any, error) {
 	}
 	if site.AppID != "" {
 		return nil, errf(http.StatusConflict, "this site belongs to an app; remove the app on the Apps page instead")
+	}
+	hasMail := false
+	s.store.View(func(st *store.State) { hasMail = st.MailDomainFor(site.ID) != nil })
+	if hasMail {
+		return nil, errf(http.StatusConflict, "this site's domain has email; turn its email off on the Email page first")
 	}
 	var rest []*store.Site
 	for _, x := range s.liveSites() {
