@@ -91,6 +91,10 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.mu.Lock()
 		f.sftpOn = false
 		f.mu.Unlock()
+	case "runtime.status":
+		res = helper.AppState{Installed: true, State: "failed", Restarts: 5}
+	case "runtime.env.get":
+		res = map[string]string{"API_KEY": "secret-value-1"}
 	case "offsite.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
 	case "offsite.list":
@@ -1182,4 +1186,73 @@ func TestOffsite(t *testing.T) {
 			t.Error("still on")
 		}
 	})
+}
+
+func TestNodeSite(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	// a start command must be one line
+	owner.must("POST", "/api/sites", map[string]any{"domain": "api.example.com", "kind": "node", "start": "npm start\nrm -rf /"}, 400)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "api.example.com", "kind": "node"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	var site store.Site
+	s.store.View(func(st *store.State) { site = *st.SiteByID(id) })
+	if site.Kind != "node" || site.Start != "npm start" || site.ProxyPort < 30000 || site.ProxyPort >= 40000 {
+		t.Fatalf("site = %+v", site)
+	}
+	if !fh.saw("pkg.install") || !fh.saw("runtime.apply") {
+		t.Error("Node.js wasn't installed, or the app's service wasn't set up")
+	}
+	// a second app gets another port
+	out2 := owner.must("POST", "/api/sites", map[string]any{"domain": "py.example.com", "kind": "python", "start": "gunicorn --bind 127.0.0.1:$PORT app:app"}, 200)
+	waitJob(t, owner, out2["job"].(string))
+	s.store.View(func(st *store.State) {
+		if py := st.SiteByID(out2["siteId"].(string)); py == nil || py.ProxyPort == site.ProxyPort || py.Start != "gunicorn --bind 127.0.0.1:$PORT app:app" {
+			t.Errorf("python site = %+v", py)
+		}
+	})
+	// PHP sites have no app
+	php := owner.must("POST", "/api/sites", map[string]any{"domain": "php.example.com", "kind": "php"}, 200)
+	waitJob(t, owner, php["job"].(string))
+	owner.must("GET", "/api/sites/"+php["siteId"].(string)+"/app", nil, 400)
+	// the app: status, start command, restart, settings, log
+	if a := owner.must("GET", "/api/sites/"+id+"/app", nil, 200); a["start"] != "npm start" || a["port"].(float64) != float64(site.ProxyPort) {
+		t.Errorf("app = %v", a)
+	}
+	owner.must("PUT", "/api/sites/"+id+"/app", map[string]string{"start": ""}, 400)
+	j := owner.must("PUT", "/api/sites/"+id+"/app", map[string]string{"start": "node server.js"}, 200)
+	waitJob(t, owner, j["job"].(string))
+	s.store.View(func(st *store.State) {
+		if st.SiteByID(id).Start != "node server.js" {
+			t.Error("start command not saved")
+		}
+	})
+	waitJob(t, owner, owner.must("POST", "/api/sites/"+id+"/app/restart", nil, 200)["job"].(string))
+	owner.must("POST", "/api/sites/"+id+"/app/explode", nil, 404)
+	if env := owner.must("GET", "/api/sites/"+id+"/app/env", nil, 200); env["env"].(map[string]any)["API_KEY"] != "secret-value-1" {
+		t.Errorf("env = %v", env)
+	}
+	waitJob(t, owner, owner.must("PUT", "/api/sites/"+id+"/app/env", map[string]any{"env": map[string]string{"API_KEY": "secret-value-2"}}, 200)["job"].(string))
+	if !fh.saw("runtime.env.set") || !fh.saw("runtime.control") {
+		t.Error("settings or restart never reached the helper")
+	}
+	audit, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "audit.log"))
+	if strings.Contains(string(audit), "secret-value") {
+		t.Error("a setting's value is in the activity log")
+	}
+	owner.must("GET", "/api/sites/"+id+"/app/logs", nil, 200)
+	// Doctor notices an app that keeps failing
+	if !hasCheck(s.runDoctor(context.Background()), "site-apps-down") {
+		t.Error("Doctor doesn't report the failing app")
+	}
+	// a member with deploy access can restart, but not see settings
+	owner.must("POST", "/api/users", map[string]any{"username": "dev", "password": "dev password 1234", "role": "member",
+		"sites": map[string]string{id: "deploy"}}, 200)
+	dev := newClient(t, ts.URL)
+	lo := dev.must("POST", "/api/login", map[string]string{"username": "dev", "password": "dev password 1234"}, 200)
+	dev.csrf = lo["csrf"].(string)
+	dev.must("GET", "/api/sites/"+id+"/app", nil, 200)
+	dev.must("POST", "/api/sites/"+id+"/app/restart", nil, 200)
+	dev.must("GET", "/api/sites/"+id+"/app/env", nil, 403)
+	dev.must("POST", "/api/sites/"+id+"/app/stop", nil, 403)
 }

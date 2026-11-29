@@ -32,6 +32,10 @@ type kitSite struct {
 	PHPVersion string   `json:"phpVersion,omitempty"`
 	Databases  []string `json:"databases,omitempty"`
 	Key        string   `json:"key"`
+	// Node.js and Python sites: how the app starts, and its settings (which
+	// live outside the site's folder, so they're not in its backups).
+	Start string            `json:"start,omitempty"`
+	Env   map[string]string `json:"env,omitempty"`
 }
 
 // recoveryKit is the file the owner keeps somewhere safe, off the server.
@@ -246,7 +250,7 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 			if site.DeletedAt != nil || site.AppID != "" || key == "" {
 				continue
 			}
-			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key}
+			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start}
 			for _, d := range st.Databases {
 				if d.SiteID == site.ID {
 					ks.Databases = append(ks.Databases, d.Name)
@@ -255,6 +259,24 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 			kit.Sites = append(kit.Sites, ks)
 		}
 	})
+	for i, ks := range kit.Sites {
+		if ks.Start == "" {
+			continue
+		}
+		var site *store.Site
+		s.store.View(func(st *store.State) {
+			if x := st.SiteByID(ks.ID); x != nil {
+				c := *x
+				site = &c
+			}
+		})
+		if site == nil {
+			continue
+		}
+		if resp, err := s.call(ctx, nil, "runtime.env.get", map[string]any{"site": toOLS(site)}); err == nil {
+			json.Unmarshal(resp.Result, &kit.Sites[i].Env)
+		}
+	}
 	s.store.Update(func(st *store.State) error {
 		st.Settings.KitAt, st.Settings.KitSites = kit.Created, nil
 		for _, ks := range kit.Sites {
@@ -376,6 +398,10 @@ func checkKitSite(ks kitSite) error {
 			return err
 		}
 	case "static":
+	case "node", "python":
+		if err := helper.CheckStart(ks.Start); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("sites of kind %q can't be brought back this way", ks.Kind)
 	}
@@ -406,6 +432,10 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	if len(ks.Databases) > 0 && !si.Packages["mariadb"] {
 		need = append(need, "mariadb")
 	}
+	runtimePkg := map[string]string{"node": "nodejs", "python": "python"}[ks.Kind]
+	if runtimePkg != "" && !si.Packages[runtimePkg] {
+		need = append(need, runtimePkg)
+	}
 	if len(need) > 0 {
 		j.logf("Installing what it needs: %s", titles(need))
 		if _, err := s.call(ctx, j, "pkg.install", map[string]any{"names": need}); err != nil {
@@ -415,6 +445,15 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	}
 	site := &store.Site{ID: ks.ID, Domain: strings.ToLower(ks.Domain), Aliases: ks.Aliases, Kind: ks.Kind, PHPVersion: ks.PHPVersion,
 		SysUser: ols.SysUser(ks.ID), Root: ols.Site{Domain: ks.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
+	if runtimePkg != "" {
+		// A Node.js or Python app gets a free port here; the old one may be taken.
+		port, release, err := s.reservePort(site.Domain, 30000, 40000)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		site.ProxyPort, site.Start = port, ks.Start
+	}
 	if _, err := s.call(ctx, j, "site.prepare", toOLS(site)); err != nil {
 		return nil, err
 	}
@@ -435,6 +474,19 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	}
 	var res helper.RecoverResult
 	json.Unmarshal(resp.Result, &res)
+	if site.Start != "" {
+		// Its settings first, then start it on its restored code.
+		if len(ks.Env) > 0 {
+			if _, err := s.call(ctx, j, "runtime.env.set", map[string]any{"site": toOLS(site), "env": ks.Env}); err != nil {
+				j.logf("Its settings couldn't be put back: %v", err)
+			}
+		}
+		_, err := s.call(ctx, j, "runtime.apply", map[string]any{"site": toOLS(site), "start": site.Start})
+		res.Loads = err == nil
+		if err != nil {
+			j.logf("Its app didn't start: %v", err)
+		}
+	}
 	s.store.Update(func(st *store.State) error {
 		// Its key is the one in the kit it came back from.
 		if !slices.Contains(st.Settings.KitSites, site.ID) {

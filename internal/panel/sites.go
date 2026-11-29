@@ -140,6 +140,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		Kind       string   `json:"kind"`
 		PHPVersion string   `json:"phpVersion"`
 		ProxyPort  int      `json:"proxyPort"`
+		Start      string   `json:"start"`
 		Database   bool     `json:"database"`
 		WWW        bool     `json:"www"`
 	}
@@ -164,15 +165,29 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	if a.Kind == "" {
 		a.Kind = "php"
 	}
-	if a.Kind != "php" && a.Kind != "static" && a.Kind != "proxy" {
-		return nil, errf(http.StatusBadRequest, "choose a PHP site, a static site, or an app on this server")
+	switch a.Kind {
+	case "php", "static", "proxy", "node", "python":
+	default:
+		return nil, errf(http.StatusBadRequest, "choose a PHP, static, Node.js or Python site, or an app you run yourself")
 	}
 	if a.Kind == "proxy" {
-		if a.ProxyPort < 1024 || a.ProxyPort > 65535 || a.ProxyPort == s.panelPort() || (a.ProxyPort >= 20000 && a.ProxyPort < 30000) {
-			return nil, errf(http.StatusBadRequest, "pick the port your app listens on: 1024 to 65535, not the panel's, and not 20000 to 29999 (kept for the app catalogue)")
+		if a.ProxyPort < 1024 || a.ProxyPort > 65535 || a.ProxyPort == s.panelPort() || (a.ProxyPort >= 20000 && a.ProxyPort < 40000) {
+			return nil, errf(http.StatusBadRequest, "pick the port your app listens on: 1024 to 65535, not the panel's, and not 20000 to 39999 (Project OWN's own apps use those)")
 		}
 	} else {
 		a.ProxyPort = 0
+	}
+	runtimePkg := map[string]string{"node": "nodejs", "python": "python"}[a.Kind]
+	if runtimePkg != "" {
+		a.Start = strings.TrimSpace(a.Start)
+		if a.Start == "" {
+			a.Start = map[string]string{"node": "npm start", "python": "python app.py"}[a.Kind]
+		}
+		if err := helper.CheckStart(a.Start); err != nil {
+			return nil, errf(http.StatusBadRequest, err.Error())
+		}
+	} else {
+		a.Start = ""
 	}
 	if a.Kind == "php" {
 		if a.PHPVersion == "" {
@@ -183,7 +198,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		}
 	} else {
 		a.PHPVersion = ""
-		a.Database = a.Database && a.Kind == "proxy" // an app may want a database
+		a.Database = a.Database && a.Kind != "static" // an app may want a database
 	}
 	var clash string
 	s.store.View(func(st *store.State) {
@@ -197,10 +212,26 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	if clash != "" {
 		return nil, errf(http.StatusConflict, clash)
 	}
+	release := func() {}
+	if runtimePkg != "" {
+		port, rel, err := s.reservePort(a.Domain, 30000, 40000)
+		if err != nil {
+			return nil, err
+		}
+		a.ProxyPort, release = port, rel
+	}
 	id := auth.RandomID()
-	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion, ProxyPort: a.ProxyPort,
+	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion, ProxyPort: a.ProxyPort, Start: a.Start,
 		SysUser: ols.SysUser(id), Root: ols.Site{Domain: a.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
 	j := s.startJob("Add the site "+a.Domain, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		defer release()
+		if runtimePkg != "" && !s.sysInfo(ctx).Packages[runtimePkg] {
+			j.logf("Installing %s first", titles([]string{runtimePkg}))
+			if _, err := s.call(ctx, j, "pkg.install", map[string]any{"names": []string{runtimePkg}}); err != nil {
+				s.audited(r, p, "site.create", a.Domain, err)
+				return nil, err
+			}
+		}
 		j.logf("Setting up %s", a.Domain)
 		if _, err := s.call(ctx, j, "site.prepare", toOLS(site)); err != nil {
 			s.audited(r, p, "site.create", a.Domain, err)
@@ -232,6 +263,11 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 			st.Plans = append(st.Plans, &store.BackupPlan{SiteID: site.ID, Schedule: "daily", KeepLast: 14})
 			return nil
 		})
+		if err == nil && site.Start != "" {
+			if _, err := s.call(ctx, j, "runtime.apply", map[string]any{"site": toOLS(site), "start": site.Start}); err != nil {
+				j.logf("The site is set up, but its app's service isn't yet: %v", err)
+			}
+		}
 		s.audited(r, p, "site.create", a.Domain, err)
 		if err == nil {
 			s.refreshSecurity(ctx, nil)
@@ -400,6 +436,13 @@ func (s *Server) restoreFromBin(r *http.Request, p *principal) (any, error) {
 		x.DeletedAt, x.Trash = nil, ""
 		return nil
 	})
+	// A Node.js or Python app was stopped when its site went to the bin.
+	if err == nil && site.Start != "" {
+		if _, err := s.call(ctx, nil, "runtime.apply", map[string]any{"site": toOLS(&restored), "start": site.Start}); err != nil {
+			s.audited(r, p, "site.restore", site.Domain, err)
+			return map[string]string{"message": site.Domain + " is back, but its app didn't start: " + err.Error()}, nil
+		}
+	}
 	s.audited(r, p, "site.restore", site.Domain, err)
 	return nil, err
 }

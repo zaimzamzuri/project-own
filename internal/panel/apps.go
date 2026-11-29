@@ -133,6 +133,12 @@ func mb(n int) string {
 // release is called, so two installs started together can't both take the
 // same port or domain before either is saved.
 func (s *Server) reserveApp(domain string) (port int, release func(), err error) {
+	return s.reservePort(domain, 20000, 30000)
+}
+
+// reservePort is reserveApp for any range of ports: 20000 to 29999 for the
+// app catalogue, 30000 to 39999 for Node.js and Python sites.
+func (s *Server) reservePort(domain string, lo, hi int) (port int, release func(), err error) {
 	s.appMu.Lock()
 	defer s.appMu.Unlock()
 	var clash string
@@ -143,13 +149,13 @@ func (s *Server) reserveApp(domain string) (port int, release func(), err error)
 	})
 	for _, d := range s.appsBusy {
 		if d == domain {
-			clash = "an app is already being installed at " + domain
+			clash = "something is already being set up at " + domain
 		}
 	}
 	if clash != "" {
 		return 0, nil, errf(http.StatusConflict, clash)
 	}
-	if port = s.freeAppPort(); port == 0 {
+	if port = s.freePort(lo, hi); port == 0 {
 		return 0, nil, errf(http.StatusConflict, "no free port left for another app")
 	}
 	if s.appsBusy == nil {
@@ -163,19 +169,23 @@ func (s *Server) reserveApp(domain string) (port int, release func(), err error)
 	}, nil
 }
 
-// freeAppPort picks a port for a new app that no app has and nothing uses.
+// freePort picks a port in [lo, hi) that no app or site has and nothing
+// uses.
 // The caller holds appMu.
-func (s *Server) freeAppPort() int {
+func (s *Server) freePort(lo, hi int) int {
 	taken := map[int]bool{}
 	s.store.View(func(st *store.State) {
 		for _, a := range st.Apps {
 			taken[a.Port] = true
 		}
+		for _, x := range st.Sites {
+			taken[x.ProxyPort] = true
+		}
 	})
 	for p := range s.appsBusy {
 		taken[p] = true
 	}
-	for p := 20000; p < 30000; p++ {
+	for p := lo; p < hi; p++ {
 		if taken[p] {
 			continue
 		}
