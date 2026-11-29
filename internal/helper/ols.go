@@ -390,8 +390,7 @@ func purgeSite(ctx context.Context, id, trash string, log *logBuf) error {
 		}
 	}
 	if _, err := user.Lookup(ols.SysUser(id)); err == nil {
-		if r, err := sysx.Run(ctx, time.Minute, nil, "userdel", ols.SysUser(id)); err != nil {
-			log.Raw(r.Output)
+		if err := removeSiteUser(ctx, ols.SysUser(id), log); err != nil {
 			return err
 		}
 	}
@@ -436,4 +435,24 @@ func ensureCert(domain string) error {
 	chownWeb(keyPath)
 	chownWeb(filepath.Dir(keyPath))
 	return writeFileAtomic(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+}
+
+// removeSiteUser deletes a site's Linux user. The site's PHP can still be
+// running for a while after its last visit (it stops when idle), and
+// userdel refuses while it is, so its processes are ended first.
+func removeSiteUser(ctx context.Context, name string, log *logBuf) error {
+	if !strings.HasPrefix(name, "own_") {
+		return errors.New("not a site user")
+	}
+	var r sysx.Result
+	var err error
+	for try := 0; try < 5; try++ {
+		sysx.Run(ctx, 10*time.Second, nil, "pkill", "-KILL", "-u", name)
+		if r, err = sysx.Run(ctx, time.Minute, nil, "userdel", name); err == nil {
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	log.Raw(r.Output)
+	return err
 }
