@@ -133,7 +133,12 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 			Domains: []cpanel.Domain{{Name: "acme.example.com", Aliases: []string{"www.acme.example.com"}, DocRoot: "public_html", Kind: "main", PHPVersion: "8.1"},
 				{Name: "old.example.com", DocRoot: "old", Kind: "addon", PHPVersion: "5.6"}},
 			Databases: []string{"acme_wp", "acme_shop"},
-			DBUsers:   []cpanel.DBUser{{Name: "acme_wp", Databases: []string{"acme_wp"}}, {Name: "acme_shop", Databases: []string{"acme_shop"}, NeedsPass: true}}}}
+			DBUsers:   []cpanel.DBUser{{Name: "acme_wp", Databases: []string{"acme_wp"}}, {Name: "acme_shop", Databases: []string{"acme_shop"}, NeedsPass: true}},
+			MailAccounts: []cpanel.MailAccount{{Address: "info@acme.example.com", QuotaMB: 250}, {Address: "old@acme.example.com", NeedsPass: true},
+				{Address: "x@old.example.com"}},
+			Forwards: []cpanel.Forward{{Address: "sales@acme.example.com", To: []string{"info@acme.example.com"}}}}}
+	case "cpanel.mailhashes":
+		res = map[string]string{"info@acme.example.com": "{SHA512-CRYPT}$6$rounds=5000$saltsalt$" + strings.Repeat("a", 86)}
 	case "cpanel.db":
 		res = []helper.ImportedUser{{Name: "acme_wp"}}
 	case "site.logs":
@@ -1463,7 +1468,30 @@ func TestCPanelImport(t *testing.T) {
 	if len(doms) != 2 || doms[0].(map[string]any)["php"] != "8.1" || doms[1].(map[string]any)["php"] != pkgs.DefaultPHP {
 		t.Fatalf("plan domains %v (an old PHP 5.6 site gets the default)", doms)
 	}
-	j := waitJob(t, owner, owner.must("POST", "/api/import/cpanel/"+id+"/run", map[string]any{"domains": []string{"acme.example.com"}, "databases": []string{"acme_wp"}}, 200)["job"].(string))
+	if plan["mailInstalled"] != true {
+		t.Errorf("the plan should say email is installed: %v", plan["mailInstalled"])
+	}
+	j := waitJob(t, owner, owner.must("POST", "/api/import/cpanel/"+id+"/run", map[string]any{"domains": []string{"acme.example.com"}, "databases": []string{"acme_wp"}, "mail": true}, 200)["job"].(string))
+	// email: the imported domain's accounts come with their hashes from the
+	// backup (or a new password), and its forwarders; the other domain's don't
+	mailRes := fmt.Sprint(j["result"].(map[string]any)["mail"])
+	fh.mu.Lock()
+	mc := fh.mailCfg
+	fh.mu.Unlock()
+	if len(mc.Domains) != 1 || len(mc.Mailboxes) != 2 || len(mc.Aliases) != 1 || strings.Contains(mailRes, "x@old.example.com") {
+		t.Errorf("imported email: %+v (result %s)", mc, mailRes)
+	}
+	for _, m := range mc.Mailboxes {
+		if m.Address == "info@acme.example.com" && (!strings.HasPrefix(m.Hash, "{SHA512-CRYPT}$6$") || m.QuotaMB != 250) {
+			t.Errorf("info should keep its old password and size limit: %+v", m)
+		}
+		if m.Address == "old@acme.example.com" && !strings.HasPrefix(m.Hash, "{BLF-CRYPT}") {
+			t.Errorf("old should get a new password: %+v", m)
+		}
+	}
+	if !strings.Contains(mailRes, "password:") || !fh.saw("cpanel.mail") {
+		t.Errorf("the new password should be shown once, and the mail copied: %s", mailRes)
+	}
 	if j["status"] != "done" {
 		t.Fatalf("import: %v", j)
 	}

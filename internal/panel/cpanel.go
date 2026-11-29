@@ -6,12 +6,14 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -137,7 +139,8 @@ func (s *Server) importPlan(ctx context.Context, ins *helper.Inspection) map[str
 			clashDB[db] = st.DatabaseByName(db) != nil
 		}
 	})
-	return map[string]any{"account": ins.Account, "domains": domains, "dbSites": ins.DBSites, "dbClash": clashDB}
+	return map[string]any{"account": ins.Account, "domains": domains, "dbSites": ins.DBSites, "dbClash": clashDB,
+		"mailInstalled": s.mailInstalled(ctx)}
 }
 
 // phpFor picks the PHP version for an imported site: the one it had, if
@@ -164,6 +167,7 @@ func (s *Server) runCPanelImport(r *http.Request, p *principal) (any, error) {
 	var a struct {
 		Domains   []string `json:"domains"`
 		Databases []string `json:"databases"`
+		Mail      bool     `json:"mail"` // bring the imported domains' email over
 	}
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
@@ -184,12 +188,12 @@ func (s *Server) runCPanelImport(r *http.Request, p *principal) (any, error) {
 		return nil, errf(http.StatusBadRequest, "choose at least one domain or database")
 	}
 	j := s.startJob("Import from cPanel", p.user.ID, func(ctx context.Context, j *Job) (any, error) {
-		return s.importCPanel(ctx, j, r, p, id, ins, doms, dbs)
+		return s.importCPanel(ctx, j, r, p, id, ins, doms, dbs, a.Mail)
 	})
 	return map[string]string{"job": j.ID}, nil
 }
 
-func (s *Server) importCPanel(ctx context.Context, j *Job, r *http.Request, p *principal, id string, ins *helper.Inspection, doms []cpanel.Domain, dbs []string) (any, error) {
+func (s *Server) importCPanel(ctx context.Context, j *Job, r *http.Request, p *principal, id string, ins *helper.Inspection, doms []cpanel.Domain, dbs []string, withMail bool) (any, error) {
 	// What the sites and databases need, installed first.
 	si := s.sysInfo(ctx)
 	var need []string
@@ -278,6 +282,16 @@ func (s *Server) importCPanel(ctx context.Context, j *Job, r *http.Request, p *p
 		s.audited(r, p, "import.database", db, err)
 		dbResults = append(dbResults, res)
 	}
+	var mailResults []importedMailbox
+	if withMail && len(ins.Account.MailAccounts)+len(ins.Account.Forwards) > 0 {
+		if s.mailInstalled(ctx) {
+			var n int
+			mailResults, n = s.importMail(ctx, j, r, p, id, ins, siteFor)
+			failed += n
+		} else {
+			j.logf("Email isn't installed here, so the email accounts weren't brought over")
+		}
+	}
 	s.refreshSecurity(ctx, j)
 	s.call(ctx, j, "cpanel.cleanup", map[string]string{"id": id})
 	importsMu.Lock()
@@ -287,7 +301,133 @@ func (s *Server) importCPanel(ctx context.Context, j *Job, r *http.Request, p *p
 	if failed > 0 {
 		err = fmt.Errorf("%s couldn't be imported; see above", plural(failed, "item", "items"))
 	}
-	return map[string]any{"sites": sites, "databases": dbResults, "mailboxes": ins.Account.Mailboxes}, err
+	return map[string]any{"sites": sites, "databases": dbResults, "mailboxes": ins.Account.Mailboxes, "mail": mailResults}, err
+}
+
+type importedMailbox struct {
+	Address  string `json:"address"`
+	OK       bool   `json:"ok"`
+	Error    string `json:"error,omitempty"`
+	Password string `json:"password,omitempty"` // a new one, when the old one couldn't come over
+}
+
+// importMail brings the email of the imported domains over: email is turned
+// on for each, its accounts come with their password hashes (or a new
+// password, shown once), its forwarders too, then each mailbox's mail.
+func (s *Server) importMail(ctx context.Context, j *Job, r *http.Request, p *principal, id string, ins *helper.Inspection, siteFor map[string]string) ([]importedMailbox, int) {
+	domainOf := func(addr string) string { _, d, _ := strings.Cut(addr, "@"); return d }
+	want := map[string]bool{}
+	for _, a := range ins.Account.MailAccounts {
+		want[domainOf(a.Address)] = siteFor[domainOf(a.Address)] != ""
+	}
+	for _, f := range ins.Account.Forwards {
+		want[domainOf(f.Address)] = siteFor[domainOf(f.Address)] != ""
+	}
+	now := time.Now().UTC()
+	var doms []*store.MailDomain
+	for d, ok := range want {
+		if !ok {
+			continue
+		}
+		resp, err := s.call(ctx, j, "mail.dkim", map[string]string{"domain": d})
+		if err != nil {
+			j.logf("Email for %s wasn't turned on: %v", d, err)
+			want[d] = false
+			continue
+		}
+		var k map[string]string
+		json.Unmarshal(resp.Result, &k)
+		doms = append(doms, &store.MailDomain{Domain: d, SiteID: siteFor[d], DKIM: k["key"], CreatedAt: now})
+	}
+	// The hashes come from the backup itself, never from the request.
+	hashes := map[string]string{}
+	if resp, err := s.call(ctx, j, "cpanel.mailhashes", map[string]string{"id": id}); err == nil {
+		json.Unmarshal(resp.Result, &hashes)
+	}
+	var results []importedMailbox
+	var boxes []*store.Mailbox
+	for _, a := range ins.Account.MailAccounts {
+		if !want[domainOf(a.Address)] {
+			continue
+		}
+		res := importedMailbox{Address: a.Address}
+		hash := hashes[a.Address]
+		if hash == "" {
+			res.Password = auth.RandomString(20)
+			hash, _ = hashMailPassword(res.Password)
+		}
+		boxes = append(boxes, &store.Mailbox{Address: a.Address, Domain: domainOf(a.Address), Hash: hash, QuotaMB: a.QuotaMB, CreatedAt: now})
+		results = append(results, res)
+	}
+	var aliases []*store.MailAlias
+	for _, f := range ins.Account.Forwards {
+		if want[domainOf(f.Address)] {
+			aliases = append(aliases, &store.MailAlias{Address: f.Address, Domain: domainOf(f.Address), To: f.To, CreatedAt: now})
+		}
+	}
+	if len(doms) == 0 {
+		return results, 0
+	}
+	added := map[string]bool{}
+	err := s.changeMail(ctx, func(st *store.State) error {
+		for _, d := range doms {
+			if st.MailDomainByName(d.Domain) == nil {
+				st.MailDomains = append(st.MailDomains, d)
+			}
+		}
+		for _, b := range boxes {
+			if st.MailboxByAddress(b.Address) == nil && st.MailAliasByAddress(b.Address) == nil {
+				st.Mailboxes = append(st.Mailboxes, b)
+				added[b.Address] = true
+			}
+		}
+		for _, al := range aliases {
+			if st.MailboxByAddress(al.Address) == nil && st.MailAliasByAddress(al.Address) == nil {
+				st.MailAliases = append(st.MailAliases, al)
+			}
+		}
+		return nil
+	}, func(st *store.State) {
+		for _, d := range doms {
+			st.MailDomains = removeMailDomain(st.MailDomains, d.Domain)
+		}
+		for addr := range added {
+			st.Mailboxes = removeMailbox(st.Mailboxes, addr)
+		}
+		for _, al := range aliases {
+			st.MailAliases = removeMailAlias(st.MailAliases, al.Address)
+		}
+	})
+	failed := 0
+	for i := range results {
+		res := &results[i]
+		switch {
+		case err != nil:
+			res.Error = err.Error()
+		case !added[res.Address]:
+			res.Error = "it's already here"
+		default:
+			_, cerr := s.call(ctx, j, "cpanel.mail", map[string]string{"id": id, "address": res.Address})
+			res.OK = cerr == nil
+			if cerr != nil {
+				res.Error = "made, but its mail wasn't copied: " + cerr.Error()
+			}
+		}
+		if !res.OK {
+			failed++
+			res.Password = "" // it wasn't made with it
+		}
+		s.audited(r, p, "import.mailbox", res.Address, errorFrom(res.Error))
+	}
+	j.logf("Email: %s and %s brought over", plural(len(added), "mailbox", "mailboxes"), plural(len(aliases), "forward", "forwards"))
+	return results, failed
+}
+
+func errorFrom(msg string) error {
+	if msg == "" {
+		return nil
+	}
+	return errors.New(msg)
 }
 
 // importSite sets a site up for an imported domain and copies its files in.
