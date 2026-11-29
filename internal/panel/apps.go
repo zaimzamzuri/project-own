@@ -266,6 +266,7 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 		s.store.Update(func(st *store.State) error {
 			st.Sites = append(st.Sites, site)
 			st.Apps = append(st.Apps, rec)
+			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
 			return nil
 		})
 		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets}); err != nil {
@@ -322,6 +323,14 @@ func (s *Server) removeAppNow(ctx context.Context, j *Job, appID string, deleteD
 		for i, a := range st.Apps {
 			if a.ID == appID {
 				st.Apps = append(st.Apps[:i], st.Apps[i+1:]...)
+				break
+			}
+		}
+		// Its backups stay on the server (and offsite) until removed by hand;
+		// only the schedule goes.
+		for i, pl := range st.Plans {
+			if pl.SiteID == appID {
+				st.Plans = append(st.Plans[:i], st.Plans[i+1:]...)
 				break
 			}
 		}

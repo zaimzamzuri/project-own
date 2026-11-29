@@ -6,6 +6,7 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -46,6 +47,7 @@ type recoveryKit struct {
 	Created time.Time      `json:"created"`
 	Offsite *store.Offsite `json:"offsite,omitempty"`
 	Sites   []kitSite      `json:"sites"`
+	Apps    []kitApp       `json:"apps,omitempty"` // apps and game servers
 }
 
 type offsiteSite struct {
@@ -67,12 +69,9 @@ func (s *Server) getOffsite(r *http.Request, p *principal) (any, error) {
 		out["offsite"] = st.Settings.Offsite
 		kitAt = st.Settings.KitAt
 		stale = notInKit(st)
-		for _, site := range st.Sites {
-			if site.DeletedAt != nil || site.AppID != "" {
-				continue
-			}
-			v := offsiteSite{ID: site.ID, Domain: site.Domain}
-			if pl := st.PlanFor(site.ID); pl != nil {
+		for _, o := range backupOwners(st) {
+			v := offsiteSite{ID: o.ID, Domain: o.Label}
+			if pl := st.PlanFor(o.ID); pl != nil {
 				v.LastOffsite, v.OffsiteErr = pl.LastOffsite, pl.OffsiteErr
 			}
 			sites = append(sites, v)
@@ -201,15 +200,33 @@ func (s *Server) copyAllOffsite(ctx context.Context, j *Job) int {
 			failed++
 		}
 	}
+	// Apps and game servers with backups (offsite.copy skips any without).
+	var recs []store.App
+	s.store.View(func(st *store.State) {
+		for _, a := range st.Apps {
+			recs = append(recs, *a)
+		}
+	})
+	for _, a := range recs {
+		if err := s.copyOffsiteID(ctx, j, a.ID, a.Name); err != nil {
+			failed++
+		}
+	}
 	return failed
 }
 
 // copyOffsite copies one site's backups and records how it went.
 func (s *Server) copyOffsite(ctx context.Context, j *Job, site *store.Site) error {
-	_, err := s.call(ctx, j, "offsite.copy", map[string]string{"siteId": site.ID})
+	return s.copyOffsiteID(ctx, j, site.ID, site.Domain)
+}
+
+// copyOffsiteID copies the backups of a site or app (by its ID), named
+// label in messages.
+func (s *Server) copyOffsiteID(ctx context.Context, j *Job, id, label string) error {
+	_, err := s.call(ctx, j, "offsite.copy", map[string]string{"siteId": id})
 	now := time.Now().UTC()
 	s.store.Update(func(st *store.State) error {
-		pl := st.PlanFor(site.ID)
+		pl := st.PlanFor(id)
 		if pl == nil {
 			return nil
 		}
@@ -221,7 +238,7 @@ func (s *Server) copyOffsite(ctx context.Context, j *Job, site *store.Site) erro
 		return nil
 	})
 	if err != nil && j != nil {
-		j.logf("%s: %v", site.Domain, err)
+		j.logf("%s: %v", label, err)
 	}
 	return err
 }
@@ -258,6 +275,7 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 			}
 			kit.Sites = append(kit.Sites, ks)
 		}
+		kit.Apps = kitApps(st, keys)
 	})
 	for i, ks := range kit.Sites {
 		if ks.Start == "" {
@@ -282,9 +300,12 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 		for _, ks := range kit.Sites {
 			st.Settings.KitSites = append(st.Settings.KitSites, ks.ID)
 		}
+		for _, ka := range kit.Apps {
+			st.Settings.KitSites = append(st.Settings.KitSites, ka.ID)
+		}
 		return nil
 	})
-	s.audited(r, p, "backup.kit", plural(len(kit.Sites), "site", "sites"), nil)
+	s.audited(r, p, "backup.kit", plural(len(kit.Sites), "site", "sites")+", "+plural(len(kit.Apps), "app", "apps"), nil)
 	return kit, nil
 }
 
@@ -352,8 +373,22 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 		}
 		picked = append(picked, ks)
 	}
-	if len(picked) == 0 {
-		return nil, errf(http.StatusBadRequest, "pick at least one site to bring back")
+	var pickedApps []kitApp
+	for _, ka := range a.Kit.Apps {
+		if !slices.Contains(a.Sites, ka.ID) {
+			continue
+		}
+		if err := s.checkKitApp(ka); err != nil {
+			var he *apiError
+			if errors.As(err, &he) {
+				return nil, err
+			}
+			return nil, errf(http.StatusBadRequest, ka.Name+": "+err.Error())
+		}
+		pickedApps = append(pickedApps, ka)
+	}
+	if len(picked)+len(pickedApps) == 0 {
+		return nil, errf(http.StatusBadRequest, "pick at least one site or app to bring back")
 	}
 	j := s.startJob("Recover sites", p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		results := []map[string]any{}
@@ -372,10 +407,26 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 			}
 			results = append(results, out)
 		}
+		for _, ka := range pickedApps {
+			label := ka.Name
+			if ka.Domain != "" {
+				label = ka.Domain
+			}
+			j.logf("— %s", label)
+			err := s.recoverApp(ctx, j, ka)
+			s.audited(r, p, "backup.recover", label, err)
+			out := map[string]any{"domain": label, "ok": err == nil, "loads": err == nil}
+			if err != nil {
+				failed++
+				out["error"] = err.Error()
+				j.logf("%s wasn't brought back: %v", label, err)
+			}
+			results = append(results, out)
+		}
 		s.refreshSecurity(ctx, j)
 		var err error
 		if failed > 0 {
-			err = fmt.Errorf("%d of %s couldn't be brought back; see above", failed, plural(len(picked), "site", "sites"))
+			err = fmt.Errorf("%d of %s couldn't be brought back; see above", failed, plural(len(picked)+len(pickedApps), "site or app", "sites and apps"))
 		}
 		return map[string]any{"sites": results}, err
 	})
@@ -506,15 +557,39 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 // recovery kit. A site without a backup yet has no key to put in it.
 func notInKit(st *store.State) int {
 	n := 0
-	for _, site := range st.Sites {
-		if site.DeletedAt != nil || site.AppID != "" || slices.Contains(st.Settings.KitSites, site.ID) {
+	for _, o := range backupOwners(st) {
+		if slices.Contains(st.Settings.KitSites, o.ID) {
 			continue
 		}
-		if pl := st.PlanFor(site.ID); pl != nil && pl.LastOK != nil {
+		if pl := st.PlanFor(o.ID); pl != nil && pl.LastOK != nil {
 			n++
 		}
 	}
 	return n
+}
+
+// backupOwner is a site or app whose backups Project OWN keeps.
+type backupOwner struct{ ID, Label string }
+
+// backupOwners lists the sites (not in the bin, not an app's) and the apps
+// and game servers, each with a name people recognise.
+func backupOwners(st *store.State) []backupOwner {
+	var out []backupOwner
+	for _, site := range st.Sites {
+		if site.DeletedAt == nil && site.AppID == "" {
+			out = append(out, backupOwner{site.ID, site.Domain})
+		}
+	}
+	for _, a := range st.Apps {
+		label := a.Name
+		if x := st.SiteByID(a.SiteID); x != nil {
+			label = x.Domain
+		} else if a.Public != "" {
+			label = a.Name + " (port " + a.Public + ")"
+		}
+		out = append(out, backupOwner{a.ID, label})
+	}
+	return out
 }
 
 // offsiteChecks are Doctor's checks for offsite copies and the kit.
@@ -526,19 +601,16 @@ func (s *Server) offsiteChecks() []Check {
 		}
 		var failing, late []string
 		missing := notInKit(st)
-		for _, site := range st.Sites {
-			if site.DeletedAt != nil || site.AppID != "" {
-				continue
-			}
-			pl := st.PlanFor(site.ID)
+		for _, o := range backupOwners(st) {
+			pl := st.PlanFor(o.ID)
 			if pl == nil || pl.LastOK == nil {
 				continue // no backups to copy yet
 			}
 			switch {
 			case pl.OffsiteErr != "":
-				failing = append(failing, site.Domain)
+				failing = append(failing, o.Label)
 			case pl.LastOffsite == nil || pl.LastOK.Sub(*pl.LastOffsite) > 2*time.Hour:
-				late = append(late, site.Domain)
+				late = append(late, o.Label)
 			}
 		}
 		if len(failing) > 0 {
@@ -552,7 +624,7 @@ func (s *Server) offsiteChecks() []Check {
 		if missing > 0 {
 			title := "Download the recovery kit"
 			if !st.Settings.KitAt.IsZero() {
-				title = "Download the recovery kit again: " + plural(missing, "site is", "sites are") + " newer than yours"
+				title = "Download the recovery kit again: " + plural(missing, "site or app is", "sites or apps are") + " newer than yours"
 			}
 			out = append(out, Check{ID: "recovery-kit", Level: "warn", Title: title,
 				Fix: "Open Backups and download it. Without the kit, the offsite copies can't be opened if this server is lost. Keep it somewhere safe, off this server."})

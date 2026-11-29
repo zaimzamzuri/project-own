@@ -19,6 +19,7 @@ func (s *Server) scheduler(ctx context.Context) {
 			return
 		case <-t.C:
 			s.runDueBackups(ctx)
+			s.runDueAppBackups(ctx)
 			s.emptyBin(ctx)
 			s.dailyUpdateCheck(ctx)
 			s.weeklySecurity(ctx, time.Now())

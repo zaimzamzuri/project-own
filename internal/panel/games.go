@@ -123,7 +123,11 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	j := s.startJob("Install "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
 		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, Port: port, Public: public, MemoryMB: memoryMB, Options: opts, CreatedAt: time.Now().UTC()}
-		s.store.Update(func(st *store.State) error { st.Apps = append(st.Apps, rec); return nil })
+		s.store.Update(func(st *store.State) error {
+			st.Apps = append(st.Apps, rec)
+			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
+			return nil
+		})
 		_, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port,
 			"secrets": secrets, "memoryMb": memoryMB, "options": opts})
 		if err != nil {

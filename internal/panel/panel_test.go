@@ -96,6 +96,12 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = helper.AppState{Installed: true, State: "failed", Restarts: 5}
 	case "runtime.env.get":
 		res = map[string]string{"API_KEY": "secret-value-1"}
+	case "appbackup.run":
+		res = map[string]string{"snapshot": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+	case "appbackup.list":
+		res = []helper.Snapshot{}
+	case "appbackup.restore":
+		res = map[string]string{"safetySnapshot": "fedcba9876543210"}
 	case "offsite.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
 	case "offsite.list":
@@ -1305,5 +1311,90 @@ func TestDefaultHeap(t *testing.T) {
 		if got := defaultHeap(c.total, 1024); got != c.want {
 			t.Errorf("defaultHeap(%d) = %d, want %d", c.total, got, c.want)
 		}
+	}
+}
+
+func TestAppBackups(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	vw := owner.must("POST", "/api/apps", map[string]any{"name": "vaultwarden", "domain": "vault.example.com"}, 200)
+	waitJob(t, owner, vw["job"].(string))
+	game := owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true}, 200)
+	waitJob(t, owner, game["job"].(string))
+	vid, gid := vw["appId"].(string), game["appId"].(string)
+	plan := func(id string) (pl store.BackupPlan) {
+		s.store.View(func(st *store.State) {
+			if p := st.PlanFor(id); p != nil {
+				pl = *p
+			}
+		})
+		return
+	}
+	// a web app's backups start off (they'd share the disk); a game's world is backed up daily
+	if plan(vid).Schedule != "off" || plan(gid).Schedule != "daily" {
+		t.Fatalf("plans: %+v / %+v", plan(vid), plan(gid))
+	}
+	if b := owner.must("GET", "/api/apps/"+vid+"/backups", nil, 200); b["plan"].(map[string]any)["schedule"] != "off" {
+		t.Errorf("backups = %v", b)
+	}
+	waitJob(t, owner, owner.must("POST", "/api/apps/"+vid+"/backups", nil, 200)["job"].(string))
+	if !fh.saw("appbackup.run") || !fh.saw("appbackup.forget") || plan(vid).LastOK == nil {
+		t.Error("backing up didn't run, clean up, or record it")
+	}
+	owner.must("PUT", "/api/apps/"+vid+"/backup-plan", map[string]any{"schedule": "monthly", "keepLast": 5}, 400)
+	owner.must("PUT", "/api/apps/"+vid+"/backup-plan", map[string]any{"schedule": "daily", "keepLast": 5}, 200)
+	if plan(vid).Schedule != "daily" || plan(vid).KeepLast != 5 {
+		t.Errorf("plan = %+v", plan(vid))
+	}
+	waitJob(t, owner, owner.must("POST", "/api/apps/"+vid+"/restore", map[string]string{"snapshot": "0123456789abcdef"}, 200)["job"].(string))
+	if !fh.saw("appbackup.restore") {
+		t.Error("restore never reached the helper")
+	}
+	// the scheduler backs up the game (daily, never yet)
+	before := fh.count("appbackup.run")
+	s.runDueAppBackups(context.Background())
+	if fh.count("appbackup.run") != before+1 {
+		t.Errorf("scheduled app backups: %d new", fh.count("appbackup.run")-before)
+	}
+	s.runDueAppBackups(context.Background())
+	if fh.count("appbackup.run") != before+1 {
+		t.Error("an app was backed up twice in a row")
+	}
+	// the recovery kit lists both apps with their keys
+	fh.mu.Lock()
+	fh.keys = map[string]string{vid: "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3y", gid: "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk4y"}
+	fh.mu.Unlock()
+	kit := owner.must("GET", "/api/backups/kit", nil, 200)
+	ka := kit["apps"].([]any)
+	if len(ka) != 2 {
+		t.Fatalf("kit apps = %v", ka)
+	}
+	for _, x := range ka {
+		m := x.(map[string]any)
+		if m["key"] == "" || (m["name"] == "vaultwarden" && m["domain"] != "vault.example.com") || (m["name"] == "minecraft-bedrock" && m["options"] == nil) {
+			t.Errorf("kit app %v", m)
+		}
+	}
+	// bringing an app back from a kit (as on a new server)
+	s.store.Update(func(st *store.State) error { st.Settings.Offsite = &store.Offsite{Kind: "s3", Bucket: "b"}; return nil })
+	lost := map[string]any{"id": "lostapp12345", "name": "vaultwarden", "domain": "vault2.example.com", "key": "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk5y"}
+	owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": kitKind, "version": 1, "apps": []any{map[string]any{"id": vid, "name": "vaultwarden", "domain": "vault.example.com", "key": "x"}}}, "sites": []string{vid}}, 409)
+	rj := owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": kitKind, "version": 1, "apps": []any{lost}}, "sites": []string{"lostapp12345"}}, 200)
+	waitJob(t, owner, rj["job"].(string))
+	s.store.View(func(st *store.State) {
+		var rec *store.App
+		for _, a := range st.Apps {
+			if a.ID == "lostapp12345" {
+				rec = a
+			}
+		}
+		if rec == nil || rec.Port < 20000 || rec.Port >= 30000 {
+			t.Fatalf("recovered app = %+v", rec)
+		}
+		if site := st.SiteByID(rec.SiteID); site == nil || site.Domain != "vault2.example.com" || site.AppID != rec.ID {
+			t.Errorf("its site = %+v", site)
+		}
+	})
+	if !fh.saw("appbackup.recover") {
+		t.Error("the app's backup was never restored")
 	}
 }
