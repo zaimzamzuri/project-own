@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.12.0 (2026-11-30)
+
+**Added**
+- **Importing from cPanel brings email over**, when email is installed: for each domain imported, its email accounts with their passwords, their mail (every folder) and size limits, and its forwarders. Passwords cPanel kept as SHA512-CRYPT, SHA256-CRYPT or bcrypt keep working; an account with an older kind of hash gets a new password, shown once. The hashes are read from the backup on the server, never sent to the browser.
+
+**Fixed (security)**
+- A crafted cPanel backup could have the import copy files from anywhere on the server into the new site (since v0.9.0). tar can make links that point anywhere, and the import followed a link in the backup, such as a home folder that is a link to `/`, while copying as root. Every folder the import reads or copies from must now be inside the backup with no link on the way; links inside a site's own files are still copied as links, and links inside mail are dropped. Only owners can import, but backups often come from someone else, such as a client moving in. If you imported a backup you didn't make yourself, check its sites' folders for files that don't belong there.
+
 ## v0.11.0 (2026-11-30)
 
 **Added**
