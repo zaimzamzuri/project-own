@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ import (
 
 	"github.com/projectownhq/own/internal/store"
 )
+
+// jobIDRe matches the IDs jobs get (auth.RandomID).
+var jobIDRe = regexp.MustCompile(`^[a-z0-9]{6,40}$`)
 
 // mcpVersions are the protocol versions understood, newest first.
 var mcpVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
@@ -392,7 +396,11 @@ func (s *Server) mcpTools() []mcpTool {
 			"How a longer task (a backup, deploy or certificate) is going, by the job ID another tool gave.",
 			object(map[string]any{"job": map[string]any{"type": "string", "description": "The job's ID"}}, "job"),
 			func(c *mcpCall, a mcpArgs) (any, error) {
-				return c.wait(json.Marshal(map[string]string{"job": a.str("job")}))
+				id := a.str("job")
+				if !jobIDRe.MatchString(id) {
+					return nil, errors.New("that isn't a job ID: use the one a tool gave")
+				}
+				return c.wait(json.Marshal(map[string]string{"job": id}))
 			}),
 
 		change("backup_site", "Back up a site",

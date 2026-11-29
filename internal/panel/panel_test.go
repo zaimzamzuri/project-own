@@ -1574,6 +1574,9 @@ func TestMCP(t *testing.T) {
 	if _, out := rpc(full, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"rm_rf","arguments":{}}}`); out["error"] == nil {
 		t.Error("an unknown tool was accepted")
 	}
+	if text, isErr := call(full, "job_status", map[string]any{"job": "../../sites"}); !isErr || !strings.Contains(text, "isn't a job ID") {
+		t.Errorf("a made-up job ID: %v %s", isErr, text)
+	}
 	// deploys: the webhook secret stays with people; a rollback needs an
 	// earlier release (the fake server has only one)
 	d := owner.must("PUT", "/api/sites/"+siteID+"/deploy", map[string]any{"repo": "git@github.com:me/app.git", "branch": "main", "auto": true}, 200)
