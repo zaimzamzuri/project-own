@@ -943,3 +943,22 @@ func TestAppFit(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryFits(t *testing.T) {
+	for _, c := range []struct {
+		total, need int
+		fits        bool
+	}{
+		{952, 1024, true},   // a "1 GB" cloud server
+		{1967, 2048, true},  // a "2 GB" one
+		{3910, 4096, true},  // a "4 GB" one
+		{952, 2048, false},  // 1 GB isn't 2 GB
+		{1967, 4096, false}, // nor is 2 GB 4 GB
+		{0, 4096, true},     // unknown: don't block
+		{952, 0, true},      // no minimum
+	} {
+		if got := memoryFits(c.total, c.need); got != c.fits {
+			t.Errorf("memoryFits(%d, %d) = %v", c.total, c.need, got)
+		}
+	}
+}

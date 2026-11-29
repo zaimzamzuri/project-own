@@ -59,11 +59,18 @@ func (s *Server) sysInfo(ctx context.Context) helper.SystemInfo {
 // never run into a full disk.
 const diskSpare = 1024
 
+// memoryFits says whether a server with total MB of memory counts as having
+// need MB. Servers report less than they're sold with (a "2 GB" server shows
+// about 1950 MB, a "1 GB" one about 950), so allow 10% less.
+func memoryFits(total, need int) bool {
+	return total <= 0 || total >= need*9/10
+}
+
 // tooSmall says why an app doesn't fit this server: memory (which the owner
 // may override) or disk (which they can't, since a full disk breaks every
 // site). Both are empty when it fits.
 func tooSmall(a *apps.App, si helper.SystemInfo) (memory, disk string) {
-	if si.MemTotalMB > 0 && si.MemTotalMB < a.MinMemoryMB {
+	if !memoryFits(si.MemTotalMB, a.MinMemoryMB) {
 		memory = fmt.Sprintf("needs a server with at least %s of memory; this one has %s", mb(a.MinMemoryMB), mb(si.MemTotalMB))
 	}
 	if si.DiskTotalMB > 0 && si.DiskFreeMB < a.DiskMB+diskSpare {
