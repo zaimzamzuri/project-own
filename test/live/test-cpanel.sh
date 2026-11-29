@@ -77,6 +77,17 @@ echo $db->query('SELECT v FROM marker')->fetch_row()[0];
 PHP
 echo "the shop" > $A/homedir/shop.example.test/index.html
 printf 'info:x:1:1::/home/acme/mail/acme.example.test/info:/bin/false\nsales:x:1:1::/home/acme/mail/acme.example.test/sales:/bin/false\n' > $A/homedir/etc/acme.example.test/passwd
+# Email: info keeps its password (SHA512-CRYPT, as cPanel stores it) and its
+# mail; sales has an old MD5-CRYPT one, so it gets a new password.
+MAILPW="info-mail-pass-$RANDOM"
+printf 'info:%s:19000::::::\nsales:%s:19000::::::\n' "$(openssl passwd -6 "$MAILPW")" "$(openssl passwd -1 x)" > $A/homedir/etc/acme.example.test/shadow
+printf 'info:104857600\n' > $A/homedir/etc/acme.example.test/quota
+MD=$A/homedir/mail/acme.example.test/info
+mkdir -p $MD/cur $MD/new $MD/tmp $MD/.Sent/cur $MD/.Sent/new $MD/.Sent/tmp $A/va
+for i in 1 2; do printf 'From: a@gmail.com\nTo: info@acme.example.test\nSubject: old mail %s\n\nhello\n' $i > "$MD/cur/16000000$i.M1P1.old:2,S"; done
+printf 'From: info@acme.example.test\nTo: a@gmail.com\nSubject: sent before\n\nbye\n' > "$MD/.Sent/cur/160000003.M1P1.old:2,S"
+ln -s /etc/shadow $MD/cur/link-to-shadow # must not come over
+printf 'hello@acme.example.test: info@acme.example.test\n*: :fail: No such address\n' > $A/va/acme.example.test
 chmod 600 $A/homedir/public_html/wp-config.php # as cPanel would leave it
 tar -czf $D/cpmove-acme.tar.gz -C $D cpmove-acme
 check "the backup grant holds only the password's hash" "grep -q 'IDENTIFIED BY PASSWORD' $A/mysql.sql && ! grep -q '$DBPW' $A/mysql.sql"
@@ -101,6 +112,10 @@ mkdir -p $D/notcp/stuff && echo hi > $D/notcp/stuff/a.txt && tar -czf $D/notcp.t
 WHY=$(refused $D/notcp.tar.gz)
 check "an archive that isn't a cPanel backup is refused" "echo \"\$WHY\" | grep -q \"isn't a cPanel account backup\""
 
+echo "-- email, to bring the accounts over"
+command -v postfix >/dev/null || job "$(post POST /api/packages/install '{"names":["mail"]}' | jq -r .job)" >/dev/null
+check "email is installed" "command -v postfix >/dev/null && command -v dovecot >/dev/null"
+
 echo "-- importing"
 UP=$(upload $D/cpmove-acme.tar.gz)
 ID=$(echo "$UP" | jq -r .id)
@@ -112,9 +127,12 @@ check "it found both domains (the addon, not its hidden subdomain)" "echo '$PLAN
 check "the main site keeps PHP 8.3; the PHP 5.6 one gets the default" \
   "echo '$PLAN' | jq -e '(.domains[] | select(.name==\"acme.example.test\") | .php == \"8.3\") and (.domains[] | select(.name==\"shop.example.test\") | .php != \"5.6\")' >/dev/null"
 check "it found the database, used by the main site" "echo '$PLAN' | jq -e '.account.databases == [\"acme_wp\"] and .dbSites.acme_wp == \"acme.example.test\"' >/dev/null"
-check "it counted the 2 email accounts it won't bring over" "echo '$PLAN' | jq -e '.account.mailboxes == 2' >/dev/null"
+check "it found 2 email accounts (sales needs a new password) and a forward" "echo '$PLAN' | jq -e '.mailInstalled and (.account.mailAccounts | length == 2) and ([.account.mailAccounts[] | select(.needsPassword)] | map(.address) == [\"sales@acme.example.test\"]) and (.account.forwards | length == 1)' >/dev/null"
+# shellcheck disable=SC2034 # read inside the check below
+SIX='$6$'
+check "mail password hashes aren't sent to the browser either" "! echo '$PLAN' | grep -qF \"\$SIX\""
 check "password hashes aren't sent to the browser" "! echo '$PLAN' | grep -q '$HASH'"
-RJ=$(post POST "/api/import/cpanel/$ID/run" '{"domains":["acme.example.test","shop.example.test"],"databases":["acme_wp"]}' | jq -r .job)
+RJ=$(post POST "/api/import/cpanel/$ID/run" '{"domains":["acme.example.test","shop.example.test"],"databases":["acme_wp"],"mail":true}' | jq -r .job)
 if job "$RJ"; then ok "imported"; else bad "import"; fi
 check "the main site reads its database through wp-config.php: files, data and password came over" "[ \"\$(via acme.example.test /check.php)\" = '$MARK' ]"
 check "with www too" "[ \"\$(via www.acme.example.test /check.php)\" = '$MARK' ]"
@@ -132,4 +150,31 @@ if ! job "$(post POST "/api/import/cpanel/$ID2/run" '{"databases":["acme_wp"]}' 
   ok "importing the same database again is refused"; else bad "the same database was imported twice"; fi
 check "and the database still holds its data" "[ \"\$(via acme.example.test /check.php)\" = '$MARK' ]"
 post DELETE "/api/import/cpanel/$ID2" '{}' >/dev/null
+
+echo "-- the email came over"
+imap(){ curl -sk "imaps://127.0.0.1/$1" -u "$2" -X "STATUS $1 (MESSAGES)"; }
+check "info signs in with its old password and has its 2 messages" "imap INBOX 'info@acme.example.test:$MAILPW' | grep -q 'MESSAGES 2'"
+check "and its sent mail" "imap Sent 'info@acme.example.test:$MAILPW' | grep -q 'MESSAGES 1'"
+check "the link planted in its mail didn't come over" "[ -z \"\$(find /var/vmail/acme.example.test -type l)\" ] && [ \"\$(stat -c %U /var/vmail/acme.example.test/info/Maildir/cur)\" = vmail ]"
+check "it kept its size limit (100 MB)" "doveadm quota get -u info@acme.example.test | grep STORAGE | grep -q 102400"
+SALESPW=$(c "$P/api/jobs/$RJ" | jq -r '.result.mail[] | select(.address=="sales@acme.example.test") | .password')
+check "sales got a new password, shown once, that works" "[ \${#SALESPW} -ge 16 ] && imap INBOX 'sales@acme.example.test:$SALESPW' | grep -q MESSAGES"
+check "the forwarder came over" "c $P/api/mail | jq -e '.domains[] | select(.domain==\"acme.example.test\") | .aliases[0].address == \"hello@acme.example.test\"' >/dev/null"
+check "email was turned on only for the domain that had accounts" "c $P/api/mail | jq -e '[.domains[].domain] == [\"acme.example.test\"]' >/dev/null"
+
+echo "-- a backup whose home folder is a link to /"
+E=$D/cpmove-evil
+mkdir -p $E/userdata
+printf -- '---\nmain_domain: evil.example.test\n' > $E/userdata/main
+printf -- '---\ndocumentroot: /home/evil/etc\nhomedir: /home/evil\nuser: evil\n' > $E/userdata/evil.example.test
+ln -s / $E/homedir
+tar -czf $D/cpmove-evil.tar.gz -C $D cpmove-evil
+IDE=$(upload $D/cpmove-evil.tar.gz | jq -r .id)
+job "$(post POST "/api/import/cpanel/$IDE/inspect" '{}' | jq -r .job)" >/dev/null
+EJ=$(post POST "/api/import/cpanel/$IDE/run" '{"domains":["evil.example.test"]}' | jq -r .job)
+job "$EJ" >/dev/null
+check "the server's own files aren't copied into the site" "[ ! -e /srv/own/sites/evil.example.test/public/shadow ] && [ ! -e /srv/own/sites/evil.example.test/public/passwd ]"
+check "and the import says why" "c $P/api/jobs/$EJ | jq -r '[.result.sites[]?.error, .error] | join(\" \")' | grep -q 'link'"
+SE=$(jq -r '.sites[] | select(.domain=="evil.example.test" and .deletedAt == null) | .id' /var/lib/own/state.json)
+[ -n "$SE" ] && post DELETE "/api/sites/$SE" '{}' >/dev/null
 echo "== $pass passed, $fail failed"
