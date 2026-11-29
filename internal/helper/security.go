@@ -40,6 +40,14 @@ type SecurityStatus struct {
 	Fail2ban bool   `json:"fail2ban"` // installed
 	Running  bool   `json:"running"`
 	Jails    []Jail `json:"jails"`
+
+	Lynis bool   `json:"lynis"` // installed
+	Audit *Audit `json:"audit,omitempty"`
+
+	ClamAV        bool         `json:"clamav"`      // installed
+	Definitions   bool         `json:"definitions"` // downloaded
+	DefinitionsAt time.Time    `json:"definitionsAt,omitempty"`
+	Scan          *MalwareScan `json:"scan,omitempty"`
 }
 
 func init() {
@@ -188,7 +196,17 @@ func configureFail2ban(ctx context.Context, panelPort int, log *logBuf) error {
 }
 
 func securityStatus(ctx context.Context) SecurityStatus {
-	st := SecurityStatus{Fail2ban: haveFail2ban(), Jails: []Jail{}}
+	st := SecurityStatus{Fail2ban: haveFail2ban(), Jails: []Jail{}, Lynis: haveLynis(), ClamAV: haveClamAV()}
+	if st.Lynis {
+		st.Audit = lastAudit()
+	}
+	if st.ClamAV {
+		st.Scan = lastMalwareScan()
+		st.Definitions = haveDefinitions()
+		if t := definitionsUpdated(); !t.IsZero() {
+			st.DefinitionsAt = t.UTC()
+		}
+	}
 	if !st.Fail2ban {
 		return st
 	}
