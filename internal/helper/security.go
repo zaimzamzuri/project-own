@@ -24,6 +24,8 @@ const (
 	f2bJail          = "/etc/fail2ban/jail.d/own.conf"
 	f2bPanelFilter   = "/etc/fail2ban/filter.d/own-panel.conf"
 	f2bWPFilter      = "/etc/fail2ban/filter.d/own-wordpress.conf"
+	f2bMailSend      = "/etc/fail2ban/filter.d/own-mail-send.conf"
+	f2bMailRead      = "/etc/fail2ban/filter.d/own-mail-read.conf"
 	f2bPlaceholder   = "/var/log/own-web-placeholder.log" // keeps the web jail valid before any site exists
 	siteAccessLogDir = "/srv/own/sites"
 )
@@ -89,7 +91,8 @@ func haveFail2ban() bool {
 }
 
 // F2BJailConf builds fail2ban's settings for Project OWN (exported for tests).
-func F2BJailConf(panelPort int, ssh []int, webLogs []string) string {
+// withMail adds jails for password guessing on email (sending and IMAP).
+func F2BJailConf(panelPort int, ssh []int, webLogs []string, withMail bool) string {
 	var sshList []string
 	for _, p := range ssh {
 		sshList = append(sshList, strconv.Itoa(p))
@@ -128,8 +131,53 @@ filter = own-wordpress
 port = http,https
 maxretry = 10
 logpath = ` + strings.Join(logs, "\n          ") + `
+` + mailJails(withMail)
+}
+
+// The mail jails use filters of their own: fail2ban's dovecot filter doesn't
+// know Dovecot 2.4's wording ("Login aborted"), and Postfix logs under
+// postfix.service on some systems and postfix@-.service on others.
+func mailJails(on bool) string {
+	if !on {
+		return ""
+	}
+	return `
+[own-mail-send]
+enabled = true
+backend = systemd
+filter = own-mail-send
+port = smtp,465,submission
+
+[own-mail-read]
+enabled = true
+backend = systemd
+filter = own-mail-read
+port = imaps
 `
 }
+
+// Wrong passwords when sending mail (SMTP AUTH on 465 and 587).
+const f2bMailSendFilterConf = `# Written by Project OWN: password guessing on sending mail.
+[INCLUDES]
+before = common.conf
+
+[Definition]
+_daemon = postfix(-\w+)?/[^/\[:\s]+(?:/smtp[ds])?
+failregex = ^%(__prefix_line)swarning: [^\[]*\[<HOST>\](?::\d+)?: SASL (?:LOGIN|PLAIN|(?:CRAM|DIGEST)-MD5) authentication failed
+journalmatch = _COMM=smtpd
+`
+
+// Wrong passwords when reading mail (IMAP), in Dovecot 2.3's words
+// ("Disconnected (auth failed ...") and 2.4's ("Login aborted: ...").
+const f2bMailReadFilterConf = `# Written by Project OWN: password guessing on reading mail.
+[INCLUDES]
+before = common.conf
+
+[Definition]
+_daemon = dovecot
+failregex = ^%(__prefix_line)s\w+-login: .*\bauth failed\b.*\brip=<HOST>,
+journalmatch = _SYSTEMD_UNIT=dovecot.service
+`
 
 // fail2ban turns journal entries into syslog-style lines ("host own[123]:
 // message"), so the pattern starts with its standard prefix.
@@ -169,7 +217,9 @@ func configureFail2ban(ctx context.Context, panelPort int, log *logBuf) error {
 	files := map[string]string{
 		f2bPanelFilter: f2bPanelFilterConf,
 		f2bWPFilter:    f2bWPFilterConf,
-		f2bJail:        F2BJailConf(panelPort, sshPorts(), siteAccessLogs()),
+		f2bMailSend:    f2bMailSendFilterConf,
+		f2bMailRead:    f2bMailReadFilterConf,
+		f2bJail:        F2BJailConf(panelPort, sshPorts(), siteAccessLogs(), haveMail()),
 	}
 	changed := false
 	for path, text := range files {
@@ -215,7 +265,7 @@ func securityStatus(ctx context.Context) SecurityStatus {
 	if !st.Running {
 		return st
 	}
-	for _, name := range []string{"sshd", "own-panel", "own-wordpress"} {
+	for _, name := range []string{"sshd", "own-panel", "own-wordpress", "own-mail-send", "own-mail-read"} {
 		r, err := sysx.Run(ctx, 10*time.Second, nil, "fail2ban-client", "status", name)
 		if err != nil {
 			continue

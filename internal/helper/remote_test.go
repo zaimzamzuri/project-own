@@ -90,12 +90,18 @@ func TestOtherFirewall(t *testing.T) {
 }
 
 func TestFail2banConfig(t *testing.T) {
-	c := F2BJailConf(8443, []int{22, 2222}, []string{"/srv/own/sites/a.test/logs/access.log"})
+	c := F2BJailConf(8443, []int{22, 2222}, []string{"/srv/own/sites/a.test/logs/access.log"}, false)
 	for _, want := range []string{"banaction = nftables-multiport", "[sshd]\nenabled = true\nbackend = systemd\nport = 22,2222",
 		"[own-panel]", "port = 8443", "ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10", f2bPlaceholder, "/srv/own/sites/a.test/logs/access.log"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("jail config lacks %q:\n%s", want, c)
 		}
+	}
+	if strings.Contains(c, "[own-mail-read]") {
+		t.Error("mail jails without email installed")
+	}
+	if c := F2BJailConf(8443, []int{22}, nil, true); !strings.Contains(c, "[own-mail-send]") || !strings.Contains(c, "[own-mail-read]") {
+		t.Errorf("no mail jails with email installed:\n%s", c)
 	}
 	out := "Status for the jail: sshd\n|- Filter\n|  |- Currently failed:\t2\n|  |- Total failed:\t40\n|  `- Journal matches:\t_SYSTEMD_UNIT=sshd.service + _COMM=sshd\n`- Actions\n   |- Currently banned:\t2\n   |- Total banned:\t7\n   `- Banned IP list:\t203.0.113.9 2001:db8::5 not-an-ip\n"
 	j := parseJailStatus("sshd", out)
