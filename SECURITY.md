@@ -107,6 +107,7 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - Docker comes from Docker's own repository, with its signing key pinned by fingerprint.
 - An app listens only on 127.0.0.1. It's reachable only through its own site, with that site's certificate and firewall, never on a port of its own.
 - Generated passwords and tokens are shown once. They're kept only in the app's folder, readable only by root, and never in the panel's state or the activity log.
+- Game servers are the exception to "inside the server only": each publishes its one game port (such as 25565/tcp), which the firewall opens while it exists and closes when it's removed. They let in only invited players by default. Their console commands go to the game as a single argument, never through a shell, and each one is in the activity log. The game's licence (EULA) must be accepted by the person installing it.
 - Docker itself runs as root, and the apps run in containers. Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.
 
 **The server**

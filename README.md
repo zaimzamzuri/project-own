@@ -32,13 +32,16 @@ Help people host anything, as easily, efficiently and freely as possible.
   | n8n | Workflow automation |
   | Paperless-ngx | A searchable archive of scanned papers |
   | Uptime Kuma | Alerts when a site or service goes down |
+  | Minecraft: Java Edition | A game server for PCs and Macs: Paper (with plugins), Vanilla or Fabric (mods) |
+  | Minecraft: Bedrock Edition | A game server for phones, tablets, Windows and consoles |
 
   - Each app gets its own address with a certificate, like any site.
-  - Apps run in Docker, at pinned versions, and listen only inside the server.
+  - Apps run in Docker, at pinned versions, and listen only inside the server (game servers publish their one game port).
   - Generated passwords are shown once and kept only in a root-only file.
   - Each card says how much memory and disk the app needs. The panel warns when the server has too little memory, and won't fill the disk.
   - **Update** moves an app to a newer version from the catalogue, keeping its data and passwords.
   - Removing an app frees the disk its program took, and keeps its data unless you ask otherwise.
+  - **Game servers** have no site: players connect to the server's address and the game's port, which the firewall opens while the server exists. You pick the game mode, difficulty, memory and who may join (only invited players, by default), and a console in the panel takes commands such as `whitelist add` and `op`.
 - **Node.js and Python apps.** Express, Next.js, Django, Flask, FastAPI and the like:
   - Each runs as its site's own Linux user, as a hardened service that can only write to its own folder, and restarts by itself if it stops.
   - Deploy from Git as usual: build commands such as `npm ci` or `pip install` run as the site's user (Python sites get their own environment), and the app restarts on the new code. If it won't start, the site goes back to the release that worked.
@@ -84,7 +87,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 - Backups of apps, and more offsite places (Google Drive, OneDrive)
 - Moving sites in from cPanel
 - One-click WordPress
-- Minecraft servers
+- Backups of game worlds, and more game servers (such as Valheim and Terraria)
 - Email hosting
 - AI troubleshooting and an MCP server
 - Nginx or Apache as alternatives to OpenLiteSpeed
@@ -174,7 +177,7 @@ The main routes are:
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp`, `/share` and `/app` under a site |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
