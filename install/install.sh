@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# Project OWN installer.
+#
+#   curl -fsSL https://projectown.dev/install | sudo bash
+#   curl -fsSL https://projectown.dev/install | sudo bash -s -- --minimal
+#
+# It checks this server, installs only what the panel itself needs, sets up
+# the panel and its helper as services, and prints a one-time setup link.
+# Running it again is safe: it picks up where it stopped, or upgrades.
+#
+# Options:
+#   --minimal          skip swap and automatic security updates (bare minimum)
+#   --binary=PATH      use a local own binary instead of downloading one
+#   --version=VERSION  install a specific release (default: latest)
+#   --port=PORT        panel port (default 8443)
+#   --force            install even if another web server or panel is found
+set -euo pipefail
+
+OWN_REPO="projectownhq/own"
+VERSION="latest"
+BINARY=""
+PORT="8443"
+MINIMAL=0
+FORCE=0
+for arg in "$@"; do
+  case "$arg" in
+    --minimal) MINIMAL=1 ;;
+    --force) FORCE=1 ;;
+    --binary=*) BINARY="${arg#*=}" ;;
+    --version=*) VERSION="${arg#*=}" ;;
+    --port=*) PORT="${arg#*=}" ;;
+    -h|--help) sed -n '2,20p' "$0" 2>/dev/null || true; exit 0 ;;
+    *) echo "Unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+bold=$(printf '\033[1m'); green=$(printf '\033[32m'); red=$(printf '\033[31m'); reset=$(printf '\033[0m')
+[ -t 1 ] || { bold=""; green=""; red=""; reset=""; }
+step() { printf '%s==>%s %s\n' "$bold" "$reset" "$*"; }
+ok()   { printf '    %s✓%s %s\n' "$green" "$reset" "$*"; }
+fail() { printf '\n%sProject OWN can'"'"'t be installed:%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
+
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+STATE_DIR=/var/lib/own
+MARK="$STATE_DIR/.installed"
+
+# ---------------------------------------------------------------- checks
+step "Checking this server"
+[ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://projectown.dev/install | sudo bash"
+[ -r /etc/os-release ] || fail "this doesn't look like Debian or Ubuntu"
+. /etc/os-release
+case "${VERSION_CODENAME:-}" in
+  trixie|bookworm|noble|jammy) ok "${PRETTY_NAME}" ;;
+  *) fail "${PRETTY_NAME:-this system} isn't supported yet. Use Debian 12 or 13, or Ubuntu 22.04 or 24.04." ;;
+esac
+ARCH=$(dpkg --print-architecture)
+case "$ARCH" in amd64|arm64) ok "Processor: $ARCH" ;; *) fail "the $ARCH processor type isn't supported (amd64 and arm64 are)" ;; esac
+[ -d /run/systemd/system ] || fail "systemd isn't running. On WSL, add [boot] systemd=true to /etc/wsl.conf and restart it."
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+[ "$MEM_MB" -ge 400 ] || fail "this server has ${MEM_MB} MB of memory; Project OWN needs at least 512 MB"
+ok "Memory: ${MEM_MB} MB"
+case "$PORT" in ''|*[!0-9]*) fail "--port must be a number" ;; esac
+VIRT=$(systemd-detect-virt 2>/dev/null || echo none)
+case "$VIRT" in
+  openvz) fail "this server runs on OpenVZ, where the firewall and other features don't work. Choose a KVM-based server." ;;
+  lxc|lxc-libvirt) printf '    Note: this is an LXC container; the firewall and swap may be limited.\n' ;;
+esac
+
+if [ ! -f "$MARK" ] && [ "$FORCE" -eq 0 ]; then
+  found=""
+  for p in /usr/local/cpanel /usr/local/hestia /usr/local/vesta /usr/local/CyberCP /usr/local/directadmin /www/server/panel /opt/cloudpanel; do
+    [ -e "$p" ] && found="$found $p"
+  done
+  for pkg in apache2 nginx caddy; do
+    dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed" && found="$found $pkg"
+  done
+  if [ -e /usr/local/lsws ] && [ ! -e /etc/apt/sources.list.d/own-litespeed.list ]; then found="$found openlitespeed"; fi
+  [ -z "$found" ] || fail "this server already has:$found. Project OWN is made for a fresh server. To install anyway, add --force."
+  for p in 80 443 "$PORT"; do
+    if ss -Hltn "sport = :$p" 2>/dev/null | grep -q .; then
+      fail "something is already using port $p. Project OWN is made for a fresh server; add --force to install anyway."
+    fi
+  done
+  ok "Fresh server, nothing in the way"
+fi
+
+# ---------------------------------------------------------------- packages
+step "Installing the basics"
+apt-get update -q >/dev/null || fail "couldn't refresh the package lists; check the internet connection"
+base="ca-certificates curl nftables"
+[ "$MINIMAL" -eq 1 ] || base="$base unattended-upgrades"
+# shellcheck disable=SC2086
+apt-get install -y -q --no-install-recommends $base >/dev/null || fail "couldn't install: $base"
+ok "$base"
+if [ "$MINIMAL" -eq 0 ]; then
+  cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+// Set by Project OWN: install security updates automatically.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+  ok "Automatic security updates on"
+fi
+
+if [ "$MINIMAL" -eq 0 ] && [ "$MEM_MB" -lt 2048 ] && [ "$(awk 'NR>1' /proc/swaps | wc -l)" -eq 0 ] && [ "$VIRT" != "wsl" ] && [ "$VIRT" != "lxc" ]; then
+  size=$(( MEM_MB < 1024 ? 1024 : 2048 ))
+  if fallocate -l "${size}M" /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count="$size" status=none; then
+    chmod 600 /swapfile && mkswap -q /swapfile >/dev/null && swapon /swapfile && \
+      { grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab; }
+    sysctl -q -w vm.swappiness=10 >/dev/null; echo 'vm.swappiness=10' > /etc/sysctl.d/90-own-swap.conf
+    ok "Added ${size} MB of swap as a safety margin"
+  fi
+fi
+
+# ---------------------------------------------------------------- the program
+step "Installing Project OWN"
+getent group own >/dev/null || groupadd --system own
+id own >/dev/null 2>&1 || useradd --system --gid own --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin --comment "Project OWN panel" own
+install -d -m 0700 -o own -g own "$STATE_DIR"
+install -d -m 0755 /etc/own
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+if [ -n "$BINARY" ]; then
+  [ -f "$BINARY" ] || fail "$BINARY doesn't exist"
+  cp "$BINARY" "$tmp/own"
+else
+  base_url="https://github.com/$OWN_REPO/releases/latest/download"
+  [ "$VERSION" = "latest" ] || base_url="https://github.com/$OWN_REPO/releases/download/$VERSION"
+  curl -fsSL -o "$tmp/own" "$base_url/own-linux-$ARCH" || fail "couldn't download Project OWN"
+  curl -fsSL -o "$tmp/SHA256SUMS" "$base_url/SHA256SUMS" || fail "couldn't download the checksum list"
+  want=$(awk -v f="own-linux-$ARCH" '$2==f {print $1}' "$tmp/SHA256SUMS")
+  got=$(sha256sum "$tmp/own" | awk '{print $1}')
+  [ -n "$want" ] && [ "$want" = "$got" ] || fail "the download didn't match its checksum, so it wasn't installed"
+  ok "Download checked"
+fi
+chmod 0755 "$tmp/own"
+"$tmp/own" version >/dev/null || fail "the program doesn't run on this server"
+install -m 0755 "$tmp/own" /usr/local/bin/own
+ok "$(/usr/local/bin/own version)"
+
+cat > /etc/tmpfiles.d/own.conf <<'EOF'
+# Project OWN: sockets for the panel and its helper
+d /run/own 0770 root own -
+EOF
+systemd-tmpfiles --create /etc/tmpfiles.d/own.conf
+
+cat > /etc/systemd/system/own-helper.service <<'EOF'
+[Unit]
+Description=Project OWN helper (the only part with administrator rights)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/own helper
+Restart=on-failure
+RestartSec=2
+# The helper installs software and writes server config, so it can't be
+# locked down like the panel. It only accepts its fixed list of actions,
+# and only from the panel's user.
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/own-panel.service <<EOF
+[Unit]
+Description=Project OWN panel
+After=network-online.target own-helper.service
+Wants=network-online.target own-helper.service
+
+[Service]
+User=own
+Group=own
+Environment=OWN_PANEL_PORT=$PORT
+ExecStart=/usr/local/bin/own panel
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=$STATE_DIR /run/own
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now own-helper.service >/dev/null 2>&1
+systemctl enable own-panel.service >/dev/null 2>&1
+systemctl restart own-panel.service
+for i in $(seq 1 30); do
+  [ -S /run/own/helper.sock ] && ss -Hltn "sport = :$PORT" | grep -q . && break
+  sleep 0.5
+done
+systemctl is-active --quiet own-helper || fail "the helper didn't start: journalctl -u own-helper"
+systemctl is-active --quiet own-panel || fail "the panel didn't start: journalctl -u own-panel"
+ok "Panel and helper running"
+date -u +%FT%TZ > "$MARK"
+
+# ---------------------------------------------------------------- done
+echo
+if [ -f "$STATE_DIR/state.json" ] && grep -q '"role": "owner"' "$STATE_DIR/state.json" 2>/dev/null; then
+  printf '%sProject OWN is up to date.%s Sign in at:\n' "$bold" "$reset"
+  for ip in $(hostname -I); do case "$ip" in *:*) ;; *) echo "  https://$ip:$PORT" ;; esac; done
+else
+  printf '%sProject OWN is installed.%s\n\n' "$bold" "$reset"
+  OWN_PANEL_PORT="$PORT" /usr/local/bin/own setup-link
+fi

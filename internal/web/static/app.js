@@ -501,7 +501,14 @@ async function siteView(id) {
     h('tr', {}, h('th', {}, 'Address'), h('td', {}, h('a', { href: `http://${site.domain}`, target: '_blank', rel: 'noopener noreferrer' }, site.domain), site.aliases && site.aliases.length ? ` (also ${site.aliases.join(', ')})` : '')),
     h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : 'Static site')),
     h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, `${site.root}/public`))),
-    h('tr', {}, h('th', {}, 'Certificate'), h('td', {}, site.ssl === 'selfsigned' ? h('span', { class: 'badge warn' }, 'Temporary') : h('span', { class: 'badge good' }, 'Valid'))),
+    h('tr', {}, h('th', {}, 'Certificate'), h('td', {},
+      site.ssl === 'letsencrypt' ? [h('span', { class: 'badge good' }, 'Valid'), ` until ${fmtDate(site.certUntil)}, renews by itself`]
+        : site.ssl === 'staging' ? h('span', { class: 'badge warn' }, 'Test certificate')
+          : [h('span', { class: 'badge warn' }, 'Temporary'), ' Browsers warn until a free certificate replaces it.'],
+      site.ssl !== 'letsencrypt' && manage ? h('div', { style: 'margin-top:.4rem' }, h('button', { onclick: async () => {
+        try { const r = await api('POST', `/api/sites/${id}/ssl`, {}); await runJob(r.job, `Getting a certificate for ${site.domain}`); render(); } catch (e) { err.show(e); }
+      } }, 'Get a free certificate')) : null,
+      site.certErr ? h('div', { class: 'small', style: 'color:var(--bad);margin-top:.3rem' }, 'Last try: ', site.certErr) : null)),
     h('tr', {}, h('th', {}, 'Databases'), h('td', {}, site.databases.length ? site.databases.join(', ') : 'None')))));
   const phpBox = manage && site.kind === 'php' ? (() => {
     const sel = h('select', { style: 'max-width:12rem' }, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === site.phpVersion ? 'selected' : null }, `PHP ${v}`)));

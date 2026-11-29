@@ -81,6 +81,9 @@ type Site struct {
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`
 	SSL        string     `json:"ssl"` // none, selfsigned, letsencrypt
+	CertNames  []string   `json:"certNames,omitempty"`
+	CertUntil  *time.Time `json:"certUntil,omitempty"`
+	CertErr    string     `json:"certErr,omitempty"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	DeletedAt  *time.Time `json:"deletedAt,omitempty"` // in the bin
 	Trash      string     `json:"trash,omitempty"`     // where the files wait in the bin

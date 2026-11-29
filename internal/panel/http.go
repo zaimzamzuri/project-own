@@ -168,6 +168,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/sites/{id}", s.h(s.getSite))
 	m.HandleFunc("PATCH /api/sites/{id}", s.h(s.updateSite))
 	m.HandleFunc("DELETE /api/sites/{id}", s.h(s.deleteSite))
+	m.HandleFunc("POST /api/sites/{id}/ssl", s.h(s.issueSSL))
 	m.HandleFunc("GET /api/bin", s.h(s.listBin))
 	m.HandleFunc("POST /api/bin/{id}/restore", s.h(s.restoreFromBin))
 	m.HandleFunc("DELETE /api/bin/{id}", s.h(s.purgeFromBin))

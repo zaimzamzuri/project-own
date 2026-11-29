@@ -111,13 +111,20 @@ func needRoot() error {
 	return nil
 }
 
-// serverAddresses lists this server's non-loopback IPv4 addresses.
+// serverAddresses lists this server's IPv4 addresses, skipping loopback
+// interfaces (which can carry non-127 addresses, as on WSL).
 func serverAddresses() []string {
 	var out []string
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLoopback() {
-			out = append(out, ipn.IP.String())
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagLoopback != 0 || ifc.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLoopback() {
+				out = append(out, ipn.IP.String())
+			}
 		}
 	}
 	if len(out) == 0 {

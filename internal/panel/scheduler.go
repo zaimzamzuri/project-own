@@ -12,6 +12,7 @@ import (
 func (s *Server) scheduler(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	var lastRenew time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -19,6 +20,10 @@ func (s *Server) scheduler(ctx context.Context) {
 		case <-t.C:
 			s.runDueBackups(ctx)
 			s.emptyBin(ctx)
+			if time.Since(lastRenew) > 12*time.Hour {
+				lastRenew = time.Now()
+				s.renewCerts(ctx)
+			}
 		}
 	}
 }

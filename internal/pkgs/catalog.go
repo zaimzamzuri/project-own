@@ -21,8 +21,10 @@ type Package struct {
 	Services []string `json:"services,omitempty"`
 	Ports    []string `json:"ports,omitempty"`
 	Requires []string `json:"requires,omitempty"`
-	// Idle memory and disk after install, measured on Debian 13 (x86-64).
-	// Zero means "not measured yet".
+	// Idle memory and disk after install, measured on Debian 13 (x86-64) in
+	// the end-to-end test (2026-11-29, 16 cores). Small servers run fewer
+	// web server workers and a smaller database buffer, so they use less.
+	// Zero means "only uses memory while it's working".
 	MemoryMB int `json:"memoryMb"`
 	DiskMB   int `json:"diskMb"`
 }
@@ -41,14 +43,14 @@ var catalog = map[string]*Package{
 		Repo:     "litespeed",
 		Services: []string{"lsws"},
 		Ports:    []string{"80/tcp", "443/tcp"},
-		MemoryMB: 30, DiskMB: 120,
+		MemoryMB: 60, DiskMB: 120,
 	},
 	"mariadb": {
 		Name: "mariadb", Title: "MariaDB", Group: "database",
 		Purpose:  "Database for WordPress, Laravel and most PHP apps. Listens only inside the server.",
 		Apt:      []string{"mariadb-server", "mariadb-client"},
 		Services: []string{"mariadb"},
-		MemoryMB: 90, DiskMB: 230,
+		MemoryMB: 140, DiskMB: 230,
 	},
 	"restic": {
 		Name: "restic", Title: "Backups (restic)", Group: "backup",
@@ -61,7 +63,7 @@ var catalog = map[string]*Package{
 		Purpose:  "In-memory cache and queues (the open-source fork of Redis). Speeds up WordPress and Laravel.",
 		Apt:      []string{"valkey-server"},
 		Services: []string{"valkey-server"},
-		MemoryMB: 8, DiskMB: 10,
+		MemoryMB: 15, DiskMB: 10,
 	},
 }
 
@@ -70,7 +72,7 @@ func init() {
 		s := strings.ReplaceAll(v, ".", "")
 		catalog["php"+v] = &Package{
 			Name: "php" + v, Title: "PHP " + v, Group: "php",
-			Purpose:  "Runs PHP sites such as WordPress and Laravel. Each site's PHP starts on demand and stops when idle.",
+			Purpose:  "Runs PHP sites such as WordPress and Laravel. Each site's PHP starts on demand (about 60 MB while busy) and stops when idle.",
 			Apt:      []string{"lsphp" + s, "lsphp" + s + "-common", "lsphp" + s + "-mysql", "lsphp" + s + "-curl", "lsphp" + s + "-intl"},
 			Optional: []string{"lsphp" + s + "-opcache", "lsphp" + s + "-sqlite3", "lsphp" + s + "-imagick", "lsphp" + s + "-redis", "lsphp" + s + "-pgsql", "lsphp" + s + "-igbinary"},
 			Repo:     "litespeed",

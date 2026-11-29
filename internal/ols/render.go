@@ -18,7 +18,7 @@ const (
 	ServerRoot = "/usr/local/lsws"
 	SitesRoot  = "/srv/own/sites"
 	DefaultDir = "/srv/own/default"
-	ACMERoot   = "/var/lib/own/acme"
+	ACMERoot   = "/srv/own/acme"
 	SSLRoot    = "/etc/own/ssl"
 	WebUser    = "nobody"
 	WebGroup   = "nogroup"
