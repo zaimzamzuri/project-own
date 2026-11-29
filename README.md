@@ -78,6 +78,7 @@ Help people host anything, as easily, efficiently and freely as possible.
   - **A security check-up** with Lynis: a score out of 100, warnings and suggestions, each linked to an explanation.
   - **A malware scan** with ClamAV, for servers with 2 GB or more: it reads every site's files and lists anything that looks like malware, such as a PHP web shell. Its virus definitions update by themselves.
   - The check-up and the scan can run every week at night. Doctor and the Dashboard show what they find.
+- **Moving in from cPanel.** Upload a cPanel account backup and choose what to bring over. Each domain becomes a site with its files (keeping its PHP version where Project OWN offers it), and each database comes over with its users and their passwords, so WordPress and similar apps keep working without changing their settings. Email accounts aren't brought over yet; the import says how many there are.
 - **People and access.** Owners, admins and members. A member can manage, deploy to or only view the sites you give them.
 - **API.** Everything the panel does is available over a JSON API, with tokens that can be limited to chosen sites and set to expire.
 - **Doctor.** A check-up of the server, with the fix for each problem: DNS, certificates, disk, memory, services, the tunnel, other firewalls, failed backups, available updates and missing two-factor sign-in. An email check says whether the server can send email that arrives: port 25, reverse DNS and spam blocklists.
@@ -88,7 +89,6 @@ Help people host anything, as easily, efficiently and freely as possible.
 
 - More runtimes (Go, Ruby, Java), and choosing a Node.js version per site
 - More offsite places (Google Drive, OneDrive)
-- Moving sites in from cPanel
 - One-click WordPress
 - More game servers (such as Valheim and Terraria)
 - Email hosting
@@ -182,6 +182,7 @@ The main routes are:
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
+| Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
 | People and tokens | `/api/users`, `/api/tokens` |

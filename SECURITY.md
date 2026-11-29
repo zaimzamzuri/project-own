@@ -100,6 +100,14 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - Settings (environment variables) are often secrets: they're kept in a file only root can read, handed to the app by systemd, and never put in the panel's state or the activity log (only how many there were). Viewing or changing them needs manage access to the site.
 - Node.js comes from NodeSource's repository with its signing key pinned by fingerprint. Python comes from the system's own packages.
 
+**Importing from cPanel**
+
+- Only owners can import, and each upload, site and database imported is in the activity log.
+- A backup comes from another server, so it's treated as untrusted. Every name in it is checked before anything is unpacked (no absolute paths, nothing reaching outside its folder), and it's unpacked by the unprivileged `nobody` user into a private folder.
+- A domain's files are copied with links kept as links (never followed), then given to the new site's user, readable by the web server's group and nobody else.
+- Database users come over with their password **hash**, read from the backup itself, never from the browser; the hash never leaves the server. Users whose password is in a form MariaDB can't take get a new one, shown once.
+- The upload and its unpacked copy are deleted when the import ends or is cancelled.
+
 **Apps** (optional)
 
 - Only owners and admins can install, update or remove apps.
