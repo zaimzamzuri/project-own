@@ -841,10 +841,12 @@ async function appsView() {
   const cats = {};
   d.catalog.forEach((a) => { (cats[a.category] = cats[a.category] || []).push(a); });
   const catalog = Object.entries(cats).map(([cat, list]) => h('div', {}, h('h2', {}, cat), h('div', { class: 'grid' }, list.map((a) => h('div', { class: 'card', style: 'margin:0' },
-    h('div', { class: 'spread' }, h('strong', {}, a.title), a.noDisk ? h('span', { class: 'badge bad' }, 'Not enough disk') : a.fits ? null : h('span', { class: 'badge warn' }, 'Needs more memory')),
+    h('div', { class: 'spread' }, h('strong', {}, a.title), d.installed.some((x) => x.name === a.name) ? h('span', { class: 'badge good' }, 'Installed')
+      : a.noDisk ? h('span', { class: 'badge bad' }, 'Not enough disk') : a.fits ? null : h('span', { class: 'badge warn' }, 'Needs more memory')),
     h('p', { class: 'small' }, a.purpose),
     h('p', { class: 'small muted' }, `About ${fmtMB(a.memoryMb)} of memory · ${fmtMB(a.diskMb)} of disk · `, h('a', { href: a.homepage, target: '_blank', rel: 'noopener noreferrer' }, 'website')),
-    h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a) }, 'Install'))))));
+    d.installed.some((x) => x.name === a.name) ? h('button', { onclick: () => installAppDialog(a) }, 'Install another')
+      : h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a) }, 'Install'))))));
   return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
     err, installed, catalog,
     h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
