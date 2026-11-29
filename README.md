@@ -83,7 +83,7 @@ Help people host anything, as easily, efficiently and freely as possible.
   - Mail is signed with DKIM, and the Email page lists the DNS records each domain needs (MX, SPF, DKIM, DMARC) and checks them. Doctor warns when they're missing.
   - Only signed-in people can send elsewhere, and only as their own addresses (or forwards that come to them). fail2ban bans addresses that guess mail passwords.
   - A site's email is in its backups, and can be restored on its own. Restoring the site never touches its mail.
-- **Moving in from cPanel.** Upload a cPanel account backup and choose what to bring over. Each domain becomes a site with its files (keeping its PHP version where Project OWN offers it), and each database comes over with its users and their passwords, so WordPress and similar apps keep working without changing their settings. Email accounts aren't brought over yet; the import says how many there are.
+- **Moving in from cPanel.** Upload a cPanel account backup and choose what to bring over. Each domain becomes a site with its files (keeping its PHP version where Project OWN offers it), and each database comes over with its users and their passwords, so WordPress and similar apps keep working without changing their settings. With email installed, the email accounts come too, with their passwords, mail and forwarders.
 - **AI assistants (MCP).** Connect Claude, or any AI assistant that speaks the Model Context Protocol, to look after the server with you: "why is my site showing error 500?" It reads the site's logs, runs Doctor and explains the fix. It has the access of what connects it, and every change it makes is in the activity log, marked "via MCP":
   - Through SSH, `own mcp` lets it look at everything but change nothing, unless you add `--allow-changes`. Over HTTPS, it uses an API token, and a token can be read-only.
   - It can take backups, deploy, roll back, restart apps and get certificates (each with your approval in the assistant), but never delete anything or restore a backup: those stay with people, in the panel.
@@ -101,7 +101,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 - More offsite places (Google Drive, OneDrive)
 - One-click WordPress
 - More game servers (such as Valheim and Terraria)
-- For email: a spam filter, webmail, and bringing mailboxes over from cPanel
+- For email: a spam filter and webmail
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases
 

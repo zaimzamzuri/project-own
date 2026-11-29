@@ -106,8 +106,10 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 
 - Only owners can import, and each upload, site and database imported is in the activity log.
 - A backup comes from another server, so it's treated as untrusted. Every name in it is checked before anything is unpacked (no absolute paths, nothing reaching outside its folder), and it's unpacked by the unprivileged `nobody` user into a private folder.
+- Every folder the import reads or copies from must be inside the unpacked backup with no link on the way, since tar can make links that point anywhere (a home folder that's a link to `/`, for one).
 - A domain's files are copied with links kept as links (never followed), then given to the new site's user, readable by the web server's group and nobody else.
 - Database users come over with their password **hash**, read from the backup itself, never from the browser; the hash never leaves the server. Users whose password is in a form MariaDB can't take get a new one, shown once.
+- Email accounts come over the same way, with their password hashes read from the backup on the server. Only hashes Dovecot checks safely are taken (SHA512-CRYPT, SHA256-CRYPT, bcrypt); older kinds get a new password, shown once. Links inside the mail are dropped, since every mailbox belongs to the same mail server user.
 - The upload and its unpacked copy are deleted when the import ends or is cancelled.
 
 **Email** (optional)
