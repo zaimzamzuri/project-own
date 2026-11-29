@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.9.0 (2026-11-30)
+
+**Added**
+- **Move in from cPanel.** Upload a cPanel account backup (a full backup, or a cpmove file from WHM), see what's in it, choose, import:
+  - Each domain becomes a site with its files: the main domain with its www and parked domains, addon domains and subdomains. Each keeps its PHP version where Project OWN offers it, or gets the current default (the import says which to check).
+  - Each database comes over with its users and their password hashes, so WordPress and similar apps keep working without touching their settings. A database is matched to the site whose `wp-config.php` names it.
+  - Users whose password MariaDB can't take (MySQL 8's newer kind) get a new one, shown once.
+  - Email accounts aren't brought over yet; the import counts them, so you know to move them first.
+  - Backups up to 50 GB can be uploaded from the browser. The panel checks there's room before it starts, and cleans up after.
+
+**Changed**
+- Messages count properly: "1 site", not "1 site(s)".
+
 ## v0.8.0 (2026-11-30)
 
 **Added**
