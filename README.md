@@ -58,10 +58,12 @@ Later still: a desktop app for local development that can share a site over the 
 
 **Tested so far:** fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each.
 
+Debian 13 was also tested in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers. Every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
+
 **Not tested yet:**
 
 - **arm64 hardware.** The arm64 program is built and its unit tests pass under emulation on every change, but it hasn't been run on a real arm64 server.
-- **A real 1 GB server.**
+- **A real 1 GB VPS.** The 1 GB test above was a limited WSL machine, not a cloud server.
 - **Tailscale and Cloudflare Tunnel with real accounts.** They're tested up to signing in: installing, the sign-in link, saving the tunnel token safely. Share links are tested for real; they need no account.
 
 ## Install
