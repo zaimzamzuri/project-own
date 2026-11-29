@@ -205,13 +205,33 @@ func cpanelInspect(ctx context.Context, id string, log *logBuf) (*Inspection, er
 	return ins, nil
 }
 
-// readSmall reads a file of at most 4 MB (account files, configs).
+// readSmall reads a file of at most 4 MB (account files, configs) from the
+// unpacked backup, refusing links on the way to it.
 func readSmall(path string) ([]byte, error) {
+	if err := noLinks(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > 4<<20 {
 		return nil, errors.New("not a small regular file")
 	}
 	return os.ReadFile(path)
+}
+
+// noLinks refuses a path in the unpacked backup that goes through a link.
+// The backup came from elsewhere, and tar makes links to anywhere: one
+// called homedir pointing at / would have root copy the server's own files
+// into the new site. (Links inside a site's files are copied as links.)
+func noLinks(path string) error {
+	path = filepath.Clean(path)
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if real != path {
+		return fmt.Errorf("%s in the backup is a link to somewhere else, so it isn't used", filepath.Base(path))
+	}
+	return nil
 }
 
 // importBase is the unpacked backup's top folder for an import.
@@ -244,6 +264,9 @@ func cpanelFiles(ctx context.Context, id, docRoot string, s ols.Site, log *logBu
 	src := filepath.Join(base, "homedir", docRoot)
 	if st, err := os.Lstat(src); err != nil || !st.IsDir() {
 		return fmt.Errorf("the backup has no folder %s", docRoot)
+	}
+	if err := noLinks(src); err != nil {
+		return err
 	}
 	// The new site's welcome page makes way for the old site's files.
 	os.Remove(filepath.Join(s.DocRoot(), "index.html"))
@@ -293,6 +316,9 @@ func cpanelDB(ctx context.Context, id, db string, users []cpanel.DBUser, log *lo
 	dump := filepath.Join(base, "mysql", db+".sql")
 	if st, err := os.Lstat(dump); err != nil || !st.Mode().IsRegular() {
 		return nil, fmt.Errorf("the backup has no dump of %s", db)
+	}
+	if err := noLinks(filepath.Dir(dump)); err != nil {
+		return nil, err
 	}
 	if out, _ := mariadb(ctx, fmt.Sprintf("SHOW DATABASES LIKE '%s';", db)); strings.TrimSpace(out) != "" {
 		return nil, fmt.Errorf("a database called %s is already here", db)

@@ -57,3 +57,21 @@ func TestTailLinesFromALongLog(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestNoLinks(t *testing.T) {
+	base := t.TempDir()
+	os.MkdirAll(filepath.Join(base, "top", "homedir", "public_html"), 0o755)
+	if err := noLinks(filepath.Join(base, "top", "homedir", "public_html")); err != nil {
+		t.Errorf("a plain folder: %v", err)
+	}
+	// a backup whose homedir is a link to / would have root copy /etc
+	os.MkdirAll(filepath.Join(base, "evil"), 0o755)
+	os.Symlink("/", filepath.Join(base, "evil", "homedir"))
+	if err := noLinks(filepath.Join(base, "evil", "homedir", "etc")); err == nil {
+		t.Error("a path through a link to / was accepted")
+	}
+	os.Symlink(filepath.Join(base, "top"), filepath.Join(base, "linked-top"))
+	if _, err := readSmall(filepath.Join(base, "linked-top", "homedir", "x")); err == nil || !strings.Contains(err.Error(), "link") {
+		t.Errorf("reading through a linked top folder: %v", err)
+	}
+}
