@@ -411,7 +411,7 @@ function totpEnroll(required) {
 // ---------------------------------------------------------------- main layout
 
 const NAV = [
-  ['', 'Dashboard'], ['sites', 'Sites'], ['databases', 'Databases'], ['sep'],
+  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['sep'],
   ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['security', 'Security', true], ['doctor', 'Doctor', true], ['sep'],
   ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
 ];
@@ -427,7 +427,7 @@ async function shell(r) {
   const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Project OWN'), nav,
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
-  const views = { '': dashboard, sites: sitesView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView,
+  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
@@ -546,11 +546,18 @@ async function addSiteWizard() {
       d.focus();
     } else if (step === 2) {
       box.replaceChildren(stepsBar(2, total), h('h1', {}, 'What kind of site?'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); step = data.kind === 'php' ? 3 : 4; draw(); } },
+        h('form', { onsubmit: (e) => { e.preventDefault(); step = data.kind === 'static' ? 4 : 3; draw(); } },
           choiceCards([
             { value: 'php', title: 'PHP site', text: 'WordPress, Laravel, or any PHP app.', recommended: true },
             { value: 'static', title: 'Static site', text: 'Plain HTML, or a built React, Vue or Astro site. No PHP.' },
+            { value: 'proxy', title: 'An app on this server', text: 'Something you run yourself, such as a Node.js or Python app, that listens on a port. For ready-made apps, see Apps.' },
           ], data.kind, (v) => { data.kind = v; }), nav(true)));
+    } else if (step === 3 && data.kind === 'proxy') {
+      const port = h('input', { type: 'number', min: 1024, max: 65535, value: data.proxyPort || 3000, style: 'max-width:10rem' });
+      box.replaceChildren(stepsBar(3, total), h('h1', {}, 'Which port?'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); data.proxyPort = +port.value; step = 4; draw(); } },
+          field('The port your app listens on', port, 'Run the app so it listens on 127.0.0.1 and this port. The site forwards visitors to it, with HTTPS and WebSockets.'),
+          err, nav(true)));
     } else if (step === 3) {
       const sel = h('select', {}, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === data.phpVersion ? 'selected' : null },
         `PHP ${v}${phpVersions.includes(v) ? '' : ' (not installed)'}`)));
@@ -563,14 +570,15 @@ async function addSiteWizard() {
           h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this site', h('div', { class: 'hint' }, 'WordPress and Laravel need one. Its password is shown once at the end.'))),
           err, nav(true)));
     } else {
-      const rows = [['Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', data.kind === 'php' ? `PHP ${data.phpVersion}` : 'Static'],
+      const rows = [['Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', data.kind === 'php' ? `PHP ${data.phpVersion}` : data.kind === 'proxy' ? `An app on port ${data.proxyPort}` : 'Static'],
         ['Database', data.kind === 'php' && data.database ? 'Yes, created for you' : 'No'], ['Backups', 'Daily, keeping the last 14']];
       box.replaceChildren(stepsBar(4, total), h('h1', {}, 'Ready to add'),
         h('table', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
         h('form', { onsubmit: async (e) => {
           e.preventDefault();
           try {
-            const r = await api('POST', '/api/sites', { domain: data.domain, www: data.www, kind: data.kind, phpVersion: data.kind === 'php' ? data.phpVersion : '', database: data.kind === 'php' && data.database });
+            const r = await api('POST', '/api/sites', { domain: data.domain, www: data.www, kind: data.kind, phpVersion: data.kind === 'php' ? data.phpVersion : '',
+              proxyPort: data.kind === 'proxy' ? data.proxyPort : 0, database: data.kind === 'php' && data.database });
             const res = await runJob(r.job, `Adding ${data.domain}`);
             showSiteCreated(data.domain, r.siteId, res);
           } catch (e2) { err.show(e2); }
@@ -598,7 +606,8 @@ async function siteView(id) {
   const err = errorBox();
   const info = h('div', { class: 'card' }, h('table', {}, h('tbody', {},
     h('tr', {}, h('th', {}, 'Address'), h('td', {}, h('a', { href: `http://${site.domain}`, target: '_blank', rel: 'noopener noreferrer' }, site.domain), site.aliases && site.aliases.length ? ` (also ${site.aliases.join(', ')})` : '')),
-    h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : 'Static site')),
+    h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : site.kind === 'proxy'
+      ? (site.appId ? h('span', {}, 'An app from the catalogue · ', h('a', { href: '#/apps' }, 'Apps')) : `Forwards to an app on this server, port ${site.proxyPort}`) : 'Static site')),
     h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, `${site.root}/public`))),
     h('tr', {}, h('th', {}, 'Certificate'), h('td', {},
       site.ssl === 'letsencrypt' ? [h('span', { class: 'badge good' }, 'Valid'), ` until ${fmtDate(site.certUntil)}, renews by itself`]
@@ -640,7 +649,10 @@ async function siteView(id) {
       if (!(await confirmBox(`Delete ${site.domain}?`, 'The site stops answering now. Its files and databases are kept in the bin for 7 days.', 'Move to bin', true))) return;
       try { const r = await api('DELETE', `/api/sites/${id}`); toast(r.message); location.hash = '#/sites'; } catch (e) { err.show(e); }
     } }, 'Move to bin')) : null;
-  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox, deployCard(site, site.level), sftpCard(site, manage), shareCard(site, manage), backups, danger);
+  const files = site.kind !== 'proxy'; // an app keeps its own files; Git and SFTP don't apply
+  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
+    files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
+    site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
 
 function planEditor(site, plan, err) {
@@ -706,7 +718,7 @@ async function databasesView() {
 
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
-  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access' };
+  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
   const cards = Object.entries(groups).map(([g, title]) => {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
@@ -759,6 +771,81 @@ async function firewallView() {
     field('Only allow the panel from these addresses', from, 'IP addresses or ranges, comma separated. Your current address must be in the list. Your devices on Tailscale can always reach it.'),
     h('p', { class: 'small muted' }, 'If the panel can\'t be reached after a change, the old rules return by themselves after 90 seconds.'),
     err, h('div', { class: 'actions' }, save)));
+}
+
+// ---------------------------------------------------------------- apps
+
+function installAppDialog(app) {
+  const err = errorBox();
+  const domain = h('input', { type: 'text', placeholder: `${app.name.split('-')[0]}.example.com`, autocapitalize: 'off', spellcheck: 'false' });
+  const close = modal([h('h2', {}, `Install ${app.title}`),
+    h('p', { class: 'small' }, app.purpose),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.show(null);
+      try {
+        const r = await api('POST', '/api/apps', { name: app.name, domain: domain.value, anyway: !app.fits });
+        close();
+        const res = await runJob(r.job, `Installing ${app.title}`);
+        showAppReady(app, res);
+      } catch (e2) { err.show(e2); }
+    } },
+    field('Address', domain, 'A domain or subdomain for this app, such as photos.example.com. Point it at this server; it can get a free certificate from its site page.'),
+    h('p', { class: 'small muted' }, `Uses about ${fmtMB(app.memoryMb)} of memory and ${fmtMB(app.diskMb)} of disk to start with. Version ${app.version}.`),
+    app.noDisk ? h('div', { class: 'notice bad small' }, `Not enough free disk: ${app.title} ${app.reason}. Free some space first, for example by removing apps or old backups.`)
+      : app.fits ? null : h('div', { class: 'notice warn small' }, `This server is smaller than ${app.title} needs (${app.reason}). It may be slow or stop.`),
+    err, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
+      app.noDisk ? null : h('button', { class: 'primary', type: 'submit' }, app.fits ? 'Install' : 'Install anyway'))),
+  ]);
+}
+
+function showAppReady(app, res) {
+  const login = (res && res.login) || [];
+  const close = modal([h('h2', {}, `${app.title} is ready`),
+    h('p', {}, h('a', { href: res.url, target: '_blank', rel: 'noopener noreferrer' }, res.url)),
+    login.length ? h('div', {}, h('p', { class: 'small' }, 'Save these now: they aren\'t shown again.'),
+      h('table', {}, h('tbody', {}, login.map((x) => h('tr', {}, h('th', {}, x.label), h('td', {}, h('span', { class: 'mono' }, x.value), ' ', copyButton(x.value))))))) : null,
+    h('p', { class: 'small' }, res.after || app.after),
+    h('div', { class: 'actions' }, h('a', { class: 'btn', href: `#/site/${res.siteId}` }, 'Its site'), h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))],
+  { canClose: () => !login.length });
+}
+
+async function appsView() {
+  const d = await api('GET', '/api/apps');
+  const err = errorBox();
+  const installed = d.installed.length ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Installed'),
+    h('table', {}, h('tbody', {}, d.installed.map((a) => h('tr', {},
+      h('td', {}, h('strong', {}, a.title), h('div', { class: 'small muted' }, `version ${a.version}`),
+        a.updateAvailable ? h('button', { class: 'primary small', style: 'margin-top:4px', onclick: () => {
+          const close = modal([h('h2', {}, `Update ${a.title} to ${a.latest}?`),
+            h('p', {}, `It keeps its data and passwords. ${a.domain} is offline for a minute or two while ${a.title} restarts, longer if it has to upgrade its data.`),
+            h('p', { class: 'small muted' }, 'A backup first is wise: its data is in ', h('span', { class: 'mono' }, `/srv/own/apps/${a.id}`), '.'),
+            h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', onclick: async () => {
+              try { const r = await api('POST', `/api/apps/${a.id}/update`); close(); await runJob(r.job, `Updating ${a.title}`); render(); } catch (e) { close(); err.show(e); }
+            } }, 'Update'))]);
+        } }, `Update to ${a.latest}`) : null),
+      h('td', {}, h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.domain)),
+      h('td', {}, a.status.running ? h('span', { class: 'badge good' }, 'Running') : h('span', { class: 'badge bad' }, 'Not running')),
+      h('td', {}, h('button', { class: 'link', onclick: async () => {
+        try { const l = await api('GET', `/api/apps/${a.id}/logs`); modal([h('h2', {}, `${a.title}: recent log`), h('div', { class: 'log' }, l.logs || '(empty)')]); } catch (e) { err.show(e); }
+      } }, 'Log'), ' ',
+      h('button', { class: 'link', style: 'color:var(--bad)', onclick: () => {
+        const keep = h('input', { type: 'checkbox', checked: true });
+        const close = modal([h('h2', {}, `Remove ${a.title}?`), h('p', {}, `${a.domain} stops answering.`),
+          h('label', { class: 'check' }, keep, h('span', {}, 'Keep its data on the server', h('div', { class: 'hint' }, `In /srv/own/apps/${a.id}. Untick to delete everything, which can't be undone.`))),
+          h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'danger', onclick: async () => {
+            try { const r = await api('DELETE', `/api/apps/${a.id}${keep.checked ? '' : '?deleteData=1'}`); close(); await runJob(r.job, `Removing ${a.title}`); render(); } catch (e) { err.show(e); }
+          } }, 'Remove'))]);
+      } }, 'Remove'))))))) : null;
+  const cats = {};
+  d.catalog.forEach((a) => { (cats[a.category] = cats[a.category] || []).push(a); });
+  const catalog = Object.entries(cats).map(([cat, list]) => h('div', {}, h('h2', {}, cat), h('div', { class: 'grid' }, list.map((a) => h('div', { class: 'card', style: 'margin:0' },
+    h('div', { class: 'spread' }, h('strong', {}, a.title), a.noDisk ? h('span', { class: 'badge bad' }, 'Not enough disk') : a.fits ? null : h('span', { class: 'badge warn' }, 'Needs more memory')),
+    h('p', { class: 'small' }, a.purpose),
+    h('p', { class: 'small muted' }, `About ${fmtMB(a.memoryMb)} of memory · ${fmtMB(a.diskMb)} of disk · `, h('a', { href: a.homepage, target: '_blank', rel: 'noopener noreferrer' }, 'website')),
+    h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a) }, 'Install'))))));
+  return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
+    err, installed, catalog,
+    h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
 }
 
 // ---------------------------------------------------------------- security
@@ -1152,7 +1239,7 @@ async function doctorView() {
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'security.unban': 'Unbanned an address', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'security.unban': 'Unbanned an address', 'app.install': 'Installed an app', 'app.remove': 'Removed an app', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
   'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
   'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
   'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',
