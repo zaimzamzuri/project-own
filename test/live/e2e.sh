@@ -76,7 +76,9 @@ fi
 code=$(c -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" "$P/api/packages/remove" -d '{"name":"php8.4"}')
 check "PHP 8.4 can't be removed while the site uses it" "[ $code = 409 ]"
 
-BJ=$(post POST "/api/sites/$SID/backups" '{}' | jq -r .job)
+R=$(post POST "/api/sites/$SID/backups" '{}')
+# Once (Debian 12, 2026-11-30) this answer wasn't JSON and didn't happen again: show it if so.
+BJ=$(echo "$R" | jq -r .job 2>/dev/null) || echo "     not JSON: $(echo "$R" | head -c 300)"
 if job "$BJ"; then ok "backup ran"; else bad "backup"; fi
 check "backup listed" "c $P/api/sites/$SID/backups | jq -e '.backups | map(select(.kind==\"manual\")) | length == 1' >/dev/null"  # the scheduler may also have taken the first daily one
 
