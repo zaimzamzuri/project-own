@@ -36,8 +36,13 @@ for _ in 1 2; do
 done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y -q swaks libnet-ssleay-perl libio-socket-ssl-perl >/dev/null 2>&1
+# (a fresh server's automatic updates may hold the package lock for a while)
+apt-get -o DPkg::Lock::Timeout=600 install -y -q swaks libnet-ssleay-perl libio-socket-ssl-perl >/dev/null 2>&1
+check "swaks, to send test mail, is installed" "command -v swaks >/dev/null"
 IP=$(hostname -I | awk '{print $1}')
+# holds SUBJECT FOLDER [HEADER]: a message with that subject is in the
+# Maildir folder (and has that header), not just "nothing to look at".
+holds(){ local f; f=$(grep -l "$1" "$2"/* 2>/dev/null | head -1); [ -n "$f" ] && { [ -z "${3:-}" ] || grep -q "$3" "$f"; }; }
 
 echo "-- the spam filter"
 if job "$(post POST /api/packages/install '{"names":["mail","spam","fail2ban"]}' | jq -r .job)"; then ok "installed email, the spam filter and fail2ban"; else bad "install"; fi
@@ -81,16 +86,16 @@ check "obvious spam is refused" "send -s $IP -p 25 --h-Subject obvious-spam --bo
 # shellcheck disable=SC2034 # FAKE is read inside the check below
 FAKE=$(send -s "$IP" -p 25 --h-Subject fake-gmail --body 'Your account needs attention.')
 sleep 4
-check "ordinary mail is in the inbox, checked" "grep -l plain-hello $M/new/* 2>/dev/null | xargs -r grep -q '^X-Spam-Status: No'"
-check "spam is in Junk, marked" "grep -l own-test-spam $M/.Junk/new/* 2>/dev/null | xargs -r grep -q '^X-Spam: Yes' && ! grep -lq own-test-spam $M/new/* 2>/dev/null"
+check "ordinary mail is in the inbox, checked" "holds plain-hello $M/new '^X-Spam-Status: No'"
+check "spam is in Junk, marked" "holds own-test-spam $M/.Junk/new '^X-Spam: Yes' && ! holds own-test-spam $M/new"
 check "obvious spam is nowhere" "! grep -rlq obvious-spam $M 2>/dev/null"
-check "mail forged as Gmail doesn't reach the inbox" "! grep -lq fake-gmail $M/new/* 2>/dev/null && { grep -lq fake-gmail $M/.Junk/new/* 2>/dev/null || echo \"\$FAKE\" | grep -q 554; }"
+check "mail forged as Gmail doesn't reach the inbox" "! holds fake-gmail $M/new && { holds fake-gmail $M/.Junk/new || echo \"\$FAKE\" | grep -q 554; }"
 check "carol sees Junk over IMAP" "curl -sk 'imaps://$IP/Junk' -u 'carol@$D:$CPW' -X 'STATUS Junk (MESSAGES)' | grep -q 'MESSAGES [1-9]'"
 check "rspamd stays small (one process of each kind)" "[ \"\$(pgrep -c rspamd)\" -le 5 ]"
 echo "     rspamd uses $(for p in $(pgrep rspamd); do awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup; done | awk '{s+=$1} END {printf "%d", s/1024}') MB (PSS, after checking mail)"
 if [ -e $LUA.own-test ]; then mv $LUA.own-test $LUA; else rm -f $LUA; fi
 systemctl restart rspamd
-check "mail carol sends still goes, signed" "swaks -t carol@$D -f carol@$D -s $IP -p 465 -tlsc -au carol@$D -ap '$CPW' --h-Subject self-note 2>&1 | grep -q queued && sleep 3 && grep -l self-note $M/new/* | xargs -r grep -q '^DKIM-Signature'"
+check "mail carol sends still goes, signed" "swaks -t carol@$D -f carol@$D -s $IP -p 465 -tlsc -au carol@$D -ap '$CPW' --h-Subject self-note 2>&1 | grep -q queued && sleep 3 && holds self-note $M/new '^DKIM-Signature'"
 
 echo "-- webmail"
 W=webmail.example.test
@@ -139,7 +144,7 @@ echo "-- removing the filter"
 if job "$(post POST /api/packages/remove '{"name":"spam"}' | jq -r .job)" >/dev/null; then ok "removed the spam filter"; else bad "remove the spam filter"; fi
 check "postfix no longer uses rspamd" "postconf -h smtpd_milters | grep -vq 11332"
 check "dovecot runs without Sieve" "systemctl is-active -q dovecot && ! doveconf -n | grep -q sieve"
-check "mail still arrives" "send --h-Subject after-removal --body 'Still here.' | grep -q queued && sleep 3 && grep -lq after-removal $M/new/*"
+check "mail still arrives" "send -s $IP -p 25 --h-Subject after-removal --body 'Still here.' | grep -q queued && sleep 3 && holds after-removal $M/new"
 post DELETE "/api/mail/domains/$D?deleteMail=1" '{}' >/dev/null
 post DELETE "/api/sites/$SITE" '{}' >/dev/null
 echo "== $pass passed, $fail failed"
