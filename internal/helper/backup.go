@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
@@ -231,10 +232,15 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 			log.Printf("Database %s copied", db)
 		}
 	}
-	r, err := restic(ctx, a.Site.ID, 2*time.Hour, log, "backup", "--json", "--quiet",
-		"--tag", "site="+a.Site.ID, "--tag", "kind="+kind, "--host", "own",
-		"--exclude", filepath.Join(a.Site.Root(), "tmp"),
-		a.Site.Root(), dumps)
+	paths := []string{a.Site.Root(), dumps}
+	// The domain's email, if it has any, goes with the site.
+	if maildir := filepath.Join(mail.VmailRoot, a.Site.Domain); fileExists(maildir) {
+		paths = append(paths, maildir)
+		log.Printf("Its email is included")
+	}
+	r, err := restic(ctx, a.Site.ID, 2*time.Hour, log, append([]string{"backup", "--json", "--quiet",
+		"--tag", "site=" + a.Site.ID, "--tag", "kind=" + kind, "--host", "own",
+		"--exclude", filepath.Join(a.Site.Root(), "tmp")}, paths...)...)
 	if err != nil {
 		log.Raw(sysx.Tail(r.Output, 5))
 		return "", fmt.Errorf("backup failed: %w", err)
@@ -333,8 +339,10 @@ func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs []s
 	if !snapshotRe.MatchString(snapshot) {
 		return "", errors.New("pick a backup to restore")
 	}
-	if what != "all" && what != "files" && what != "database" {
-		return "", errors.New("choose what to restore: all, files or database")
+	// "all" is the site (files and databases); its email comes back only
+	// when asked for, so restoring a site never loses mail that came since.
+	if what != "all" && what != "files" && what != "database" && what != "mail" {
+		return "", errors.New("choose what to restore: all, files, database or mail")
 	}
 	for _, d := range dbs {
 		if err := validate.DBName(d); err != nil {
@@ -399,6 +407,26 @@ func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs
 		}
 		os.RemoveAll(old)
 		log.Printf("Files restored")
+	}
+	if what == "mail" {
+		src := filepath.Join(tmp, mail.VmailRoot, s.Domain)
+		if !fileExists(src) {
+			return errors.New("that backup has no email for this site")
+		}
+		dst := filepath.Join(mail.VmailRoot, s.Domain)
+		old := dst + ".before-restore"
+		os.RemoveAll(old)
+		if fileExists(dst) {
+			if err := os.Rename(dst, old); err != nil {
+				return err
+			}
+		}
+		if err := os.Rename(src, dst); err != nil {
+			os.Rename(old, dst)
+			return err
+		}
+		os.RemoveAll(old)
+		log.Printf("Email restored")
 	}
 	if what == "all" || what == "database" {
 		for _, d := range dbs {
