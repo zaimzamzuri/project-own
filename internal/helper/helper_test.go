@@ -1,0 +1,58 @@
+package helper
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestRenderFirewall(t *testing.T) {
+	out, err := RenderFirewall(FirewallRules{Ports: []string{"443/tcp", "80/tcp", "443/udp", "80"}, PanelPort: 8443}, []int{22, 2222})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{"policy drop", `tcp dport { 22, 2222 } accept comment "SSH, always open"`,
+		"tcp dport 80 accept", "tcp dport 443 accept", "udp dport 443 accept", `tcp dport 8443 accept comment "panel"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("ruleset lacks %q", want)
+		}
+	}
+	if strings.Count(s, "tcp dport 80 accept") != 1 {
+		t.Error("duplicate port not merged")
+	}
+	out, err = RenderFirewall(FirewallRules{PanelPort: 8443, PanelFrom: []string{"203.0.113.7", "10.0.0.0/8", "2001:db8::/32"}}, []int{22})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = string(out)
+	if !strings.Contains(s, "ip saddr { 203.0.113.7, 10.0.0.0/8 } tcp dport 8443 accept") || !strings.Contains(s, "ip6 saddr { 2001:db8::/32 }") {
+		t.Errorf("panel allowlist wrong:\n%s", s)
+	}
+	if strings.Contains(s, `tcp dport 8443 accept comment "panel"`+"\n  }") && strings.Contains(s, "PanelOpen") {
+		t.Error("panel open to all despite allowlist")
+	}
+	for _, bad := range [][]string{{"80/icmp"}, {"0/tcp"}, {"70000/tcp"}, {"80/tcp; flush ruleset"}} {
+		if _, err := RenderFirewall(FirewallRules{Ports: bad, PanelPort: 8443}, []int{22}); err == nil {
+			t.Errorf("accepted bad port %v", bad)
+		}
+	}
+	if _, err := RenderFirewall(FirewallRules{PanelPort: 8443, PanelFrom: []string{"1.2.3.4 }"}}, []int{22}); err == nil {
+		t.Error("accepted bad allowlist entry")
+	}
+}
+
+func TestFingerprintParser(t *testing.T) {
+	if _, err := primaryFingerprint([]byte("not a key")); err == nil {
+		t.Error("garbage accepted as a key")
+	}
+	if _, _, _, err := nextPacket([]byte{0xC6, 0xFF, 0, 0, 0, 0x10}); err == nil {
+		t.Error("packet running past the end accepted")
+	}
+}
+
+func TestConfigErrors(t *testing.T) {
+	out := "2026 [WARN] something\n2026 [ERROR] [12] [config:server] bad thing\n[ERROR] LiteSpeed Web Server is running!\n"
+	if got := configErrors(out); got != "[ERROR] [12] [config:server] bad thing" {
+		t.Errorf("configErrors = %q", got)
+	}
+}

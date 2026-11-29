@@ -90,10 +90,29 @@ func init() {
 		if err := a.Site.Validate(); err != nil {
 			return nil, err
 		}
-		_, err := restic(ctx, a.Site.ID, 30*time.Minute, log, "forget", "--tag", "site="+a.Site.ID,
-			"--keep-last", fmt.Sprint(a.KeepLast), "--keep-tag", "kind=safety", "--prune")
-		return nil, err
+		return nil, applyRetention(ctx, a.Site.ID, a.KeepLast, log)
 	})
+}
+
+// applyRetention keeps the newest keepLast regular backups (manual and
+// scheduled). Safety snapshots, taken before restores, follow their own rule:
+// kept for 7 days, and never counted against the regular ones.
+func applyRetention(ctx context.Context, siteID string, keepLast int, log *logBuf) error {
+	site := "site=" + siteID
+	if _, err := restic(ctx, siteID, 30*time.Minute, log, "forget",
+		"--tag", site+",kind=manual", "--tag", site+",kind=scheduled",
+		"--keep-last", fmt.Sprint(keepLast)); err != nil {
+		return err
+	}
+	if _, err := restic(ctx, siteID, 30*time.Minute, log, "forget",
+		"--tag", site+",kind=safety", "--keep-within", "7d"); err != nil {
+		return err
+	}
+	if _, err := restic(ctx, siteID, time.Hour, log, "prune"); err != nil {
+		return err
+	}
+	log.Printf("Kept the newest %d backups; safety snapshots are kept for 7 days", keepLast)
+	return nil
 }
 
 func repoPath(siteID string) string { return filepath.Join(backupRoot, siteID) }
