@@ -55,6 +55,8 @@ Help people host anything, as easily, efficiently and freely as possible.
   - Deploy by hand, on every push (signed webhooks), or from CI with an API token.
 - **SFTP.** Upload a site's files with FileZilla, WinSCP or any SFTP app. Each site has its own sign-in, by password or SSH key, with files only and no shell.
 - **Backups.** Encrypted, deduplicated snapshots of each site's files and databases, on a schedule or on demand. A restore takes a safety snapshot first, then checks the site still loads. If it doesn't, the site is put back automatically.
+  - **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO) or to another server, NAS or PC over SFTP, right after each backup. They're encrypted before they leave.
+  - **The recovery kit** is a file with each site's backup key, for the owner to keep somewhere safe. If the server is lost, a new one connects to the same offsite place, takes the kit, and **brings the sites back**: files, databases, and database users with the same passwords.
 - **Remote access,** for servers at home or in an office, with no port forwarding:
   - **Tailscale** joins the server to your own devices. The panel shows its private address with a QR code for your phone, and can hide the panel from the internet altogether.
   - **Cloudflare Tunnel** puts sites online through your own domain without opening any ports.
@@ -74,7 +76,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 ## Not done yet
 
 - Running Node.js and Python apps for you (today a site can forward to one you run yourself)
-- Backups to other places (S3, Google Drive, SFTP, another PC), and backups of apps
+- Backups of apps, and more offsite places (Google Drive, OneDrive)
 - Moving sites in from cPanel
 - One-click WordPress
 - Minecraft servers
@@ -167,6 +169,7 @@ The main routes are:
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp` and `/share` under a site |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
 | People and tokens | `/api/users`, `/api/tokens` |
@@ -188,7 +191,7 @@ browser / API client
   own helper  (root, a fixed list of actions, every argument validated)
         │
         ├── OpenLiteSpeed config, generated in full and checked before reload
-        ├── apt, MariaDB, restic, nftables, Let's Encrypt
+        ├── apt, MariaDB, restic and rclone, nftables, Let's Encrypt
         ├── Tailscale and Cloudflare Tunnel
         ├── Docker Compose, for apps from the catalogue (on 127.0.0.1 only)
         └── site users, folders and certificates

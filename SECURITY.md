@@ -109,6 +109,17 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - The package signing keys for LiteSpeed, Tailscale, Cloudflare and Docker are pinned by fingerprint. A key that doesn't match is refused.
 - Automatic security updates are turned on, unless you install with `--minimal`.
 - Backups are encrypted by restic. Each site has its own key, readable only by root.
+- A backup keeps each database user's password **hash**, never the password, so a restore on another server gives the site back the password its settings file expects. The saved user is checked strictly before it's used: it can only recreate that database's own user, limited to that database.
+
+**Offsite copies and the recovery kit** (optional)
+
+- What leaves the server is restic's store, already encrypted. The keys never go with it.
+- An S3 secret key is kept only in a root-only file. It's never in the panel's state, the activity log or a command line. Plain `http://` endpoints are refused unless they're inside the server or the local network.
+- SFTP signs in with a key made for this server. The destination's host key is trusted the first time and checked after that (rclone 1.55 and later; Ubuntu 22.04's rclone is older and can't). restic also checks every piece of a backup, so a fake destination can't read or change backups unnoticed, though it could lose them.
+- Settings are tried before they're saved: Project OWN must be able to write and delete there, and a failed check keeps the working settings.
+- An offsite copy mirrors the server's backups: what the keep rule removes here is removed there too. To protect the copies even if the server is broken into, turn on versioning or object lock at the storage provider.
+- The recovery kit holds every site's backup key, so treat it like a password. Only owners can download it, each download is in the activity log, and Doctor reminds you when sites are newer than your kit.
+- When sites are brought back from a kit, every field in it is checked as strictly as a new site, and a site whose domain, ID or database already exists is refused.
 
 ## Known limits
 
