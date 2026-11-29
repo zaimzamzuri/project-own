@@ -1,8 +1,10 @@
-# Project OWN
+# Project OWN · Open Web Node
 
 [![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml)
 
 **Own your whole stack, in one line.**
+
+**OWN stands for Open Web Node:** your own server, a node on the open web, run with free and open-source software that nobody can take away from you or put behind a paywall.
 
 Project OWN is a free, open-source, lightweight control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites. After that, a step-by-step web panel walks you through the rest.
 

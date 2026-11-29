@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project OWN</title>
-<meta name="description" content="A free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites and apps, in one line.">
-<meta property="og:title" content="Project OWN: own your whole stack, in one line">
+<title>Project OWN · Open Web Node</title>
+<meta name="description" content="Project OWN (Open Web Node) is a free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites and apps, in one line.">
+<meta property="og:title" content="Project OWN (Open Web Node): own your whole stack, in one line">
 <meta property="og:description" content="A free, open-source server control panel for Debian and Ubuntu. Sites, databases, backups, Git deploys and remote access, guided step by step.">
 <meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/dashboard.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -45,6 +45,8 @@ svg.i { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none;
 header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 18px; padding-bottom: 18px; }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.05rem; color: var(--text); text-decoration: none; }
 .brand img { width: 28px; height: 28px; }
+.brand .expand { font-weight: 500; font-size: .85rem; color: var(--muted); margin-left: .15rem; }
+.meaning { font-size: 1.02rem; margin: 0 0 1rem; padding: .55rem .8rem; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; color: var(--text); }
 nav.links { display: flex; gap: 1.3rem; flex-wrap: wrap; font-size: .95rem; }
 nav.links a { color: var(--muted); text-decoration: none; }
 nav.links a:hover { color: var(--text); }
@@ -194,7 +196,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
 </svg>
 
 <header class="wrap top">
-  <a class="brand" href="./"><img src="icon.svg" alt="">Project OWN</a>
+  <a class="brand" href="./"><img src="icon.svg" alt="">Project OWN <span class="expand">Open Web Node</span></a>
   <nav class="links" aria-label="Main">
     <a href="#how">How it works</a>
     <a href="#features">Features</a>
@@ -209,6 +211,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
   <div>
     <span class="beta">EARLY BETA · FREE AND OPEN SOURCE</span>
     <h1>Own your whole stack, <em>in one line.</em></h1>
+    <p class="meaning"><strong>OWN</strong> stands for <strong>Open Web Node</strong>: your own server on the open web, run with open software that nobody can take away from you.</p>
     <p class="lead">A free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites. A step-by-step panel walks you through the rest.</p>
     <div class="install">
       <code id="cmd"><span class="prompt">$ </span>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code>
