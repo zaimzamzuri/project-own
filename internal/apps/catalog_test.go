@@ -11,32 +11,80 @@ func TestEveryAppRenders(t *testing.T) {
 		for _, n := range a.SecretNames() {
 			sec[n] = "Secret_value_0123456789"
 		}
-		out, err := a.Compose(Install{ID: "abcdef123456", Port: 20001, Domain: "app.example.com", Data: "/srv/own/apps/abcdef123456", Secrets: sec, TZ: "Asia/Kuala_Lumpur"})
+		in := Install{ID: "abcdef123456", Port: 20001, Domain: "app.example.com", Data: "/srv/own/apps/abcdef123456", Secrets: sec, TZ: "Asia/Kuala_Lumpur"}
+		if a.Game != nil {
+			opts, err := a.Game.CheckOptions(nil)
+			if err != nil {
+				t.Fatalf("%s: its defaults don't pass its own checks: %v", a.Name, err)
+			}
+			in.Port, in.Options, in.MemoryMB = 25565, opts, 1024
+		}
+		out, err := a.Compose(in)
 		if err != nil {
 			t.Fatalf("%s: %v", a.Name, err)
 		}
 		y := string(out)
-		if !strings.Contains(y, `"127.0.0.1:20001:`) {
-			t.Errorf("%s doesn't publish on 127.0.0.1:20001", a.Name)
-		}
 		for _, line := range strings.Split(y, "\n") {
-			if strings.Contains(line, "ports:") && !strings.Contains(line, "127.0.0.1:") {
-				t.Errorf("%s publishes a port to everyone: %s", a.Name, line)
+			if strings.Contains(line, "ports:") {
+				if a.Game == nil && !strings.Contains(line, "127.0.0.1:") {
+					t.Errorf("%s publishes a port to everyone: %s", a.Name, line)
+				}
+				// a game server publishes its one game port, nothing else
+				if a.Game != nil && strings.TrimSpace(line) != `ports: ["25565:`+portIn(a)+"/"+a.Game.Protocol+`"]` {
+					t.Errorf("%s publishes more than its game port: %s", a.Name, line)
+				}
 			}
 			if strings.Contains(line, "image:") && (strings.HasSuffix(strings.TrimSpace(line), ":latest") || !strings.Contains(strings.SplitN(line, "image:", 2)[1], ":")) {
 				t.Errorf("%s uses an unpinned image: %s", a.Name, line)
 			}
 		}
+		if a.Game == nil && !strings.Contains(y, `"127.0.0.1:20001:`) {
+			t.Errorf("%s doesn't publish on 127.0.0.1:20001", a.Name)
+		}
 		if a.MinMemoryMB < a.MemoryMB || a.Version == "" || a.After == "" {
 			t.Errorf("%s: incomplete catalogue entry", a.Name)
 		}
 		if len(a.SecretNames()) > 0 {
-			if _, err := a.Compose(Install{ID: "x", Port: 20001, Domain: "a.b", Secrets: map[string]string{}}); err == nil {
+			if _, err := a.Compose(Install{ID: "x", Port: 20001, Domain: "a.b", Secrets: map[string]string{}, Options: in.Options}); err == nil {
 				t.Errorf("%s rendered without its secrets", a.Name)
 			}
 		}
 	}
 	if len(All()) < 8 {
 		t.Error("catalogue unexpectedly small")
+	}
+}
+
+// portIn is the port a game listens on inside its container.
+func portIn(a *App) string {
+	if a.Game.Protocol == "udp" {
+		return "19132"
+	}
+	return "25565"
+}
+
+func TestGameOptions(t *testing.T) {
+	g := catalog["minecraft-java"].Game
+	opts, err := g.CheckOptions(map[string]string{"type": "FABRIC", "version": "1.21.4", "motd": "Family server!", "whitelist": "off"})
+	if err != nil || opts["type"] != "FABRIC" || opts["mode"] != "survival" || opts["whitelist"] != "off" {
+		t.Fatalf("opts %v, %v", opts, err)
+	}
+	for _, bad := range []map[string]string{
+		{"type": "FORGE"}, // not offered
+		{"version": "1.21\"\n    privileged: true"}, // compose injection
+		{"motd": "costs $HOME"},                     // compose interpolation
+		{"motd": `say "hi"`},                        // breaks the quotes
+		{"maxPlayers": "1000"},                      // too many
+		{"secret": "x"},                             // not a setting
+	} {
+		if _, err := g.CheckOptions(bad); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
+	}
+	out, _ := catalog["minecraft-java"].Compose(Install{ID: "a", Port: 25570, Data: "/d", Secrets: map[string]string{"rcon_password": "Secret_value_0123456789"}, MemoryMB: 2048, Options: opts})
+	for _, want := range []string{`"25570:25565/tcp"`, `MAX_MEMORY: "2048M"`, `TYPE: "FABRIC"`, `ENABLE_WHITELIST: "false"`, `EULA: "TRUE"`} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("missing %s in\n%s", want, out)
+		}
 	}
 }

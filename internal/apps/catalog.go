@@ -34,16 +34,84 @@ type App struct {
 	// Writable folders and the user ID that must own them, for images
 	// that don't run as root.
 	Folders map[string]int `json:"-"`
+	// Game is set for game servers: they have no site; players connect
+	// straight to a public port.
+	Game *Game `json:"game,omitempty"`
+}
+
+// Game describes a game server's public side.
+type Game struct {
+	Port     int      `json:"port"`     // the usual port, such as 25565
+	Protocol string   `json:"protocol"` // tcp or udp
+	EULA     string   `json:"eula"`     // terms the owner must accept first
+	Service  string   `json:"-"`        // the compose service to send commands to
+	Console  []string `json:"-"`        // the command inside it that takes a server command
+	Options  []Option `json:"options"`
+	// MinHeapMB and the default heap are for Java servers' MEMORY setting;
+	// zero means the game sizes itself.
+	MinHeapMB int `json:"minHeapMb,omitempty"`
+}
+
+// Option is one choice when installing a game server.
+type Option struct {
+	Key     string   `json:"key"`
+	Label   string   `json:"label"`
+	Hint    string   `json:"hint,omitempty"`
+	Choices []string `json:"choices,omitempty"` // a fixed list, or free text matching pattern
+	Default string   `json:"default"`
+	pattern *regexp.Regexp
+}
+
+// Check validates a chosen value. Values end up in a compose file, inside
+// double quotes, so free text is limited to plain characters.
+func (o Option) Check(v string) error {
+	if len(o.Choices) > 0 {
+		for _, c := range o.Choices {
+			if v == c {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s: choose one of %v", o.Label, o.Choices)
+	}
+	if o.pattern != nil && !o.pattern.MatchString(v) {
+		return fmt.Errorf("%s: %s", o.Label, o.Hint)
+	}
+	return nil
+}
+
+// Options fills in defaults and checks every value; it returns the options
+// to install with.
+func (g *Game) CheckOptions(in map[string]string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, o := range g.Options {
+		v, ok := in[o.Key]
+		if !ok || v == "" {
+			v = o.Default
+		}
+		if err := o.Check(v); err != nil {
+			return nil, err
+		}
+		out[o.Key] = v
+	}
+	for k := range in {
+		if _, ok := out[k]; !ok {
+			return nil, fmt.Errorf("unknown setting %q", k)
+		}
+	}
+	return out, nil
 }
 
 // Install is what the compose template is filled with.
 type Install struct {
 	ID      string            // the app's ID, also its Docker project name
-	Port    int               // the port on 127.0.0.1 the site forwards to
+	Port    int               // the port on 127.0.0.1 the site forwards to, or a game's public port
 	Domain  string            // where it's reached
 	Data    string            // its folder: /srv/own/apps/ID
 	Secrets map[string]string // generated passwords and keys
 	TZ      string
+	// Game servers only.
+	MemoryMB int               // a Java server's heap
+	Options  map[string]string // checked with CheckOptions
 }
 
 var secretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
@@ -91,9 +159,89 @@ func All() []*App {
 	return out
 }
 
-// Every service binds to 127.0.0.1 only: Docker's published ports would
-// otherwise skip the server's firewall.
+// Choices shared by the Minecraft servers.
+var (
+	mcMode       = Option{Key: "mode", Label: "Game mode", Choices: []string{"survival", "creative", "adventure"}, Default: "survival"}
+	mcDifficulty = Option{Key: "difficulty", Label: "Difficulty", Choices: []string{"peaceful", "easy", "normal", "hard"}, Default: "normal"}
+	mcPlayers    = Option{Key: "maxPlayers", Label: "Most players at once", Default: "10", Hint: "a number from 1 to 100",
+		pattern: regexp.MustCompile(`^([1-9]|[1-9][0-9]|100)$`)}
+	mcName = Option{Key: "motd", Label: "Server name", Default: "A Project OWN server", Hint: "letters, digits, spaces and . , ! ? ' & ( ) - _, up to 59",
+		pattern: regexp.MustCompile(`^[A-Za-z0-9 .,!?'&()_-]{1,59}$`)}
+	mcAllow = Option{Key: "whitelist", Label: "Only invited players", Choices: []string{"on", "off"}, Default: "on",
+		Hint: "On: add players by name from the server's console first. Off: anyone who knows the address can join."}
+)
+
+// Every web app's service binds to 127.0.0.1 only: Docker's published ports
+// would otherwise skip the server's firewall. Game servers publish their
+// one game port, which the firewall opens on purpose.
 var catalog = map[string]*App{
+	"minecraft-java": {
+		Name: "minecraft-java", Title: "Minecraft: Java Edition", Category: "Games",
+		Purpose:  "A Minecraft server for you and your friends on PCs and Macs. Paper (fast, with plugins), plain Vanilla or Fabric (mods).",
+		MemoryMB: 1500, MinMemoryMB: 2048, DiskMB: 1500, Version: "2026.11.1", Homepage: "https://docker-minecraft-server.readthedocs.io",
+		After:   "Add yourself to the players allowed in, from the server's Console: whitelist add YourName, and op YourName to manage it. Then connect in Minecraft with this server's address.",
+		secrets: []string{"rcon_password"},
+		Game: &Game{Port: 25565, Protocol: "tcp", EULA: "https://www.minecraft.net/en-us/eula", Service: "mc", Console: []string{"rcon-cli"}, MinHeapMB: 1024,
+			Options: []Option{
+				{Key: "type", Label: "Server type", Choices: []string{"PAPER", "VANILLA", "FABRIC"}, Default: "PAPER",
+					Hint: "Paper runs faster and takes plugins; Fabric takes mods; Vanilla is Minecraft as it comes."},
+				{Key: "version", Label: "Minecraft version", Default: "LATEST", Hint: "LATEST, or a version such as 1.21.4",
+					pattern: regexp.MustCompile(`^(LATEST|1\.[0-9]{1,2}(\.[0-9]{1,2})?)$`)},
+				mcMode, mcDifficulty, mcPlayers, mcName, mcAllow,
+			}},
+		compose: `services:
+  mc:
+    image: docker.io/itzg/minecraft-server:2026.11.1-java25
+    restart: unless-stopped
+    ports: ["{{.Port}}:25565/tcp"]
+    volumes: ["{{.Data}}/data:/data"]
+    stop_grace_period: 1m
+    tty: true
+    stdin_open: true
+    environment:
+      EULA: "TRUE"
+      TYPE: "{{index .Options "type"}}"
+      VERSION: "{{index .Options "version"}}"
+      INIT_MEMORY: "512M"
+      MAX_MEMORY: "{{.MemoryMB}}M"
+      MODE: "{{index .Options "mode"}}"
+      DIFFICULTY: "{{index .Options "difficulty"}}"
+      MAX_PLAYERS: "{{index .Options "maxPlayers"}}"
+      MOTD: "{{index .Options "motd"}}"
+      ENABLE_WHITELIST: "{{if eq (index .Options "whitelist") "on"}}true{{else}}false{{end}}"
+      ENFORCE_WHITELIST: "{{if eq (index .Options "whitelist") "on"}}true{{else}}false{{end}}"
+      ENABLE_RCON: "true"
+      RCON_PASSWORD: "{{index .Secrets "rcon_password"}}"
+      TZ: "{{.TZ}}"
+`,
+	},
+	"minecraft-bedrock": {
+		Name: "minecraft-bedrock", Title: "Minecraft: Bedrock Edition", Category: "Games",
+		Purpose:  "A Minecraft server for phones, tablets, Windows, Xbox, PlayStation and Switch. Light enough for a small server.",
+		MemoryMB: 400, MinMemoryMB: 1024, DiskMB: 400, Version: "2026.11.1", Homepage: "https://github.com/itzg/docker-minecraft-bedrock-server",
+		After: "Add yourself to the players allowed in, from the server's Console: allowlist add YourGamertag. Then in Minecraft, under Servers, add this server's address and port.",
+		Game: &Game{Port: 19132, Protocol: "udp", EULA: "https://www.minecraft.net/en-us/eula", Service: "bedrock", Console: []string{"send-command"},
+			Options: []Option{mcMode, mcDifficulty, mcPlayers, mcName, mcAllow}},
+		compose: `services:
+  bedrock:
+    image: docker.io/itzg/minecraft-bedrock-server:2026.11.1
+    restart: unless-stopped
+    ports: ["{{.Port}}:19132/udp"]
+    volumes: ["{{.Data}}/data:/data"]
+    stop_grace_period: 1m
+    tty: true
+    stdin_open: true
+    environment:
+      EULA: "TRUE"
+      VERSION: "LATEST"
+      GAMEMODE: "{{index .Options "mode"}}"
+      DIFFICULTY: "{{index .Options "difficulty"}}"
+      MAX_PLAYERS: "{{index .Options "maxPlayers"}}"
+      SERVER_NAME: "{{index .Options "motd"}}"
+      ALLOW_LIST: "{{if eq (index .Options "whitelist") "on"}}true{{else}}false{{end}}"
+      TZ: "{{.TZ}}"
+`,
+	},
 	"uptime-kuma": {
 		Name: "uptime-kuma", Title: "Uptime Kuma", Category: "Tools",
 		Purpose:  "Watches your websites and services and tells you when one goes down, by email, Telegram, Discord and more.",
