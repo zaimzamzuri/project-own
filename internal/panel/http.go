@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -268,3 +269,11 @@ func (s *Server) audited(r *http.Request, p *principal, action, target string, e
 }
 
 func trimLower(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// plural writes a count with its noun: "1 site", "3 sites".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}

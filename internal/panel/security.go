@@ -3,7 +3,6 @@ package panel
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -156,7 +155,7 @@ func (s *Server) weeklySecurity(ctx context.Context, now time.Time) {
 func securityChecks(st helper.SecurityStatus) []Check {
 	var out []Check
 	if sc := st.Scan; sc != nil && len(sc.Found) > 0 {
-		out = append(out, Check{ID: "malware", Level: "bad", Title: fmt.Sprintf("Malware found in %d file(s)", len(sc.Found)),
+		out = append(out, Check{ID: "malware", Level: "bad", Title: "Malware found in " + plural(len(sc.Found), "file", "files"),
 			Detail: sc.Found[0].Path + ": " + sc.Found[0].Signature,
 			Fix:    "Open Security to see each file. Restore the site from a backup made before it appeared, then update its plugins and change its passwords."})
 	}
@@ -165,7 +164,7 @@ func securityChecks(st helper.SecurityStatus) []Check {
 			Fix: "They download by themselves a few minutes after installing. If this stays, run `sudo systemctl restart clamav-freshclam`."})
 	}
 	if a := st.Audit; a != nil && len(a.Warnings) > 0 {
-		out = append(out, Check{ID: "audit-warnings", Level: "warn", Title: fmt.Sprintf("The security check-up found %d warning(s)", len(a.Warnings)),
+		out = append(out, Check{ID: "audit-warnings", Level: "warn", Title: "The security check-up found " + plural(len(a.Warnings), "warning", "warnings"),
 			Detail: a.Warnings[0].Text, Fix: "Open Security to see each one and how to fix it, then run the check-up again."})
 	}
 	return out
