@@ -346,6 +346,9 @@ func trashSite(ctx context.Context, s ols.Site, log *logBuf) (any, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
+	// A Node.js or Python app stops with its site (restoring from the bin
+	// sets it up again).
+	runtimeRemove(ctx, s.ID, log)
 	if err := os.MkdirAll(trashDir, 0o700); err != nil {
 		return nil, err
 	}
@@ -389,6 +392,7 @@ func purgeSite(ctx context.Context, id, trash string, log *logBuf) error {
 			return err
 		}
 	}
+	runtimeRemove(ctx, id, log)
 	if _, err := user.Lookup(ols.SysUser(id)); err == nil {
 		if err := removeSiteUser(ctx, ols.SysUser(id), log); err != nil {
 			return err

@@ -142,6 +142,9 @@ func init() {
 			return nil, err
 		}
 		log.Printf("%s now serves release %s", a.Site.Domain, a.Release)
+		if a.Site.RunsApp() {
+			return nil, restartApp(ctx, a.Site, log)
+		}
 		return nil, nil
 	})
 }
@@ -164,11 +167,15 @@ func asSite(ctx context.Context, s ols.Site, timeout time.Duration, dir string, 
 	return sysx.Run(ctx, timeout, nil, "runuser", full...)
 }
 
-// sitePath puts the site's PHP version first, so `php` and `composer` use it.
+// sitePath puts the site's PHP version first, so `php` and `composer` use
+// it, or a Python site's own environment, so `pip` installs into it.
 func sitePath(s ols.Site) string {
 	p := "/usr/local/bin:/usr/bin:/bin"
 	if s.Kind == "php" && s.PHPVersion != "" {
 		p = filepath.Dir(ols.PHPBinary(s.PHPVersion)) + ":" + p
+	}
+	if s.Kind == "python" {
+		p = runtimePATH(s)
 	}
 	return p
 }
@@ -287,8 +294,24 @@ func deployRun(ctx context.Context, d DeploySpec, log *logBuf) (DeployResult, er
 		os.RemoveAll(rel)
 		return res, fmt.Errorf("the repository has no %q folder to serve, so the site wasn't changed", d.WebDir)
 	}
+	prev := listReleases(d.Site).Current
 	if err := switchRelease(ctx, d.Site, res.Release, d.WebDir); err != nil {
 		return res, err
+	}
+	// A Node.js or Python app starts again on the new code. If it won't,
+	// the site goes back to the release that worked.
+	if d.Site.RunsApp() {
+		if err := restartApp(ctx, d.Site, log); err != nil {
+			if prev == "" {
+				return res, fmt.Errorf("the new code is in place, but %v", err)
+			}
+			log.Printf("The new version didn't start; going back to release %s", prev)
+			if err2 := switchRelease(ctx, d.Site, prev, d.WebDir); err2 == nil {
+				restartApp(ctx, d.Site, log)
+			}
+			os.RemoveAll(filepath.Join(releasesDir(d.Site), res.Release))
+			return res, fmt.Errorf("the new version didn't start (%v), so the site is back on release %s", err, prev)
+		}
 	}
 	pruneReleases(d.Site)
 	log.Printf("Live: %s now serves release %s", d.Site.Domain, res.Release)
