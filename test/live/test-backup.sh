@@ -57,4 +57,12 @@ check "exactly 2 regular backups kept (got $REG)" "[ $REG = 2 ]"
 check "safety snapshots kept separately (got $SAF)" "[ $SAF -ge 2 ]"
 NEWEST=$(grep -B4 '"kind": "manual"' /tmp/l | grep -o '"id": "[0-9a-f]*"' | head -1 | grep -o '[0-9a-f]\{64\}')
 own helper-run backup.restore "{\"site\":$A,\"snapshot\":\"$NEWEST\",\"what\":\"all\",\"databases\":[\"shop_db\"],\"check\":true}" >/tmp/o 2>&1 && ok "restore from a kept backup" || { bad "restore after retention"; tail -5 /tmp/o; }
+
+# A real site (WordPress has about 3000 files): older restic prints a line
+# per file, and the snapshot's ID comes last, after megabytes of them.
+mkdir -p "$PUB/many"
+for i in $(seq 1 5000); do echo "file $i" > "$PUB/many/f$i.txt"; done
+own helper-run backup.run "{\"site\":$A,\"databases\":[\"shop_db\"]}" >/tmp/o 2>&1 && ok "a site with 5000 files backs up" || { bad "backup of a big site"; tail -5 /tmp/o; }
+check "and its snapshot ID was read" "grep -o '\"snapshot\": \"[0-9a-f]*\"' /tmp/o | grep -q '[0-9a-f]\{64\}'"
+rm -rf "$PUB/many"
 echo "== $pass passed, $fail failed"

@@ -22,22 +22,50 @@ type Result struct {
 	Code   int    `json:"code"`
 }
 
-// limitedBuffer keeps the first and last part of long output.
+// limitedBuffer keeps the first and the last part of long output: the start
+// says what ran, the end how it ended (an error, or a summary such as
+// restic's, which comes last after thousands of progress lines).
 type limitedBuffer struct {
-	buf     bytes.Buffer
+	head    []byte
+	tail    []byte
 	dropped int
 }
 
+const halfOutput = maxOutput / 2
+
 func (l *limitedBuffer) Write(p []byte) (int, error) {
-	if l.buf.Len()+len(p) > maxOutput {
-		keep := maxOutput - l.buf.Len()
-		if keep > 0 {
-			l.buf.Write(p[:keep])
-		}
-		l.dropped += len(p) - max(keep, 0)
-		return len(p), nil
+	n := len(p)
+	if room := halfOutput - len(l.head); room > 0 {
+		take := min(room, len(p))
+		l.head = append(l.head, p[:take]...)
+		p = p[take:]
 	}
-	return l.buf.Write(p)
+	if len(p) == 0 {
+		return n, nil
+	}
+	l.tail = append(l.tail, p...)
+	// Trim now and then, not on every write: restic writes thousands of lines.
+	if len(l.tail) > 2*halfOutput {
+		over := len(l.tail) - halfOutput
+		l.dropped += over
+		l.tail = append(l.tail[:0:0], l.tail[over:]...)
+	}
+	return n, nil
+}
+
+// String is the kept output, with a note where the middle was left out.
+func (l *limitedBuffer) String() string {
+	tail, dropped := l.tail, l.dropped
+	if over := len(tail) - halfOutput; over > 0 {
+		tail, dropped = tail[over:], dropped+over
+	}
+	if dropped == 0 {
+		return string(l.head) + string(tail)
+	}
+	if i := bytes.IndexByte(tail, '\n'); i >= 0 {
+		tail = tail[i+1:] // start the end part at a whole line
+	}
+	return string(l.head) + fmt.Sprintf("\n[... %d bytes of output left out ...]\n", dropped) + string(tail)
 }
 
 // Run executes name with args and returns its combined output. A non-zero exit
@@ -74,10 +102,7 @@ func run(ctx context.Context, timeout time.Duration, env []string, stdin io.Read
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err := cmd.Run()
-	r := Result{Cmd: name + " " + strings.Join(args, " "), Output: out.buf.String()}
-	if out.dropped > 0 {
-		r.Output += fmt.Sprintf("\n[... %d more bytes of output not kept]", out.dropped)
-	}
+	r := Result{Cmd: name + " " + strings.Join(args, " "), Output: out.String()}
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			r.Code = ee.ExitCode()
