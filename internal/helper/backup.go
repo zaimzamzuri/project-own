@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/projectownhq/own/internal/auth"
@@ -27,7 +28,34 @@ const (
 	restoreTmp = "/var/lib/own/restore"
 )
 
-var snapshotRe = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+var (
+	snapshotRe = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+	// backupKeyRe matches the keys this program makes (32 random bytes,
+	// base64url), as they come back in a recovery kit.
+	backupKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{40,64}$`)
+	// nativeHashRe is a MariaDB mysql_native_password hash.
+	nativeHashRe = regexp.MustCompile(`^\*[0-9A-F]{40}$`)
+)
+
+// siteLocks keeps one backup, restore, clean-up or offsite copy at a time
+// per site: an offsite copy taken while old backups are being pruned could
+// copy a half-changed store.
+var (
+	siteLocksMu sync.Mutex
+	siteLocks   = map[string]*sync.Mutex{}
+)
+
+func lockSite(id string) func() {
+	siteLocksMu.Lock()
+	m := siteLocks[id]
+	if m == nil {
+		m = &sync.Mutex{}
+		siteLocks[id] = m
+	}
+	siteLocksMu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
 
 type backupArgs struct {
 	Site      ols.Site `json:"site"`
@@ -50,8 +78,23 @@ func init() {
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
+		defer lockSite(a.Site.ID)()
 		id, err := backupSite(ctx, a, log)
 		return map[string]string{"snapshot": id}, err
+	})
+	register("backup.keys", func(ctx context.Context, _ json.RawMessage, _ *logBuf) (any, error) {
+		return backupKeys(), nil
+	})
+	register("backup.recover", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			Site      ols.Site `json:"site"`
+			Key       string   `json:"key"`
+			Databases []string `json:"databases,omitempty"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return recoverSite(ctx, a.Site, a.Key, a.Databases, log)
 	})
 	register("backup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -73,6 +116,7 @@ func init() {
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
+		defer lockSite(a.Site.ID)()
 		safety, err := restoreSite(ctx, a.Site, a.Snapshot, a.What, a.Databases, a.Check, log)
 		return map[string]string{"safetySnapshot": safety}, err
 	})
@@ -90,6 +134,7 @@ func init() {
 		if err := a.Site.Validate(); err != nil {
 			return nil, err
 		}
+		defer lockSite(a.Site.ID)()
 		return nil, applyRetention(ctx, a.Site.ID, a.KeepLast, log)
 	})
 }
@@ -173,7 +218,14 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 		if err := dbDump(ctx, db, filepath.Join(dumps, db+".sql")); err != nil {
 			return "", err
 		}
-		log.Printf("Database %s copied", db)
+		// The dump has the data but not the database's user. Keep the user's
+		// password hash too, so a restore on a new server gives the site
+		// back the password its settings file expects.
+		if err := dbUserSave(ctx, db, filepath.Join(dumps, db+".user.json")); err != nil {
+			log.Printf("Database %s copied (its user wasn't: %v)", db, err)
+		} else {
+			log.Printf("Database %s copied", db)
+		}
 	}
 	r, err := restic(ctx, a.Site.ID, 2*time.Hour, log, "backup", "--json", "--quiet",
 		"--tag", "site="+a.Site.ID, "--tag", "kind="+kind, "--host", "own",
@@ -343,6 +395,12 @@ func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs
 			}
 			if err := dbImport(ctx, d, f); err != nil {
 				return err
+			}
+			if u := filepath.Join(tmp, dumpRoot, s.ID, d+".user.json"); fileExists(u) {
+				if err := dbUserRestore(ctx, d, u); err != nil {
+					log.Printf("Database %s restored, but its user couldn't be: %v", d, err)
+					continue
+				}
 			}
 			log.Printf("Database %s restored", d)
 		}
