@@ -160,6 +160,13 @@ func (s *Server) getMail(r *http.Request, p *principal) (any, error) {
 	var doms []mailDomainView
 	s.store.View(func(st *store.State) {
 		out["host"] = mailHost(st)
+		for _, a := range st.Apps {
+			if a.Name == "roundcube" {
+				if site := st.SiteByID(a.SiteID); site != nil {
+					out["webmail"] = "https://" + site.Domain
+				}
+			}
+		}
 		for _, d := range st.MailDomains {
 			if !p.can(d.SiteID, store.LevelView) {
 				continue

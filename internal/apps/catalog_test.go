@@ -105,3 +105,30 @@ func TestBackupSpecs(t *testing.T) {
 		}
 	}
 }
+
+func TestWebmail(t *testing.T) {
+	a, err := Get("roundcube")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := a.Compose(Install{ID: "abcdef123456", Port: 20001, Domain: "mail.example.com", Data: "/srv/own/apps/abcdef123456",
+		Secrets: map[string]string{"des_key": "Secret_value_0123456789"}, TZ: "UTC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := string(out)
+	// Docker Compose reads $ as a variable: PHP's must be written $$.
+	for _, line := range strings.Split(y, "\n") {
+		if i := strings.Index(line, "$"); i >= 0 && !strings.Contains(line, "$$config") {
+			t.Errorf("an unescaped $: %s", line)
+		}
+	}
+	for _, want := range []string{"subnet: " + WebmailNet, "ssl://" + WebmailHost, "'Secret_value_0123456789'", `ROUNDCUBEMAIL_SMTP_PORT: "465"`} {
+		if !strings.Contains(y, want) {
+			t.Errorf("webmail compose lacks %q", want)
+		}
+	}
+	if !a.Single || len(a.Needs) != 1 || a.Needs[0] != "mail" {
+		t.Error("webmail must need email and be one per server (its network is fixed)")
+	}
+}

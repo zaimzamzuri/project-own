@@ -1,7 +1,8 @@
 package helper
 
 // Security tools. fail2ban watches for password guessing (SSH, the panel's
-// sign-in, WordPress login pages) and bans the address for a while.
+// sign-in, WordPress and webmail logins, mail passwords) and bans the
+// address for a while.
 
 import (
 	"context"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/sysx"
 )
 
@@ -108,8 +110,10 @@ bantime.increment = true
 bantime.maxtime = 1w
 findtime = 10m
 maxretry = 5
-# The server itself and your own devices on Tailscale are never banned.
-ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10 fd7a:115c:a1e0::/48
+# The server itself, your own devices on Tailscale and the webmail app
+# (wrong passwords typed into it are caught in the web server's log, which
+# names the person typing them) are never banned.
+ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10 fd7a:115c:a1e0::/48 ` + apps.WebmailNet + `
 
 [sshd]
 enabled = true
@@ -193,9 +197,11 @@ journalmatch = _SYSTEMD_UNIT=own-panel.service
 
 // fail2ban cuts the date out of each line before matching, so the pattern
 // skips over that part with ".*".
-const f2bWPFilterConf = `# Written by Project OWN: password guessing on WordPress sites.
+// Roundcube answers a failed sign-in, and only that, with 401.
+const f2bWPFilterConf = `# Written by Project OWN: password guessing on WordPress sites and webmail.
 [Definition]
 failregex = ^<HOST> -.*"POST /(?:wp-login\.php|xmlrpc\.php)
+            ^<HOST> -.*"POST /[^"]*[?&]_task=login[^"]*" 401\s
 `
 
 func siteAccessLogs() []string {

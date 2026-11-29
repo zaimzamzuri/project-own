@@ -39,7 +39,21 @@ type App struct {
 	Game *Game `json:"game,omitempty"`
 	// Backup says how the app is backed up.
 	Backup BackupSpec `json:"backup"`
+	// Needs lists packages that must be installed first, such as email
+	// for webmail.
+	Needs []string `json:"needs,omitempty"`
+	// Single apps can be installed only once on a server.
+	Single bool `json:"single,omitempty"`
 }
+
+// Webmail reaches the server's own mail through a Docker network of its
+// own, always this one, so fail2ban can tell its connections apart: a
+// wrong password typed into webmail must ban the person typing it (seen
+// in the web server's log), not the webmail itself.
+const (
+	WebmailNet  = "172.31.250.0/24"
+	WebmailHost = "172.31.250.1" // the server, as the webmail sees it
+)
 
 // BackupSpec is how an app is backed up. Unless it has console commands to
 // pause its saving, it stops for the moment of the backup and starts again
@@ -196,6 +210,54 @@ var (
 // would otherwise skip the server's firewall. Game servers publish their
 // one game port, which the firewall opens on purpose.
 var catalog = map[string]*App{
+	"roundcube": {
+		Name: "roundcube", Title: "Roundcube webmail", Category: "Email",
+		Purpose:  "Read and send your email in the browser, from any computer. Uses the mailboxes on this server's Email page.",
+		MemoryMB: 60, MinMemoryMB: 768, DiskMB: 300, Version: "1.7.7", Homepage: "https://roundcube.net",
+		After:   "Give the site a free certificate. Then open it and sign in with a mailbox's full address (such as you@example.com) and its password.",
+		Needs:   []string{"mail"},
+		Single:  true,
+		secrets: []string{"des_key"},
+		Folders: map[string]int{"db": 33}, // www-data
+		// It connects to the server's IMAP and SMTP over TLS, by address
+		// on a private network, so it skips checking the certificate's name.
+		compose: `services:
+  roundcube:
+    image: docker.io/roundcube/roundcubemail:1.7.7-apache
+    restart: unless-stopped
+    ports: ["127.0.0.1:{{.Port}}:80"]
+    volumes: ["{{.Data}}/db:/var/roundcube/db"]
+    networks: [mail]
+    configs:
+      - source: own
+        target: /var/roundcube/config/own.php
+    environment:
+      ROUNDCUBEMAIL_DEFAULT_HOST: "ssl://` + WebmailHost + `"
+      ROUNDCUBEMAIL_DEFAULT_PORT: "993"
+      ROUNDCUBEMAIL_SMTP_SERVER: "ssl://` + WebmailHost + `"
+      ROUNDCUBEMAIL_SMTP_PORT: "465"
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: "25M"
+      TZ: "{{.TZ}}"
+networks:
+  mail:
+    ipam:
+      config:
+        - subnet: ` + WebmailNet + `
+          gateway: ` + WebmailHost + `
+configs:
+  own:
+    content: |
+      <?php
+      $$config['des_key'] = '{{index .Secrets "des_key"}}';
+      $$config['cipher_method'] = 'AES-256-CBC';
+      $$config['imap_conn_options'] = ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]];
+      $$config['smtp_conn_options'] = ['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]];
+      $$config['proxy_whitelist'] = ['` + WebmailHost + `'];
+      $$config['product_name'] = 'Webmail';
+      $$config['support_url'] = '';
+`,
+	},
 	"minecraft-java": {
 		Name: "minecraft-java", Title: "Minecraft: Java Edition", Category: "Games",
 		Purpose:  "A Minecraft server for you and your friends on PCs and Macs. Paper (fast, with plugins), plain Vanilla or Fabric (mods).",

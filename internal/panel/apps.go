@@ -17,6 +17,7 @@ import (
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/ols"
+	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/store"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -30,6 +31,30 @@ type catalogView struct {
 	Fits   bool   `json:"fits"`
 	NoDisk bool   `json:"noDisk,omitempty"` // can't install at all: too little free disk
 	Reason string `json:"reason,omitempty"`
+	// Blocked says why it can't be installed now: a package it needs is
+	// missing, or it's a one-per-server app that's already here.
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// blocked says why an app can't be installed now, or "" if it can.
+func blocked(a *apps.App, si helper.SystemInfo, st *store.State) string {
+	for _, n := range a.Needs {
+		if !si.Packages[n] {
+			title := n
+			if p, err := pkgs.Get(n); err == nil {
+				title = p.Title
+			}
+			return "it needs " + title + "; install that first, from Packages"
+		}
+	}
+	if a.Single {
+		for _, x := range st.Apps {
+			if x.Name == a.Name {
+				return "it's already installed; a server has only one"
+			}
+		}
+	}
+	return ""
 }
 
 type installedApp struct {
@@ -97,6 +122,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 		if disk != "" {
 			v.Reason, v.NoDisk = disk, true
 		}
+		s.store.View(func(st *store.State) { v.Blocked = blocked(a, si, st) })
 		catalog = append(catalog, v)
 	}
 	var installed []installedApp
@@ -229,8 +255,14 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
-	memory, disk := tooSmall(app, s.sysInfo(ctx))
+	si := s.sysInfo(ctx)
 	cancel()
+	var why string
+	s.store.View(func(st *store.State) { why = blocked(app, si, st) })
+	if why != "" {
+		return nil, errf(http.StatusConflict, app.Title+": "+why)
+	}
+	memory, disk := tooSmall(app, si)
 	if disk != "" {
 		return nil, errf(http.StatusConflict, app.Title+" "+disk)
 	}
