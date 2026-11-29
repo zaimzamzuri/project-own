@@ -137,7 +137,7 @@ func recoverSite(ctx context.Context, s ols.Site, key string, dbs []string, log 
 	if len(snaps) == 0 {
 		return nil, errors.New("there are no backups of this site in the offsite copy")
 	}
-	newest := snaps[0] // listSnapshots is newest first
+	newest := recoveryPoint(snaps)
 	log.Printf("Restoring the backup from %s", newest.Time.Local().Format("2 Jan 2006 15:04"))
 	if err := restoreSnapshot(ctx, s, newest.ID, "all", dbs, log); err != nil {
 		return nil, err
@@ -183,4 +183,16 @@ func adoptFiles(s ols.Site) error {
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
+}
+
+// recoveryPoint picks the backup to bring a site or app back from: the
+// newest regular one. A safety snapshot holds what a restore replaced, so
+// it's only used when there's nothing else. snaps is newest first.
+func recoveryPoint(snaps []Snapshot) Snapshot {
+	for _, s := range snaps {
+		if s.Kind != "safety" {
+			return s
+		}
+	}
+	return snaps[0]
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRenderFirewall(t *testing.T) {
@@ -88,5 +89,20 @@ func TestDearmor(t *testing.T) {
 	}
 	if _, err := dearmor([]byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nnot base64!!\n-----END PGP PUBLIC KEY BLOCK-----\n")); err == nil {
 		t.Error("broken armor accepted")
+	}
+}
+
+func TestRecoveryPoint(t *testing.T) {
+	now := time.Now()
+	snaps := []Snapshot{
+		{ID: "c", Kind: "safety", Time: now},                 // taken before a restore: what it replaced
+		{ID: "b", Kind: "manual", Time: now.Add(-time.Hour)}, // the newest regular backup
+		{ID: "a", Kind: "scheduled", Time: now.Add(-2 * time.Hour)},
+	}
+	if got := recoveryPoint(snaps); got.ID != "b" {
+		t.Errorf("picked %s, want the newest regular backup", got.ID)
+	}
+	if got := recoveryPoint(snaps[:1]); got.ID != "c" {
+		t.Errorf("with only a safety snapshot, picked %s", got.ID)
 	}
 }
