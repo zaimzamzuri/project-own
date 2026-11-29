@@ -411,7 +411,7 @@ function totpEnroll(required) {
 // ---------------------------------------------------------------- main layout
 
 const NAV = [
-  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['backups', 'Backups', true], ['sep'],
+  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['mail', 'Email'], ['backups', 'Backups', true], ['sep'],
   ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['security', 'Security', true], ['doctor', 'Doctor', true], ['sep'],
   ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
 ];
@@ -427,7 +427,7 @@ async function shell(r) {
   const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav,
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
-  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, backups: backupsView, import: importView,
+  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
@@ -799,7 +799,8 @@ function restoreDialog(site, b) {
   const err = errorBox();
   const close = modal([h('h2', {}, 'Restore from ' + fmtDate(b.time)),
     h('p', {}, 'Before anything changes, a safety snapshot is taken. If the site doesn\'t load afterwards, it\'s put back automatically.'),
-    choiceCards([{ value: 'all', title: 'Everything', text: 'Files and databases.', recommended: true }, { value: 'files', title: 'Files only', text: 'The site\'s folder. Databases stay as they are now.' }, { value: 'database', title: 'Databases only', text: 'Databases. Files stay as they are now.' }], what, (v) => { what = v; }),
+    choiceCards([{ value: 'all', title: 'Everything', text: 'Files and databases.', recommended: true }, { value: 'files', title: 'Files only', text: 'The site\'s folder. Databases stay as they are now.' }, { value: 'database', title: 'Databases only', text: 'Databases. Files stay as they are now.' },
+      site.mail ? { value: 'mail', title: 'Email only', text: 'The domain\'s mailboxes as they were then. Mail that came since is lost. (Restoring the site never touches its email.)' } : null].filter(Boolean), what, (v) => { what = v; }),
     err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'),
       h('button', { class: 'primary', onclick: async () => {
         try {
@@ -850,7 +851,7 @@ async function databasesView() {
 
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
-  const groups = { web: 'Web server', php: 'PHP', runtimes: 'Node.js and Python', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
+  const groups = { web: 'Web server', php: 'PHP', runtimes: 'Node.js and Python', database: 'Databases', cache: 'Cache', mail: 'Email', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
   const cards = Object.entries(groups).map(([g, title]) => {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
@@ -1178,6 +1179,148 @@ async function importView() {
   };
   start();
   return h('div', {}, pageTop('Import from cPanel', 'Move a hosting account over: its sites, files, databases and their passwords.'), err, box);
+}
+
+// ---------------------------------------------------------------- email
+
+const mailSize = (mb) => (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`);
+const MAIL_LIMITS = [['1024', '1 GB'], ['5120', '5 GB'], ['10240', '10 GB'], ['0', 'No limit']];
+
+// showMailPassword shows a mailbox's new password, once.
+function showMailPassword(address, password, domain) {
+  const close = modal([h('h2', {}, address),
+    h('p', { class: 'small' }, 'Save this password now: it isn\'t shown again. You can always make a new one.'),
+    h('div', { class: 'secret' }, password),
+    h('table', {}, h('tbody', {}, [['Username', address], ['Reading mail (IMAP)', `${domain}, port 993, SSL/TLS`], ['Sending mail (SMTP)', `${domain}, port 465, SSL/TLS (or 587, STARTTLS)`]]
+      .map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
+    h('div', { class: 'actions' }, copyButton(password), h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))], { canClose: () => false });
+}
+
+async function mailView() {
+  const [d, sites] = await Promise.all([api('GET', '/api/mail'), api('GET', '/api/sites')]);
+  const admin = state.me.role === 'owner' || state.me.role === 'admin';
+  const err = errorBox();
+  const top = pageTop('Email', 'Mailboxes and forwards for your sites\' domains, read and sent with any mail app.');
+  if (!d.installed) {
+    return h('div', {}, top, err, h('div', { class: 'card' },
+      h('p', {}, 'Email isn\'t installed on this server yet. It adds Postfix (sends and receives mail), Dovecot (keeps the mailboxes) and OpenDKIM (signs mail so it arrives), about 40 MB of memory.'),
+      h('p', { class: 'small muted' }, 'Mail this server sends only arrives if other servers trust it. Before you rely on it, run Doctor\'s email check: many cloud providers block port 25 at first, and the server\'s address needs a reverse DNS name.'),
+      admin ? h('div', { class: 'actions', style: 'justify-content:flex-start' },
+        h('button', { class: 'primary', onclick: async () => {
+          try { const r = await api('POST', '/api/packages/install', { names: ['mail'] }); await runJob(r.job, 'Installing email'); render(); } catch (e) { err.show(e); }
+        } }, 'Install email'), h('a', { class: 'btn', href: '#/doctor' }, 'Open Doctor'))
+        : h('p', { class: 'small' }, 'Ask an owner or admin to install it.')));
+  }
+  const withMail = new Set(d.domains.map((x) => x.domain));
+  const free = sites.filter((s) => s.level === 'manage' && !withMail.has(s.domain));
+  const pick = h('select', { style: 'width:auto' }, free.map((s) => h('option', { value: s.id }, s.domain)));
+  const enable = free.length ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Turn on email for a site'),
+    h('p', { class: 'small muted' }, 'Its domain gets mailboxes. Mail apps connect to the domain itself, with the site\'s certificate.'),
+    h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:0' }, pick, h('button', { class: 'primary', onclick: async () => {
+      try { await api('POST', '/api/mail/domains', { siteId: pick.value }); toast('Email is on. Add the DNS records shown, so mail finds its way.'); render(); } catch (e) { err.show(e); }
+    } }, 'Turn on'))) : null;
+  const host = h('input', { type: 'text', value: d.host, placeholder: 'mail.example.com' });
+  const settings = admin ? h('details', { class: 'card' }, h('summary', {}, 'Mail server name'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('PUT', '/api/mail/settings', { host: host.value.trim() }); toast('Saved'); render(); } catch (e2) { err.show(e2); }
+    } }, field('Name', host, 'The name this server gives when it sends mail. Ask your server provider to set the reverse DNS (PTR) of its IP address to this name: many mail services distrust mail without it. Empty: the first domain with email.'),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save')))) : null;
+  return h('div', {}, top, err,
+    d.domains.length ? null : h('div', { class: 'card' }, h('div', { class: 'empty' }, free.length ? 'No domain has email yet.' : 'No domain has email yet. Add a site first: each site\'s domain can have email.')),
+    d.domains.map((dom) => mailDomainCard(dom, err)), enable, settings);
+}
+
+function mailDomainCard(dom, err) {
+  const manage = dom.manage;
+  const statusCells = new Map();
+  const records = h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Type'), h('th', {}, 'Name'), h('th', {}, 'Value'), h('th', {}, ''))),
+    h('tbody', {}, dom.records.map((r) => {
+      const st = h('td', { class: 'small' });
+      statusCells.set(r.name + r.type + r.value.slice(0, 8), st);
+      return h('tr', {}, h('td', {}, r.type), h('td', { class: 'mono small' }, r.name),
+        h('td', {}, h('div', { class: 'mono small', style: 'word-break:break-all' }, r.value), h('div', { class: 'small muted' }, r.why), copyButton(r.value)), st);
+    })));
+  const checkDNS = h('button', { onclick: async () => {
+    try {
+      const res = await api('GET', `/api/mail/domains/${dom.domain}/dns`);
+      for (const c of res) {
+        const cell = statusCells.get(c.name + c.type + c.value.slice(0, 8));
+        if (!cell) continue;
+        const [cls, text] = { ok: ['good', 'Found'], missing: ['bad', 'Missing'], different: ['warn', 'Different'] }[c.status];
+        cell.replaceChildren(h('span', { class: 'badge ' + cls }, text), c.found ? h('div', { class: 'muted mono', style: 'word-break:break-all' }, c.found) : null);
+      }
+    } catch (e) { err.show(e); }
+  } }, 'Check DNS');
+
+  const boxes = dom.mailboxes.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Mailbox'), h('th', {}, 'Used'), h('th', {}, ''))),
+    h('tbody', {}, dom.mailboxes.map((m) => h('tr', {}, h('td', {}, m.address),
+      h('td', { class: 'small' }, `${mailSize(m.usedMb)} of ${m.quotaMb ? mailSize(m.quotaMb) : 'no limit'}`),
+      h('td', {}, manage ? [
+        h('button', { class: 'link', onclick: async () => {
+          if (!(await confirmBox(`New password for ${m.address}?`, 'The old one stops working at once, in every mail app that uses it.', 'Make a new one'))) return;
+          try { const r = await api('PATCH', `/api/mail/mailboxes/${m.address}`, { newPassword: true }); showMailPassword(m.address, r.password, dom.domain); } catch (e) { err.show(e); }
+        } }, 'New password'), ' ',
+        h('button', { class: 'link', onclick: () => {
+          const sel = h('select', {}, MAIL_LIMITS.map(([v, t]) => h('option', { value: v, selected: +v === (m.quotaMb || 0) ? 'selected' : null }, t)));
+          const close = modal([h('h2', {}, `Size limit for ${m.address}`), field('Limit', sel), h('div', { class: 'actions' },
+            h('button', { onclick: () => close() }, 'Cancel'),
+            h('button', { class: 'primary', onclick: async () => { try { await api('PATCH', `/api/mail/mailboxes/${m.address}`, { quotaMb: +sel.value }); close(); render(); } catch (e) { err.show(e); } } }, 'Save'))]);
+        } }, 'Size limit'), ' ',
+        h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+          if (!(await confirmBox(`Delete ${m.address}?`, 'Its mail is deleted too (the site\'s backups still have it). Mail sent to it afterwards bounces.', 'Delete', true))) return;
+          try { await api('DELETE', `/api/mail/mailboxes/${m.address}`); render(); } catch (e) { err.show(e); }
+        } }, 'Delete')] : null))))) : h('div', { class: 'empty' }, 'No mailboxes yet.');
+
+  const local = h('input', { type: 'text', placeholder: 'alice', autocapitalize: 'off', spellcheck: 'false', style: 'width:auto' });
+  const limit = h('select', { style: 'width:auto' }, MAIL_LIMITS.map(([v, t]) => h('option', { value: v }, t)));
+  const addBox = manage ? h('form', { class: 'actions', style: 'justify-content:flex-start', onsubmit: async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('POST', '/api/mail/mailboxes', { address: `${local.value.trim()}@${dom.domain}`, quotaMb: +limit.value });
+      showMailPassword(r.address, r.password, dom.domain);
+    } catch (e2) { err.show(e2); }
+  } }, local, h('span', {}, '@' + dom.domain), limit, h('button', { class: 'primary', type: 'submit' }, 'Add mailbox')) : null;
+
+  const forwards = dom.aliases.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Address'), h('th', {}, 'Goes to'), h('th', {}, ''))),
+    h('tbody', {}, dom.aliases.map((a) => h('tr', {}, h('td', {}, a.address), h('td', { class: 'small' }, a.to.join(', ')),
+      h('td', {}, manage ? h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+        if (!(await confirmBox(`Remove the forward ${a.address}?`, 'Mail sent to it afterwards bounces.', 'Remove', true))) return;
+        try { await api('DELETE', `/api/mail/aliases/${a.address}`); render(); } catch (e) { err.show(e); }
+      } }, 'Remove') : null))))) : null;
+  const fLocal = h('input', { type: 'text', placeholder: 'info', autocapitalize: 'off', spellcheck: 'false', style: 'width:auto' });
+  const fTo = h('input', { type: 'text', placeholder: 'alice@' + dom.domain + ', you@gmail.com', autocapitalize: 'off', spellcheck: 'false' });
+  const addForward = manage ? h('details', {}, h('summary', {}, 'Add a forward'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try { await api('POST', '/api/mail/aliases', { address: `${fLocal.value.trim()}@${dom.domain}`, to: fTo.value.split(',') }); render(); } catch (e2) { err.show(e2); }
+    } }, h('div', { class: 'actions', style: 'justify-content:flex-start' }, fLocal, h('span', {}, '@' + dom.domain)),
+    field('Goes to', fTo, 'One or more addresses, separated by commas: mailboxes here or anywhere else. The mailboxes here can also send as this address.'),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Add forward')))) : null;
+
+  const off = manage ? h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+    const del = h('input', { type: 'checkbox' });
+    const close = modal([h('h2', {}, `Turn off email for ${dom.domain}?`),
+      h('p', {}, 'Its mailboxes and forwards are removed, and mail sent to the domain bounces.'),
+      h('label', { class: 'check' }, del, h('span', {}, 'Also delete its mail now (otherwise it stays on the server, and comes back if you turn email on again)')),
+      h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'danger', onclick: async () => {
+        try { await api('DELETE', `/api/mail/domains/${dom.domain}${del.checked ? '?deleteMail=1' : ''}`); close(); render(); } catch (e) { err.show(e); }
+      } }, 'Turn off'))]);
+  } }, 'Turn off email') : null;
+  const log = manage ? h('button', { onclick: async () => {
+    try { const l = await api('GET', `/api/mail/log?domain=${dom.domain}`); modal([h('h2', {}, `${dom.domain}: mail log`), h('div', { class: 'log' }, l.text || '(nothing yet)'),
+      h('p', { class: 'small muted' }, 'What the mail servers did with mail to and from this domain, newest at the bottom.')]); } catch (e) { err.show(e); }
+  } }, 'Mail log') : null;
+
+  return h('div', { class: 'card' },
+    h('div', { class: 'topline' }, h('h2', { style: 'margin-top:0' }, dom.domain), h('div', { class: 'row' }, log, h('a', { class: 'btn', href: `#/site/${dom.siteId}` }, 'Its site'))),
+    h('p', { class: 'small muted' }, `Mail apps: reading (IMAP) ${dom.domain} port 993, sending (SMTP) ${dom.domain} port 465 or 587. The username is the whole address.`),
+    h('h3', {}, 'Mailboxes'), boxes, addBox,
+    h('h3', {}, 'Forwards'), forwards || h('div', { class: 'empty small' }, 'No forwards.'), addForward,
+    h('details', {}, h('summary', {}, 'DNS records'),
+      h('p', { class: 'small' }, 'Add these at the company that runs the domain\'s DNS, then check them here. Mail needs the MX record; the others make sure mail from this domain arrives instead of landing in spam.'),
+      records, h('div', { class: 'actions', style: 'justify-content:flex-start' }, checkDNS)),
+    h('div', { class: 'actions' }, off));
 }
 
 // ---------------------------------------------------------------- backups
