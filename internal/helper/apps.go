@@ -1,0 +1,383 @@
+package helper
+
+// Apps from the catalogue, run with Docker Compose. Each app has its own
+// folder in /srv/own/apps/ID with its compose file and data; its services
+// listen only on 127.0.0.1, behind the app's site in OpenLiteSpeed.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/projectownhq/own/internal/apps"
+	"github.com/projectownhq/own/internal/sysx"
+	"github.com/projectownhq/own/internal/validate"
+)
+
+const appsRoot = "/srv/own/apps"
+
+var tzRe = regexp.MustCompile(`^[A-Za-z0-9_/+-]{1,40}$`)
+
+type appArgs struct {
+	ID      string            `json:"id"`
+	Name    string            `json:"name"`
+	Port    int               `json:"port"`
+	Domain  string            `json:"domain"`
+	Secrets map[string]string `json:"secrets,omitempty"`
+}
+
+// AppStatus is what the panel shows about an installed app.
+type AppStatus struct {
+	Running  bool     `json:"running"`
+	Services []string `json:"services"` // "name: state"
+}
+
+func (a appArgs) check() (*apps.App, error) {
+	if err := validate.ID(a.ID); err != nil {
+		return nil, err
+	}
+	app, err := apps.Get(a.Name)
+	if err != nil {
+		return nil, err
+	}
+	if a.Port < 20000 || a.Port > 29999 {
+		return nil, errors.New("app ports are between 20000 and 29999")
+	}
+	if a.Domain != "" {
+		if err := validate.Domain(a.Domain); err != nil {
+			return nil, err
+		}
+	}
+	return app, nil
+}
+
+func appDir(id string) string { return filepath.Join(appsRoot, id) }
+
+func compose(ctx context.Context, id string, timeout time.Duration, args ...string) (sysx.Result, error) {
+	full := append([]string{"compose", "--project-name", "own-" + id, "--project-directory", appDir(id),
+		"-f", filepath.Join(appDir(id), "compose.yaml")}, args...)
+	return sysx.Run(ctx, timeout, nil, "docker", full...)
+}
+
+func init() {
+	register("app.install", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a appArgs
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return nil, appInstall(ctx, a, log)
+	})
+	register("app.update", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a appArgs
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return nil, appUpdate(ctx, a, log)
+	})
+	register("app.status", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID string `json:"id"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		if err := validate.ID(a.ID); err != nil {
+			return nil, err
+		}
+		return appStatus(ctx, a.ID), nil
+	})
+	register("app.logs", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID string `json:"id"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		if err := validate.ID(a.ID); err != nil {
+			return nil, err
+		}
+		r, _ := compose(ctx, a.ID, time.Minute, "logs", "--no-color", "--tail", "80")
+		return map[string]string{"logs": r.Output}, nil
+	})
+	register("app.remove", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			ID         string `json:"id"`
+			DeleteData bool   `json:"deleteData"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		if err := validate.ID(a.ID); err != nil {
+			return nil, err
+		}
+		if _, err := os.Stat(filepath.Join(appDir(a.ID), "compose.yaml")); err == nil {
+			images := composeImages(ctx, a.ID)
+			r, err := compose(ctx, a.ID, 10*time.Minute, "down", "--remove-orphans")
+			if err != nil {
+				log.Raw(sysx.Tail(r.Output, 5))
+				return nil, errors.New("couldn't stop the app")
+			}
+			// Its program files take gigabytes; reinstalling downloads them again.
+			removeImages(ctx, images, nil)
+		}
+		if a.DeleteData {
+			os.RemoveAll(appDir(a.ID))
+			log.Printf("The app and its data are removed")
+		} else {
+			log.Printf("The app is stopped and removed; its data stays in %s", appDir(a.ID))
+		}
+		return nil, nil
+	})
+}
+
+func haveDocker() bool {
+	if _, err := exec.LookPath("docker"); err != nil {
+		return false
+	}
+	r, err := sysx.Run(context.Background(), 20*time.Second, nil, "docker", "compose", "version")
+	return err == nil && strings.Contains(r.Output, "version")
+}
+
+func serverTZ() string {
+	if b, err := os.ReadFile("/etc/timezone"); err == nil && tzRe.MatchString(strings.TrimSpace(string(b))) {
+		return strings.TrimSpace(string(b))
+	}
+	if t, err := os.Readlink("/etc/localtime"); err == nil {
+		if i := strings.Index(t, "zoneinfo/"); i >= 0 && tzRe.MatchString(t[i+9:]) {
+			return t[i+9:]
+		}
+	}
+	return "UTC"
+}
+
+func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
+	app, err := a.check()
+	if err != nil {
+		return err
+	}
+	if !haveDocker() {
+		if err := installPackages(ctx, []string{"docker"}, log); err != nil {
+			return fmt.Errorf("couldn't install Docker: %w", err)
+		}
+	}
+	dir := appDir(a.ID)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	// The secrets are saved apart from the compose file, so an update can
+	// write a new compose file with the same passwords.
+	secrets, _ := json.Marshal(a.Secrets)
+	if err := writeFileAtomic(filepath.Join(dir, "secrets.json"), secrets, 0o600); err != nil {
+		return err
+	}
+	if err := writeAppCompose(ctx, a, app); err != nil {
+		return err
+	}
+	for sub, uid := range app.Folders {
+		p := filepath.Join(dir, sub)
+		os.MkdirAll(p, 0o750)
+		os.Chown(p, uid, uid)
+	}
+	log.Printf("Downloading %s %s (this can take a few minutes the first time)", app.Title, app.Version)
+	if err := pullApp(ctx, a.ID, app, log); err != nil {
+		return err
+	}
+	return startApp(ctx, a, app, log)
+}
+
+// writeAppCompose writes the app's compose file from the catalogue and has
+// Docker Compose check it.
+func writeAppCompose(ctx context.Context, a appArgs, app *apps.App) error {
+	in := apps.Install{ID: a.ID, Port: a.Port, Domain: a.Domain, Data: appDir(a.ID), Secrets: a.Secrets, TZ: serverTZ()}
+	text, err := app.Compose(in)
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(appDir(a.ID), "compose.yaml"), text, 0o600); err != nil {
+		return err
+	}
+	if r, err := compose(ctx, a.ID, 30*time.Second, "config", "--quiet"); err != nil {
+		return fmt.Errorf("the app's settings were refused: %s", sysx.Tail(r.Output, 3))
+	}
+	return nil
+}
+
+func pullApp(ctx context.Context, id string, app *apps.App, log *logBuf) error {
+	if r, err := compose(ctx, id, 45*time.Minute, "pull", "--quiet"); err != nil {
+		log.Raw(sysx.Tail(r.Output, 8))
+		return fmt.Errorf("couldn't download %s: %s", app.Title, sysx.Tail(r.Output, 2))
+	}
+	return nil
+}
+
+// appUpdate moves an installed app to the catalogue's version, keeping its
+// data and secrets. If the download fails, nothing has changed and the old
+// compose file is put back.
+func appUpdate(ctx context.Context, a appArgs, log *logBuf) error {
+	app, err := a.check()
+	if err != nil {
+		return err
+	}
+	dir := appDir(a.ID)
+	cur := filepath.Join(dir, "compose.yaml")
+	old, err := os.ReadFile(cur)
+	if err != nil {
+		return errors.New("this app isn't installed on the server")
+	}
+	var saved map[string]string
+	raw, err := os.ReadFile(filepath.Join(dir, "secrets.json"))
+	if err != nil || json.Unmarshal(raw, &saved) != nil {
+		return errors.New("this app's saved passwords are missing, so it can't be updated safely")
+	}
+	// Saved secrets win; fresh ones only fill in any a newer version added.
+	if a.Secrets == nil {
+		a.Secrets = map[string]string{}
+	}
+	for k, v := range saved {
+		a.Secrets[k] = v
+	}
+	merged, _ := json.Marshal(a.Secrets)
+	if err := writeFileAtomic(filepath.Join(dir, "secrets.json"), merged, 0o600); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(cur+".previous", old, 0o600); err != nil {
+		return err
+	}
+	oldImages := composeImages(ctx, a.ID)
+	putBack := func() { writeFileAtomic(cur, old, 0o600) }
+	if err := writeAppCompose(ctx, a, app); err != nil {
+		putBack()
+		return err
+	}
+	log.Printf("Downloading %s %s", app.Title, app.Version)
+	if err := pullApp(ctx, a.ID, app, log); err != nil {
+		putBack()
+		return err
+	}
+	if err := startApp(ctx, a, app, log); err != nil {
+		return err
+	}
+	// The old version's images are no longer used.
+	keep := map[string]bool{}
+	for _, img := range composeImages(ctx, a.ID) {
+		keep[img] = true
+	}
+	removeImages(ctx, oldImages, keep)
+	return nil
+}
+
+// composeImages lists the images an app's compose file uses.
+func composeImages(ctx context.Context, id string) []string {
+	r, err := compose(ctx, id, 30*time.Second, "config", "--images")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(r.Output), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// removeImages deletes images, except those in keep. Docker refuses to
+// delete one that another container still uses, which is what we want.
+func removeImages(ctx context.Context, images []string, keep map[string]bool) {
+	for _, img := range images {
+		if !keep[img] && !strings.HasPrefix(img, "-") {
+			sysx.Run(ctx, 2*time.Minute, nil, "docker", "image", "rm", img)
+		}
+	}
+}
+
+// startApp starts (or restarts with new settings) an app and waits until it
+// answers.
+func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error {
+	log.Printf("Starting %s", app.Title)
+	if r, err := compose(ctx, a.ID, 15*time.Minute, "up", "--detach", "--remove-orphans"); err != nil {
+		log.Raw(sysx.Tail(r.Output, 8))
+		return fmt.Errorf("%s didn't start: %s", app.Title, sysx.Tail(r.Output, 2))
+	}
+	// Wait until it answers; some apps take minutes on their first start.
+	url := "http://127.0.0.1:" + strconv.Itoa(a.Port) + "/"
+	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	deadline := time.Now().Add(10 * time.Minute)
+	for time.Now().Before(deadline) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if resp, err := client.Do(req); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode < 500 {
+				log.Printf("%s is running", app.Title)
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
+	return fmt.Errorf("%s started but didn't answer within 10 minutes; its logs may say why", app.Title)
+}
+
+func appStatus(ctx context.Context, id string) AppStatus {
+	st := AppStatus{Services: []string{}}
+	r, err := compose(ctx, id, time.Minute, "ps", "--all", "--format", "json")
+	if err != nil {
+		return st
+	}
+	running, total := 0, 0
+	for _, c := range parseComposePS(r.Output) {
+		total++
+		if c.State == "running" {
+			running++
+		}
+		s := c.Service + ": " + c.State
+		if c.Health != "" {
+			s += " (" + c.Health + ")"
+		}
+		st.Services = append(st.Services, s)
+	}
+	st.Running = total > 0 && running == total
+	return st
+}
+
+type composeService struct {
+	Service string
+	State   string
+	Health  string
+}
+
+// parseComposePS reads `docker compose ps --format json`: one object per
+// line in current Compose, a single array in versions before 2.21.
+func parseComposePS(out string) []composeService {
+	out = strings.TrimSpace(out)
+	var all []composeService
+	if strings.HasPrefix(out, "[") {
+		json.Unmarshal([]byte(out), &all)
+	} else {
+		for _, line := range strings.Split(out, "\n") {
+			var c composeService
+			if json.Unmarshal([]byte(line), &c) == nil {
+				all = append(all, c)
+			}
+		}
+	}
+	kept := all[:0]
+	for _, c := range all {
+		if c.Service != "" {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
