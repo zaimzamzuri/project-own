@@ -6,26 +6,45 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/panel"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=...".
 var Version = "0.1.0-dev"
 
+const (
+	dataDir   = "/var/lib/own"
+	cliSocket = "/run/own/panel.sock"
+)
+
 func usage() {
 	fmt.Fprint(os.Stderr, `Project OWN `+Version+`: own your whole stack, in one line.
 
 Usage:
-  own panel                 run the web panel (started by systemd)
-  own helper                run the privileged helper (started by systemd)
-  own helper-run ACTION [JSON]
-                            run one helper action directly (root only, for debugging)
-  own version               print the version
+  sudo own status          show the panel's address and the server's health
+  sudo own setup-link      print a new one-time link to finish setup in the browser
+  own version              print the version
+
+Run by systemd:
+  own panel                the web panel (as the "own" user)
+  own helper               the privileged helper (as root)
+
+Debugging:
+  sudo own helper-run ACTION [JSON]   run one helper action directly
 `)
 }
 
@@ -40,10 +59,16 @@ func main() {
 	switch os.Args[1] {
 	case "version", "--version", "-v":
 		fmt.Println("Project OWN", Version)
+	case "panel":
+		err = runPanel(ctx)
 	case "helper":
 		err = helper.Serve(ctx, envOr("OWN_PANEL_USER", "own"))
 	case "helper-run":
 		err = helperRun(ctx, os.Args[2:])
+	case "setup-link":
+		err = setupLink()
+	case "status":
+		err = status()
 	case "help", "--help", "-h":
 		usage()
 	default:
@@ -64,9 +89,126 @@ func envOr(k, def string) string {
 	return def
 }
 
-func helperRun(ctx context.Context, args []string) error {
+func panelPort() string { return envOr("OWN_PANEL_PORT", "8443") }
+
+func runPanel(ctx context.Context) error {
+	srv, err := panel.New(panel.Config{
+		DataDir:   envOr("OWN_DATA_DIR", dataDir),
+		Listen:    ":" + panelPort(),
+		CLISocket: envOr("OWN_CLI_SOCKET", cliSocket),
+		Version:   Version,
+	})
+	if err != nil {
+		return err
+	}
+	return srv.Run(ctx)
+}
+
+func needRoot() error {
 	if os.Geteuid() != 0 {
-		return fmt.Errorf("helper-run must be run as root")
+		return fmt.Errorf("run this with sudo")
+	}
+	return nil
+}
+
+// serverAddresses lists this server's non-loopback IPv4 addresses.
+func serverAddresses() []string {
+	var out []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLoopback() {
+			out = append(out, ipn.IP.String())
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"SERVER-IP"}
+	}
+	return out
+}
+
+// setupLink writes a fresh one-time setup token, readable only by the panel.
+func setupLink() error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	token := auth.RandomString(24)
+	path := filepath.Join(envOr("OWN_DATA_DIR", dataDir), "setup-token")
+	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
+		return err
+	}
+	if u, err := user.Lookup("own"); err == nil {
+		uid, _ := strconv.Atoi(u.Uid)
+		gid, _ := strconv.Atoi(u.Gid)
+		os.Chown(path, uid, gid)
+	}
+	fmt.Println("Open this link in your browser to finish setting up Project OWN (it works for 24 hours, once):")
+	fmt.Println()
+	for _, ip := range serverAddresses() {
+		fmt.Printf("  https://%s:%s/#/setup/%s\n", ip, panelPort(), token)
+	}
+	fmt.Println()
+	fmt.Println("Your browser will warn about the certificate the first time; that's expected for a new server.")
+	return nil
+}
+
+// cliClient talks to the running panel over its root-only socket.
+func cliClient() *http.Client {
+	return &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", envOr("OWN_CLI_SOCKET", cliSocket))
+		},
+	}}
+}
+
+func cliGet(path string, v any) error {
+	resp, err := cliClient().Get("http://own" + path)
+	if err != nil {
+		return fmt.Errorf("the panel isn't running (%v); try: sudo systemctl restart own-panel", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%s", strings.TrimSpace(string(b)))
+	}
+	return json.Unmarshal(b, v)
+}
+
+func status() error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	var health map[string]string
+	if err := cliGet("/api/health", &health); err != nil {
+		return err
+	}
+	var si helper.SystemInfo
+	if err := cliGet("/api/system", &si); err != nil {
+		return err
+	}
+	var checks []panel.Check
+	cliGet("/api/doctor", &checks)
+	fmt.Printf("Project OWN %s on %s (%s)\n", health["version"], si.Hostname, si.OS)
+	for _, ip := range serverAddresses() {
+		fmt.Printf("  Panel: https://%s:%s\n", ip, panelPort())
+	}
+	fmt.Printf("  Memory: %d MB free of %d MB    Disk: %d MB free of %d MB\n", si.MemAvailMB, si.MemTotalMB, si.DiskFreeMB, si.DiskTotalMB)
+	bad := 0
+	for _, c := range checks {
+		if c.Level != "ok" {
+			bad++
+			fmt.Printf("  [%s] %s\n", strings.ToUpper(c.Level), c.Title)
+		}
+	}
+	if bad == 0 {
+		fmt.Println("  Nothing needs attention.")
+	}
+	return nil
+}
+
+func helperRun(ctx context.Context, args []string) error {
+	if err := needRoot(); err != nil {
+		return err
 	}
 	if len(args) == 0 {
 		fmt.Println("Actions:")

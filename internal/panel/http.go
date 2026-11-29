@@ -1,0 +1,226 @@
+package panel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"syscall"
+
+	"github.com/projectownhq/own/internal/store"
+	"github.com/projectownhq/own/internal/web"
+)
+
+type ctxKey int
+
+const (
+	keyPrincipal ctxKey = iota
+	keyCLI
+)
+
+// apiError is an error with an HTTP status and a plain-language message.
+type apiError struct {
+	status int
+	msg    string
+}
+
+func (e *apiError) Error() string { return e.msg }
+
+func errf(status int, msg string) error { return &apiError{status, msg} }
+
+var (
+	errNotAllowed = errf(http.StatusForbidden, "you don't have access to that")
+	errNotFound   = errf(http.StatusNotFound, "not found")
+)
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	var ae *apiError
+	if errors.As(err, &ae) {
+		writeJSON(w, ae.status, map[string]string{"error": ae.msg})
+		return
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+}
+
+// decodeBody reads a small JSON body and refuses unknown fields.
+func decodeBody(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		return errf(http.StatusBadRequest, "the request couldn't be read: "+err.Error())
+	}
+	return nil
+}
+
+// h adapts a handler that returns (result, error) and needs a signed-in principal.
+func (s *Server) h(fn func(r *http.Request, p *principal) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.authenticate(w, r)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		res, err := fn(r, p)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if res == nil {
+			res = map[string]bool{"ok": true}
+		}
+		writeJSON(w, http.StatusOK, res)
+	}
+}
+
+// open adapts a handler that needs no sign-in (login, setup).
+func open(fn func(w http.ResponseWriter, r *http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		res, err := fn(w, r)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if res == nil {
+			res = map[string]bool{"ok": true}
+		}
+		writeJSON(w, http.StatusOK, res)
+	}
+}
+
+func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// cliConnContext marks requests on the CLI socket from root.
+func cliConnContext(ctx context.Context, c net.Conn) context.Context {
+	uc, ok := c.(*net.UnixConn)
+	if !ok {
+		return ctx
+	}
+	raw, err := uc.SyscallConn()
+	if err != nil {
+		return ctx
+	}
+	var uid uint32 = 1<<32 - 1
+	raw.Control(func(fd uintptr) {
+		if cred, err := syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED); err == nil {
+			uid = cred.Uid
+		}
+	})
+	if uid == 0 {
+		return context.WithValue(ctx, keyCLI, true)
+	}
+	return ctx
+}
+
+func (s *Server) routes() {
+	m := http.NewServeMux()
+	m.Handle("GET /", web.Handler())
+
+	m.HandleFunc("GET /api/health", open(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return map[string]string{"status": "ok", "version": s.cfg.Version}, nil
+	}))
+	// setup and sign-in
+	m.HandleFunc("GET /api/setup/status", open(s.setupStatus))
+	m.HandleFunc("POST /api/setup/begin", open(s.setupBegin))
+	m.HandleFunc("POST /api/setup/owner", open(s.setupOwner))
+	m.HandleFunc("POST /api/setup/totp", open(s.setupTOTP))
+	m.HandleFunc("POST /api/login", open(s.login))
+	m.HandleFunc("POST /api/logout", open(s.logout))
+	m.HandleFunc("GET /api/me", s.h(s.me))
+	m.HandleFunc("POST /api/me/password", s.h(s.changePassword))
+	m.HandleFunc("POST /api/me/totp/begin", s.h(s.totpBegin))
+	m.HandleFunc("POST /api/me/totp/verify", s.h(s.totpVerify))
+	m.HandleFunc("GET /api/presets", s.h(s.listPresets))
+	m.HandleFunc("POST /api/setup/preset", s.h(s.setupPreset))
+	m.HandleFunc("POST /api/setup/finish", s.h(s.setupFinish))
+
+	// sites, databases, backups
+	m.HandleFunc("GET /api/sites", s.h(s.listSites))
+	m.HandleFunc("POST /api/sites", s.h(s.createSite))
+	m.HandleFunc("GET /api/sites/{id}", s.h(s.getSite))
+	m.HandleFunc("PATCH /api/sites/{id}", s.h(s.updateSite))
+	m.HandleFunc("DELETE /api/sites/{id}", s.h(s.deleteSite))
+	m.HandleFunc("GET /api/bin", s.h(s.listBin))
+	m.HandleFunc("POST /api/bin/{id}/restore", s.h(s.restoreFromBin))
+	m.HandleFunc("DELETE /api/bin/{id}", s.h(s.purgeFromBin))
+	m.HandleFunc("GET /api/databases", s.h(s.listDatabases))
+	m.HandleFunc("POST /api/databases", s.h(s.createDatabase))
+	m.HandleFunc("DELETE /api/databases/{name}", s.h(s.dropDatabase))
+	m.HandleFunc("POST /api/databases/{name}/password", s.h(s.resetDatabasePassword))
+	m.HandleFunc("GET /api/sites/{id}/backups", s.h(s.listBackups))
+	m.HandleFunc("POST /api/sites/{id}/backups", s.h(s.runBackup))
+	m.HandleFunc("POST /api/sites/{id}/restore", s.h(s.restoreBackup))
+	m.HandleFunc("PUT /api/sites/{id}/backup-plan", s.h(s.setBackupPlan))
+
+	// people and access
+	m.HandleFunc("GET /api/users", s.h(s.listUsers))
+	m.HandleFunc("POST /api/users", s.h(s.createUser))
+	m.HandleFunc("PATCH /api/users/{id}", s.h(s.updateUser))
+	m.HandleFunc("DELETE /api/users/{id}", s.h(s.deleteUser))
+	m.HandleFunc("GET /api/tokens", s.h(s.listTokens))
+	m.HandleFunc("POST /api/tokens", s.h(s.createToken))
+	m.HandleFunc("DELETE /api/tokens/{id}", s.h(s.deleteToken))
+
+	// server
+	m.HandleFunc("GET /api/system", s.h(s.systemInfo))
+	m.HandleFunc("GET /api/packages", s.h(s.listPackages))
+	m.HandleFunc("POST /api/packages/install", s.h(s.installPackages))
+	m.HandleFunc("POST /api/packages/remove", s.h(s.removePackage))
+	m.HandleFunc("GET /api/firewall", s.h(s.getFirewall))
+	m.HandleFunc("PUT /api/firewall", s.h(s.setFirewall))
+	m.HandleFunc("POST /api/firewall/confirm", s.h(s.confirmFirewall))
+	m.HandleFunc("GET /api/doctor", s.h(s.doctor))
+	m.HandleFunc("GET /api/audit", s.h(s.listAudit))
+	m.HandleFunc("GET /api/jobs/{id}", s.h(s.getJob))
+	s.mux = m
+}
+
+// audited records an action in the audit log.
+func (s *Server) audited(r *http.Request, p *principal, action, target string, err error) {
+	e := store.Entry{Action: action, Target: target, OK: err == nil}
+	if r != nil {
+		e.IP = clientIP(r)
+	}
+	if p != nil {
+		e.Actor, e.Via = p.user.Username, p.via
+	} else {
+		e.Actor, e.Via = "anonymous", "panel"
+	}
+	if err != nil {
+		e.Detail = err.Error()
+		if len(e.Detail) > 300 {
+			e.Detail = e.Detail[:300]
+		}
+	}
+	s.audit.Add(e)
+}
+
+func trimLower(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

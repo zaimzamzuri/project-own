@@ -1,0 +1,313 @@
+package panel
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/helper"
+)
+
+// fakeHelper stands in for the privileged helper and records every call.
+type fakeHelper struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, action)
+	f.mu.Unlock()
+	var res any
+	switch action {
+	case "system.info":
+		res = helper.SystemInfo{Hostname: "test", OS: "Debian GNU/Linux 13", Supported: true, MemTotalMB: 1024, MemAvailMB: 600,
+			DiskTotalMB: 20000, DiskFreeMB: 15000, Packages: map[string]bool{"openlitespeed": true, "php8.4": true}, Services: map[string]string{"lsws": "active"}}
+	case "backup.list":
+		res = []helper.Snapshot{}
+	case "site.trash":
+		res = map[string]string{"trash": "/srv/own/trash/x"}
+	case "firewall.status":
+		res = map[string]any{"active": true, "sshPorts": []int{22}}
+	}
+	b, _ := json.Marshal(res)
+	return helper.Response{OK: true, Result: b, Log: action + " ok\n"}, nil
+}
+
+func (f *fakeHelper) saw(action string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.calls {
+		if c == action {
+			return true
+		}
+	}
+	return false
+}
+
+type client struct {
+	t    *testing.T
+	base string
+	hc   *http.Client
+	csrf string
+	auth string // bearer token
+}
+
+func newClient(t *testing.T, base string) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{t: t, base: base, hc: &http.Client{Jar: jar}}
+}
+
+func (c *client) do(method, path string, body any) (int, map[string]any) {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.base+path, rd)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.csrf != "" {
+		req.Header.Set(csrfHeader, c.csrf)
+	}
+	if c.auth != "" {
+		req.Header.Set("Authorization", "Bearer "+c.auth)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	out := map[string]any{}
+	if len(raw) > 0 && raw[0] == '{' {
+		json.Unmarshal(raw, &out)
+	} else if len(raw) > 0 && raw[0] == '[' {
+		var arr []any
+		json.Unmarshal(raw, &arr)
+		out["list"] = arr
+	}
+	return resp.StatusCode, out
+}
+
+func (c *client) must(method, path string, body any, want int) map[string]any {
+	c.t.Helper()
+	code, out := c.do(method, path, body)
+	if code != want {
+		c.t.Fatalf("%s %s: got %d %v, want %d", method, path, code, out, want)
+	}
+	return out
+}
+
+func waitJob(t *testing.T, c *client, id string) map[string]any {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		j := c.must("GET", "/api/jobs/"+id, nil, 200)
+		if j["status"] != "running" {
+			if j["status"] != "done" {
+				t.Fatalf("job failed: %v", j)
+			}
+			return j
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("job didn't finish")
+	return nil
+}
+
+func setup(t *testing.T) (*Server, *fakeHelper, *httptest.Server, *client) {
+	dir := t.TempDir()
+	fh := &fakeHelper{}
+	s, err := New(Config{DataDir: dir, Listen: ":8443", Helper: fh, Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	os.WriteFile(filepath.Join(dir, "setup-token"), []byte("good-token\n"), 0o600)
+	owner := newClient(t, ts.URL)
+	if out := owner.must("GET", "/api/setup/status", nil, 200); out["hasOwner"] != false {
+		t.Fatal("fresh panel claims an owner")
+	}
+	owner.must("POST", "/api/setup/begin", map[string]string{"token": "bad"}, 403)
+	owner.must("POST", "/api/setup/begin", map[string]string{"token": "good-token"}, 200)
+	owner.must("POST", "/api/setup/owner", map[string]string{"username": "boss", "password": "short"}, 400)
+	out := owner.must("POST", "/api/setup/owner", map[string]string{"username": "Boss", "password": "correct horse battery"}, 200)
+	if !strings.HasPrefix(out["qr"].(string), "data:image/png;base64,") {
+		t.Fatal("no QR code")
+	}
+	code, _ := auth.TOTPCode(out["secret"].(string), time.Now())
+	owner.must("POST", "/api/setup/totp", map[string]string{"code": "000000"}, 400)
+	out = owner.must("POST", "/api/setup/totp", map[string]string{"code": code}, 200)
+	owner.csrf = out["csrf"].(string)
+	return s, fh, ts, owner
+}
+
+func TestSetupAndSecurity(t *testing.T) {
+	_, _, ts, owner := setup(t)
+	me := owner.must("GET", "/api/me", nil, 200)
+	if me["username"] != "boss" || me["role"] != "owner" || me["totpEnabled"] != true {
+		t.Fatalf("me = %v", me)
+	}
+	// setup can't run twice
+	again := newClient(t, ts.URL)
+	again.must("POST", "/api/setup/begin", map[string]string{"token": "good-token"}, 409)
+	// changes need the CSRF header
+	csrf := owner.csrf
+	owner.csrf = ""
+	owner.must("POST", "/api/setup/preset", map[string]string{"preset": "minimal"}, 403)
+	owner.csrf = csrf
+	owner.must("POST", "/api/setup/preset", map[string]string{"preset": "minimal"}, 200)
+	// unauthenticated access is refused
+	anon := newClient(t, ts.URL)
+	anon.must("GET", "/api/sites", nil, 401)
+	// security headers
+	resp, _ := http.Get(ts.URL + "/")
+	if !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'self'") || resp.Header.Get("X-Frame-Options") != "DENY" {
+		t.Error("security headers missing")
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), "/app.js") {
+		t.Error("index page not served")
+	}
+	// unknown JSON fields are refused
+	owner.must("POST", "/api/databases", map[string]any{"name": "x", "evil": true}, 400)
+}
+
+func TestSitesPermissionsAndTokens(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "Shop.Example.com", "www": true, "kind": "php", "phpVersion": "8.4", "database": true}, 200)
+	j := waitJob(t, owner, out["job"].(string))
+	siteID := out["siteId"].(string)
+	db := j["result"].(map[string]any)["database"].(map[string]any)
+	if !strings.HasPrefix(db["name"].(string), "shop_") || len(db["password"].(string)) < 20 {
+		t.Fatalf("database result = %v", db)
+	}
+	for _, a := range []string{"site.prepare", "ols.apply", "db.create"} {
+		if !fh.saw(a) {
+			t.Errorf("helper never asked to %s", a)
+		}
+	}
+	owner.must("POST", "/api/sites", map[string]any{"domain": "www.shop.example.com"}, 409)
+	owner.must("POST", "/api/sites", map[string]any{"domain": "not a domain"}, 400)
+	site := owner.must("GET", "/api/sites/"+siteID, nil, 200)
+	if site["domain"] != "shop.example.com" || site["level"] != "manage" {
+		t.Fatalf("site = %v", site)
+	}
+
+	// a member with view access
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member",
+		"sites": map[string]string{siteID: "view"}}, 200)
+	mem := newClient(t, ts.URL)
+	out = mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = out["csrf"].(string)
+	list := mem.must("GET", "/api/sites", nil, 200)["list"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["level"] != "view" {
+		t.Fatalf("member sees %v", list)
+	}
+	mem.must("PATCH", "/api/sites/"+siteID, map[string]any{"phpVersion": "8.3"}, 403)
+	mem.must("POST", "/api/sites/"+siteID+"/backups", nil, 403)
+	mem.must("DELETE", "/api/sites/"+siteID, nil, 403)
+	mem.must("GET", "/api/users", nil, 403)
+	mem.must("GET", "/api/packages", nil, 403)
+	mem.must("POST", "/api/sites", map[string]any{"domain": "x.example.com"}, 403)
+	// a token can't exceed its owner
+	mem.must("POST", "/api/tokens", map[string]any{"name": "too much", "sites": map[string]string{siteID: "manage"}}, 403)
+	tok := mem.must("POST", "/api/tokens", map[string]any{"name": "status page", "sites": map[string]string{siteID: "view"}, "expiresDays": 30}, 200)
+	bot := newClient(t, ts.URL)
+	bot.auth = tok["token"].(string)
+	bot.must("GET", "/api/sites/"+siteID, nil, 200)
+	bot.must("PATCH", "/api/sites/"+siteID, map[string]any{"phpVersion": "8.3"}, 403)
+	bot.auth = tok["token"].(string) + "x"
+	bot.must("GET", "/api/sites", nil, 401)
+
+	// an owner token limited to one site at view level can't act as admin
+	otok := owner.must("POST", "/api/tokens", map[string]any{"name": "ci", "sites": map[string]string{siteID: "deploy"}}, 200)
+	ci := newClient(t, ts.URL)
+	ci.auth = otok["token"].(string)
+	ci.must("POST", "/api/sites/"+siteID+"/backups", nil, 200)
+	ci.must("GET", "/api/users", nil, 403)
+	ci.must("DELETE", "/api/sites/"+siteID, nil, 403)
+
+	// bin: delete and restore
+	owner.must("DELETE", "/api/sites/"+siteID, nil, 200)
+	if l := owner.must("GET", "/api/sites", nil, 200)["list"].([]any); len(l) != 0 {
+		t.Fatal("deleted site still listed")
+	}
+	owner.must("POST", "/api/bin/"+siteID+"/restore", nil, 200)
+	owner.must("GET", "/api/sites/"+siteID, nil, 200)
+
+	// audit log recorded the work
+	var actions []string
+	for _, e := range s.audit.Recent(50) {
+		actions = append(actions, e.Action)
+	}
+	joined := strings.Join(actions, ",")
+	for _, a := range []string{"site.create", "user.create", "token.create", "site.delete", "site.restore", "login"} {
+		if !strings.Contains(joined, a) {
+			t.Errorf("audit log lacks %s (has %s)", a, joined)
+		}
+	}
+}
+
+func TestAdminNeedsTwoFactorAndOwnerSafety(t *testing.T) {
+	_, _, ts, owner := setup(t)
+	owner.must("POST", "/api/users", map[string]any{"username": "helper", "password": "admin password 123", "role": "admin"}, 200)
+	adm := newClient(t, ts.URL)
+	out := adm.must("POST", "/api/login", map[string]string{"username": "helper", "password": "admin password 123"}, 200)
+	if out["needTotpSetup"] != true {
+		t.Fatal("admin without two-factor not asked to set it up")
+	}
+	adm.csrf = out["csrf"].(string)
+	adm.must("GET", "/api/sites", nil, 403)
+	tb := adm.must("POST", "/api/me/totp/begin", nil, 200)
+	code, _ := auth.TOTPCode(tb["secret"].(string), time.Now())
+	adm.must("POST", "/api/me/totp/verify", map[string]string{"code": code}, 200)
+	adm.must("GET", "/api/sites", nil, 200)
+	// admins can't touch owners
+	adm.must("POST", "/api/users", map[string]any{"username": "boss2", "password": "owner password 123", "role": "owner"}, 403)
+	users := owner.must("GET", "/api/users", nil, 200)["list"].([]any)
+	var ownerID string
+	for _, u := range users {
+		if m := u.(map[string]any); m["role"] == "owner" {
+			ownerID = m["id"].(string)
+		}
+	}
+	adm.must("PATCH", "/api/users/"+ownerID, map[string]any{"disabled": true}, 403)
+	// the last owner is protected
+	owner.must("PATCH", "/api/users/"+ownerID, map[string]any{"role": "admin"}, 409)
+	owner.must("DELETE", "/api/users/"+ownerID, nil, 409)
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	_, _, ts, _ := setup(t)
+	c := newClient(t, ts.URL)
+	got429 := false
+	for i := 0; i < 8; i++ {
+		code, _ := c.do("POST", "/api/login", map[string]string{"username": "boss", "password": fmt.Sprintf("wrong %d", i)})
+		if code == 429 {
+			got429 = true
+			break
+		}
+		if code != 401 {
+			t.Fatalf("unexpected code %d", code)
+		}
+	}
+	if !got429 {
+		t.Error("repeated wrong passwords were never slowed down")
+	}
+}

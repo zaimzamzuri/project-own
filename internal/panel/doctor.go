@@ -1,0 +1,168 @@
+package panel
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/store"
+)
+
+// Check is one Doctor finding, in plain words, with the fix.
+type Check struct {
+	ID     string `json:"id"`
+	Level  string `json:"level"` // ok, warn, bad
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
+	Fix    string `json:"fix,omitempty"`
+}
+
+func (s *Server) doctor(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	return s.runDoctor(ctx), nil
+}
+
+func (s *Server) runDoctor(ctx context.Context) []Check {
+	var out []Check
+	add := func(c Check) { out = append(out, c) }
+	resp, err := s.call(ctx, nil, "system.info", nil)
+	if err != nil {
+		return []Check{{ID: "helper", Level: "bad", Title: "The panel can't reach its helper", Detail: err.Error(),
+			Fix: "Run `sudo systemctl restart own-helper` on the server."}}
+	}
+	var si helper.SystemInfo
+	json.Unmarshal(resp.Result, &si)
+
+	if !si.Supported {
+		add(Check{ID: "os", Level: "bad", Title: "This system version isn't supported", Detail: si.OS,
+			Fix: "Use Debian 12 or 13, or Ubuntu 22.04 or 24.04."})
+	}
+	if si.DiskTotalMB > 0 {
+		freePct := 100 * si.DiskFreeMB / si.DiskTotalMB
+		switch {
+		case freePct < 10:
+			add(Check{ID: "disk", Level: "bad", Title: "The disk is almost full", Detail: fmt.Sprintf("%d%% free (%d MB)", freePct, si.DiskFreeMB),
+				Fix: "Delete old backups or files, or move to a bigger disk. Sites and databases fail when the disk fills up."})
+		case freePct < 20:
+			add(Check{ID: "disk", Level: "warn", Title: "The disk is getting full", Detail: fmt.Sprintf("%d%% free (%d MB)", freePct, si.DiskFreeMB),
+				Fix: "Clean up soon: old backups, logs or unused sites."})
+		default:
+			add(Check{ID: "disk", Level: "ok", Title: "Disk space", Detail: fmt.Sprintf("%d%% free", freePct)})
+		}
+	}
+	if si.MemTotalMB > 0 {
+		if 100*si.MemAvailMB/si.MemTotalMB < 10 {
+			add(Check{ID: "memory", Level: "warn", Title: "Memory is nearly used up", Detail: fmt.Sprintf("%d MB of %d MB free", si.MemAvailMB, si.MemTotalMB),
+				Fix: "Remove packages you don't use, or move to a server with more memory."})
+		} else {
+			add(Check{ID: "memory", Level: "ok", Title: "Memory", Detail: fmt.Sprintf("%d MB of %d MB free", si.MemAvailMB, si.MemTotalMB)})
+		}
+		if si.SwapTotalMB == 0 && si.MemTotalMB < 2048 {
+			add(Check{ID: "swap", Level: "warn", Title: "No swap on a small server",
+				Fix: "Swap gives a safety margin when memory runs out. The installer adds it; on WSL or containers it may be unavailable."})
+		}
+	}
+	for svc, state := range si.Services {
+		if state != "active" {
+			add(Check{ID: "service-" + svc, Level: "bad", Title: svc + " isn't running", Detail: "state: " + state,
+				Fix: "Run `sudo systemctl restart " + svc + "`; if it stops again, check `journalctl -u " + svc + "`."})
+		}
+	}
+	if si.RebootNeeded {
+		add(Check{ID: "reboot", Level: "warn", Title: "A restart is needed to finish security updates",
+			Fix: "Restart the server at a quiet time."})
+	}
+	var setupDone bool
+	var sites []*store.Site
+	var plans map[string]*store.BackupPlan
+	var noTOTP []string
+	s.store.View(func(st *store.State) {
+		setupDone = st.Settings.SetupDone
+		plans = map[string]*store.BackupPlan{}
+		for _, x := range st.LiveSites() {
+			c := *x
+			sites = append(sites, &c)
+			if pl := st.PlanFor(x.ID); pl != nil {
+				pc := *pl
+				plans[x.ID] = &pc
+			}
+		}
+		for _, u := range st.Users {
+			if (u.Role == store.RoleOwner || u.Role == store.RoleAdmin) && !u.TOTPEnabled && !u.Disabled {
+				noTOTP = append(noTOTP, u.Username)
+			}
+		}
+	})
+	if setupDone {
+		if fw, err := s.call(ctx, nil, "firewall.status", nil); err == nil {
+			var st struct {
+				Active bool `json:"active"`
+			}
+			json.Unmarshal(fw.Result, &st)
+			if !st.Active {
+				add(Check{ID: "firewall", Level: "bad", Title: "The firewall isn't active",
+					Fix: "Open Firewall and save the rules again."})
+			} else {
+				add(Check{ID: "firewall", Level: "ok", Title: "Firewall is on"})
+			}
+		}
+	}
+	for _, u := range noTOTP {
+		add(Check{ID: "totp-" + u, Level: "bad", Title: u + " has no two-factor sign-in",
+			Fix: "Owners and admins must turn on two-factor sign-in; they're asked to at their next sign-in."})
+	}
+	serverIPs := map[string]bool{}
+	for _, ip := range si.IPs {
+		serverIPs[ip] = true
+	}
+	resolver := &net.Resolver{}
+	for _, site := range sites {
+		lctx, lcancel := context.WithTimeout(ctx, 5*time.Second)
+		addrs, err := resolver.LookupHost(lctx, site.Domain)
+		lcancel()
+		switch {
+		case err != nil || len(addrs) == 0:
+			add(Check{ID: "dns-" + site.ID, Level: "warn", Title: site.Domain + " doesn't point anywhere yet",
+				Fix: "At your domain's DNS, add an A record for " + site.Domain + " with this server's public IP address."})
+		default:
+			match := false
+			for _, a := range addrs {
+				if serverIPs[a] {
+					match = true
+				}
+			}
+			if !match {
+				add(Check{ID: "dns-" + site.ID, Level: "warn", Title: site.Domain + " points to another address",
+					Detail: "It points to " + addrs[0] + ".",
+					Fix:    "If you use a proxy, a tunnel or your router forwards to this server, that's fine. Otherwise update the A record."})
+			}
+		}
+		if site.SSL == "selfsigned" {
+			add(Check{ID: "ssl-" + site.ID, Level: "warn", Title: site.Domain + " uses a temporary certificate",
+				Fix: "Browsers show a warning until a free Let's Encrypt certificate replaces it, once DNS points here."})
+		}
+		if pl := plans[site.ID]; pl != nil && pl.Schedule != "off" {
+			iv := interval(pl.Schedule)
+			switch {
+			case pl.LastErr != "":
+				add(Check{ID: "backup-" + site.ID, Level: "bad", Title: "The last backup of " + site.Domain + " failed", Detail: pl.LastErr,
+					Fix: "Open the site's Backups and run one now to see the error."})
+			case pl.LastOK == nil && time.Since(site.CreatedAt) > 2*iv:
+				add(Check{ID: "backup-" + site.ID, Level: "bad", Title: site.Domain + " has never been backed up",
+					Fix: "Install \"Backups (restic)\" from Packages, then run a backup."})
+			case pl.LastOK != nil && time.Since(*pl.LastOK) > 2*iv:
+				add(Check{ID: "backup-" + site.ID, Level: "bad", Title: "Backups of " + site.Domain + " stopped running",
+					Detail: "Last good backup: " + pl.LastOK.Format("2 Jan 2006 15:04"), Fix: "Open the site's Backups and run one now."})
+			}
+		}
+	}
+	return out
+}

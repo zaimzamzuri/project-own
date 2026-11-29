@@ -83,6 +83,7 @@ type Site struct {
 	SSL        string     `json:"ssl"` // none, selfsigned, letsencrypt
 	CreatedAt  time.Time  `json:"createdAt"`
 	DeletedAt  *time.Time `json:"deletedAt,omitempty"` // in the bin
+	Trash      string     `json:"trash,omitempty"`     // where the files wait in the bin
 }
 
 type Database struct {
@@ -108,6 +109,8 @@ type Settings struct {
 	ServerName string    `json:"serverName"`
 	Preset     string    `json:"preset,omitempty"`
 	ExtraPorts []string  `json:"extraPorts,omitempty"` // "25565/tcp"
+	PanelFrom  []string  `json:"panelFrom,omitempty"`  // empty: panel open to all
+	PanelPort  int       `json:"panelPort,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 }
 
