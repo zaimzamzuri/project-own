@@ -55,6 +55,25 @@ jobs:
     permissions:
       actions: write
     steps:
+      # Wait for it and retry once: now and then GitHub can't yet see the
+      # files a run just uploaded, and the site would keep the old installer.
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: |
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+          id=
+          for _ in $(seq 1 30); do
+            sleep 5
+            id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pages.yml --event workflow_dispatch \
+              --created ">=$started" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "The Website run didn't start."; exit 1; }
+          if ! gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status >/dev/null; then
+            echo "The Website run failed; trying it again."
+            gh run rerun "$id" --repo "$GITHUB_REPOSITORY" --failed
+            sleep 10
+            gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status >/dev/null
+          fi
+          echo "The website now serves this release's installer."
