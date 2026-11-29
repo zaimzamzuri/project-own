@@ -116,6 +116,10 @@ input.code { font-size: 1.4rem; letter-spacing: .3em; text-align: center; max-wi
 .modal { background: var(--surface); border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto; padding: 1.3rem 1.4rem; border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .log { background: #0d1117; color: #d1d7e0; font: 12.5px/1.5 ui-monospace, Consolas, monospace; border-radius: 8px; padding: .7rem .8rem; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 details summary { cursor: pointer; color: var(--muted); margin: .4rem 0; }
+.stat { font-size: 2rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+ul.findings { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .7rem; }
+ul.findings li { padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+ul.findings .badge { font-family: ui-monospace, Consolas, monospace; }
 .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: .6rem 1rem; border-radius: 10px; z-index: 60; box-shadow: var(--shadow); }
 .qr { display: block; width: 200px; height: 200px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; margin: .6rem 0; }
 .spinner { display: inline-block; width: 1em; height: 1em; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }

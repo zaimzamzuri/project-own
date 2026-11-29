@@ -724,13 +724,15 @@ async function packagesView() {
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
       const inst = !!pk.installed[p.name];
       const basic = !inst && !!(pk.partial && pk.partial[p.name]);
+      const small = !inst && p.minMemoryMb && pk.memTotalMb && pk.memTotalMb < p.minMemoryMb * 0.9;
       return h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'spread' }, h('strong', {}, p.title),
-        inst ? h('span', { class: 'badge good' }, 'Installed') : basic ? h('span', { class: 'badge warn' }, 'Basic') : null),
+        inst ? h('span', { class: 'badge good' }, 'Installed') : basic ? h('span', { class: 'badge warn' }, 'Basic') : small ? h('span', { class: 'badge warn' }, `Needs ${fmtMB(p.minMemoryMb)}`) : null),
         h('p', { class: 'small' }, p.purpose),
         basic ? h('p', { class: 'small' }, 'A basic version is already here (it came with another package). Installing adds the missing parts.') : null,
         inst && pk.usingAlt && pk.usingAlt[p.name] ? h('p', { class: 'small' }, `This system doesn't package ${p.title} yet, so ${pk.usingAlt[p.name]} is installed instead. It works the same way for your apps.`) : null,
         h('p', { class: 'small muted' }, p.memoryMb ? `About ${fmtMB(p.memoryMb)} of memory` : 'Little memory when idle', `, ${fmtMB(p.diskMb)} of disk`, p.ports && p.ports.length ? `. Opens ${p.ports.join(', ')}` : '', '.'),
         inst ? h('button', { onclick: async () => { if (await confirmBox(`Remove ${p.title}?`, 'Sites or apps that use it will stop working.', 'Remove', true)) { try { const r = await api('POST', '/api/packages/remove', { name: p.name }); await runJob(r.job, `Removing ${p.title}`); render(); } catch (e) { toast(e.message); } } } }, 'Remove')
+          : small ? h('p', { class: 'small muted' }, `For servers with at least ${fmtMB(p.minMemoryMb)} of memory; this one has ${fmtMB(pk.memTotalMb)}.`)
           : h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/packages/install', { names: [p.name] }); await runJob(r.job, `Installing ${p.title}`); render(); } catch (e) { toast(e.message); } } }, basic ? 'Install the rest' : 'Install'));
     })));
   });
@@ -878,7 +880,85 @@ async function securityView() {
           h('td', {}, j.total))))),
       h('p', { class: 'small muted' }, 'Banned yourself by mistake? Sign in from another network (or your phone\'s data), or run ', h('span', { class: 'mono' }, 'sudo fail2ban-client unban YOUR-IP'), ' on the server.'));
   }
-  return h('div', {}, pageTop('Security', 'Extra protection for this server. Everything here is optional.'), err, card);
+  const run = (kind, title) => h('button', { class: 'primary', onclick: async () => {
+    try { const r = await api('POST', `/api/security/${kind}`); await runJob(r.job, title); render(); } catch (e) { err.show(e); }
+  } }, title);
+  const weekly = h('input', { type: 'checkbox', checked: !!sec.weekly, onchange: async () => {
+    try { await api('PUT', '/api/security/settings', { weekly: weekly.checked }); toast(weekly.checked ? 'Weekly checks on' : 'Weekly checks off'); } catch (e) { weekly.checked = !weekly.checked; err.show(e); }
+  } });
+  const extras = (sec.lynis || sec.clamav) ? h('div', { class: 'card' }, h('label', { class: 'check' }, weekly,
+    h('span', {}, 'Run these every week', h('div', { class: 'hint' }, 'At night (between 2 and 5 am server time), the check-up and the malware scan run by themselves. Doctor and the Dashboard show anything they find.')))) : null;
+  return h('div', {}, pageTop('Security', 'Extra protection for this server. Everything here is optional.'), err, card,
+    auditCard(sec, pk, err, run), malwareCard(sec, pk, err, run), extras);
+}
+
+// installPrompt is a package's pitch and Install button, or why this server
+// is too small for it.
+function installPrompt(pk, name, err, what) {
+  const p = pk.packages.find((x) => x.name === name);
+  if (!p) return null;
+  const small = p.minMemoryMb && pk.memTotalMb && pk.memTotalMb < p.minMemoryMb * 0.9;
+  return h('div', {}, h('p', {}, p.purpose),
+    small ? h('div', { class: 'notice warn small' }, `${p.title} needs a server with at least ${fmtMB(p.minMemoryMb)} of memory; this one has ${fmtMB(pk.memTotalMb)}.`)
+      : h('div', {}, h('p', { class: 'small muted' }, p.memoryMb ? `About ${fmtMB(p.memoryMb)} of memory and ${fmtMB(p.diskMb)} of disk.` : `Uses memory only while it works, and ${fmtMB(p.diskMb)} of disk.`),
+        h('button', { class: 'primary', onclick: async () => {
+          try { const r = await api('POST', '/api/packages/install', { names: [name] }); await runJob(r.job, `Installing ${what}`); render(); } catch (e) { err.show(e); }
+        } }, `Install ${what}`)));
+}
+
+function finding(f, cls) {
+  return h('li', {}, h('span', { class: `badge ${cls}` }, f.id), ' ', f.text,
+    f.detail ? h('div', { class: 'small muted' }, f.detail) : null,
+    f.solution ? h('div', { class: 'small' }, f.solution) : null,
+    h('div', { class: 'small' }, h('a', { href: `https://cisofy.com/lynis/controls/${encodeURIComponent(f.id)}/`, target: '_blank', rel: 'noopener noreferrer' }, 'What this means')));
+}
+
+function auditCard(sec, pk, err, run) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Security check-up (Lynis)'));
+  if (!sec.lynis) {
+    card.append(installPrompt(pk, 'lynis', err, 'Lynis'));
+    return card;
+  }
+  const a = sec.audit;
+  if (!a) {
+    card.append(h('p', {}, 'Lynis looks at hundreds of settings, from SSH to file permissions, and gives the server a score out of 100 with a list of what to improve. It takes a minute or two.'), run('audit', 'Run the check-up'));
+    return card;
+  }
+  const cls = a.score >= 70 ? 'meter' : a.score >= 55 ? 'meter warn' : 'meter bad';
+  const bar = h('div', { class: cls, role: 'meter', 'aria-valuenow': a.score, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Security score' });
+  bar.append(h('span', { style: `width:${a.score}%` }));
+  card.append(h('div', { class: 'spread' }, h('div', {}, h('div', { class: 'stat' }, `${a.score}`, h('span', { class: 'small muted' }, ' / 100')),
+    h('div', { class: 'small muted' }, `Checked ${a.finished} (server time), Lynis ${a.version}`)), run('audit', 'Run again')),
+  bar,
+  a.warnings.length ? h('div', {}, h('h3', {}, `Warnings (${a.warnings.length})`), h('ul', { class: 'findings' }, a.warnings.map((f) => finding(f, 'bad'))))
+    : h('p', {}, h('span', { class: 'badge good' }, 'No warnings')),
+  a.suggestions.length ? h('details', {}, h('summary', {}, `Suggestions (${a.suggestions.length})`),
+    h('p', { class: 'small muted' }, 'General advice from Lynis. Not every suggestion fits every server: some are for machines with many users, or need a separate disk partition. Pick the ones that make sense, then run the check-up again to see the score change.'),
+    h('ul', { class: 'findings' }, a.suggestions.map((f) => finding(f, 'warn')))) : null);
+  return card;
+}
+
+function malwareCard(sec, pk, err, run) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Malware scan (ClamAV)'));
+  if (!sec.clamav) {
+    card.append(installPrompt(pk, 'clamav', err, 'ClamAV'));
+    return card;
+  }
+  if (!sec.definitions) {
+    card.append(h('div', { class: 'notice warn' }, 'ClamAV is downloading its virus definitions. This takes a few minutes after installing; then you can scan.'));
+    return card;
+  }
+  const sc = sec.scan;
+  card.append(h('div', { class: 'spread' }, h('div', {},
+    sc ? h('p', { style: 'margin:0' }, sc.found.length ? h('span', { class: 'badge bad' }, `${plural(sc.found.length, 'file')} found`) : h('span', { class: 'badge good' }, 'Nothing found'),
+      ` in ${sc.files.toLocaleString()} files, ${ago(sc.finished)}.`) : h('p', { style: 'margin:0' }, 'Not scanned yet. A scan reads every file of every site, at low priority so the sites stay fast.'),
+    h('div', { class: 'small muted' }, `Virus definitions updated ${ago(sec.definitionsAt)}.`)), run('scan', sc ? 'Scan again' : 'Scan now')));
+  if (sc && sc.found.length) {
+    card.append(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'File'), h('th', {}, 'Looks like'))),
+      h('tbody', {}, sc.found.map((f) => h('tr', {}, h('td', {}, h('span', { class: 'mono' }, f.path)), h('td', {}, f.signature))))),
+    h('div', { class: 'notice bad small' }, 'What to do: restore the site from a backup made before the file appeared, or delete the file over SFTP if you\'re sure it isn\'t yours. Then update the site\'s plugins and themes and change its passwords, since that\'s usually how it got in.'));
+  }
+  return card;
 }
 
 // ---------------------------------------------------------------- remote access
