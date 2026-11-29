@@ -1081,7 +1081,8 @@ async function appsView() {
       : a.noDisk ? h('span', { class: 'badge bad' }, 'Not enough disk') : a.fits ? null : h('span', { class: 'badge warn' }, 'Needs more memory')),
     h('p', { class: 'small' }, a.purpose),
     h('p', { class: 'small muted' }, `About ${fmtMB(a.memoryMb)} of memory · ${fmtMB(a.diskMb)} of disk · `, h('a', { href: a.homepage, target: '_blank', rel: 'noopener noreferrer' }, 'website')),
-    d.installed.some((x) => x.name === a.name) ? h('button', { onclick: () => installAppDialog(a, d.memTotalMb) }, 'Install another')
+    a.blocked ? (a.single && d.installed.some((x) => x.name === a.name) ? null : h('p', { class: 'small muted' }, `Not yet: ${a.blocked}.`))
+      : d.installed.some((x) => x.name === a.name) ? h('button', { onclick: () => installAppDialog(a, d.memTotalMb) }, 'Install another')
       : h('button', { class: a.fits ? 'primary' : '', onclick: () => installAppDialog(a, d.memTotalMb) }, 'Install'))))));
   return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
     err, installed, catalog,
@@ -1245,7 +1246,22 @@ async function mailView() {
     h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save')))) : null;
   return h('div', {}, top, err,
     d.domains.length ? null : h('div', { class: 'card' }, h('div', { class: 'empty' }, free.length ? 'No domain has email yet.' : 'No domain has email yet. Add a site first: each site\'s domain can have email.')),
-    d.domains.map((dom) => mailDomainCard(dom, err)), enable, settings);
+    d.domains.map((dom) => mailDomainCard(dom, err)), enable, mailExtras(d, admin, err), settings);
+}
+
+// The spam filter and webmail: whether they're here, and how to add them.
+function mailExtras(d, admin, err) {
+  const spam = d.spam
+    ? [h('span', { class: 'badge good' }, 'Spam filter on'), ' Rspamd checks the mail that arrives: what looks like spam goes to each mailbox\'s Junk folder, and obvious spam is refused.']
+    : [h('span', { class: 'badge' }, 'Spam filter off'), ' Every message that arrives lands in the inbox.'];
+  const install = !d.spam && admin ? h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:0' }, h('button', { onclick: async () => {
+    try { const r = await api('POST', '/api/packages/install', { names: ['spam'] }); await runJob(r.job, 'Installing the spam filter'); render(); } catch (e) { err.show(e); }
+  } }, 'Install the spam filter'), h('span', { class: 'small muted' }, 'Rspamd, about 120 MB of memory.')) : null;
+  const webmail = d.webmail
+    ? ['Webmail: ', h('a', { href: d.webmail, target: '_blank', rel: 'noopener noreferrer' }, d.webmail), h('span', { class: 'small muted' }, ' (Roundcube). Sign in with a mailbox\'s full address and its password.')]
+    : admin ? ['No webmail yet. ', h('a', { href: '#/apps' }, 'Add Roundcube from Apps'), h('span', { class: 'small muted' }, ' to read and send mail in the browser.')]
+      : ['No webmail on this server.'];
+  return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Spam filter and webmail'), h('p', {}, ...spam), install, h('p', {}, ...webmail));
 }
 
 function mailDomainCard(dom, err) {
@@ -1481,7 +1497,7 @@ async function backupsView() {
 
 // ---------------------------------------------------------------- security
 
-const jailNames = { sshd: 'SSH logins', 'own-panel': 'Sign-ins to this panel', 'own-wordpress': 'WordPress logins' };
+const jailNames = { sshd: 'SSH logins', 'own-panel': 'Sign-ins to this panel', 'own-wordpress': 'WordPress and webmail logins', 'own-mail-send': 'Sending mail', 'own-mail-read': 'Reading mail' };
 
 async function securityView() {
   const [sec, pk] = await Promise.all([api('GET', '/api/security'), api('GET', '/api/packages')]);
