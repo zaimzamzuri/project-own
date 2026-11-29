@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project OWN social card</title>
+<meta name="robots" content="noindex">
+<!-- The source of img/social.png (1200 x 630), the picture shown when the site is shared. -->
+<style>
+@font-face { font-family: "Archivo"; src: url("fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; }
+html, body { margin: 0; }
+.card { width: 1200px; height: 630px; box-sizing: border-box; padding: 64px 72px; background: #f2efe7; color: #16150f; font-family: "Archivo", sans-serif; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.card::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(22,21,15,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(22,21,15,.06) 1px, transparent 1px); background-size: 40px 40px; -webkit-mask-image: radial-gradient(ellipse 70% 80% at 85% 20%, #000 20%, transparent 70%); }
+.top { display: flex; align-items: center; gap: 14px; position: relative; }
+.top img { width: 46px; height: 46px; }
+.top b { font-weight: 800; font-stretch: 100%; font-size: 30px; letter-spacing: -.01em; }
+.top span { font: 600 16px "JetBrains Mono", monospace; letter-spacing: .12em; color: #6a665a; text-transform: uppercase; margin-left: 4px; }
+h1 { position: relative; font-weight: 880; font-stretch: 100%; font-size: 92px; line-height: 1; letter-spacing: -.022em; margin: 84px 0 0; }
+h1 em { font-style: normal; color: #e2492f; }
+.cmd { position: relative; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.cmd code { background: #16150f; color: #ece8dd; font: 500 22px "JetBrains Mono", monospace; padding: 18px 24px; border-radius: 14px; font-variant-ligatures: none; }
+.cmd code b { color: #e2492f; margin-right: 12px; }
+.own { font: 600 20px "JetBrains Mono", monospace; letter-spacing: .04em; text-align: right; line-height: 1.5; color: #3a382f; }
+.own i { font-style: normal; color: #e2492f; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><img src="icon.svg" alt=""><b>Project OWN</b><span>Free · open source · AGPL-3.0</span></div>
+  <h1>Own your whole stack,<br><em>in one line.</em></h1>
+  <div class="cmd">
+    <code><b>$</b>curl -fsSL …/project-own/install | sudo bash</code>
+    <div class="own"><i>O</i>pen <i>W</i>eb <i>N</i>ode<br>Debian · Ubuntu · 1 GB</div>
+  </div>
+</div>
+</body>
+</html>

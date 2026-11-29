@@ -105,3 +105,12 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Fonts on the website
+
+The project's website (`site/`, not the program) serves two fonts itself, so visitors' browsers never ask a font service:
+
+- **Archivo** (variable, Latin), copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+- **JetBrains Mono** (variable, Latin), copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+Both are under the SIL Open Font License 1.1. The full licence texts are next to the fonts, in [site/fonts/OFL-Archivo.txt](site/fonts/OFL-Archivo.txt) and [site/fonts/OFL-JetBrainsMono.txt](site/fonts/OFL-JetBrainsMono.txt). The font files come from the Fontsource packages (`@fontsource-variable/archivo` and `@fontsource-variable/jetbrains-mono`, version 5.3.0).
