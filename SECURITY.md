@@ -10,7 +10,7 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 
 ## Supported versions
 
-There's no release yet. Until 1.0, only the latest release gets security fixes.
+Until 1.0, only the latest release gets security fixes. Update from the panel's Dashboard or with `sudo own update`.
 
 ## How Project OWN is built to be safe
 
@@ -34,7 +34,7 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 
 - Roles are owner, admin and member. Members only see the sites they're given, at the level they're given (manage, deploy or view).
 - A site a person can't see answers "not found", so its existence isn't revealed.
-- API tokens are stored only as SHA-256 hashes. They can be limited to chosen sites and given an expiry date, and a token never has more access than the person who made it.
+- API tokens are stored only as SHA-256 hashes. They can be limited to chosen sites, given an expiry date, and made read-only (only `GET` requests, except checks that change nothing), and a token never has more access than the person who made it.
 - Every change is written to an append-only activity log, including refused attempts.
 
 **The browser side**
@@ -46,6 +46,8 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 
 - Each site has its own Linux user. Its PHP runs as that user, limited to the site's folder by `open_basedir`, with its own temporary folder.
 - Each database has its own user, which can only reach that database and only from the server itself. MariaDB listens on 127.0.0.1 only.
+- PHP's errors go to the system journal, which records the Linux user that sent each line itself, so a site's PHP log shows only that site's lines and no site can write into another's.
+- A site's logs are read by the root helper without following links: a site can't swap its logs folder for a link to read files elsewhere through the panel. Logs need manage access to the site.
 
 **Deploys from Git**
 
@@ -107,6 +109,14 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - A domain's files are copied with links kept as links (never followed), then given to the new site's user, readable by the web server's group and nobody else.
 - Database users come over with their password **hash**, read from the backup itself, never from the browser; the hash never leaves the server. Users whose password is in a form MariaDB can't take get a new one, shown once.
 - The upload and its unpacked copy are deleted when the import ends or is cancelled.
+
+**AI assistants (MCP)** (optional)
+
+- The MCP server has no powers of its own. Each tool is a call to the panel's API, made with the credentials that connected, so an assistant has exactly that token's (or root's) access, and the same checks apply.
+- Over HTTPS it takes only API tokens, never a browser session, so a web page can't drive it. Through SSH, `own mcp` runs only as root and talks to the panel over its root-only socket.
+- Without changes allowed (a read-only token, or `own mcp` without `--allow-changes`), tools that change things aren't offered and are refused if asked for.
+- No tool deletes anything or restores a backup. Changes it can make (backups, deploys, rollbacks, app restarts, certificates) are in the activity log, marked "via MCP".
+- Project OWN sends nothing to an AI company. What a tool returns (logs, settings, the activity log) goes to the assistant that asked, and from there to whoever runs that assistant's model: connect only an assistant you'd trust with what the token can see, and use a read-only or site-limited token where you can.
 
 **Apps** (optional)
 

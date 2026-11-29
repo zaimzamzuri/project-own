@@ -79,6 +79,11 @@ Help people host anything, as easily, efficiently and freely as possible.
   - **A malware scan** with ClamAV, for servers with 2 GB or more: it reads every site's files and lists anything that looks like malware, such as a PHP web shell. Its virus definitions update by themselves.
   - The check-up and the scan can run every week at night. Doctor and the Dashboard show what they find.
 - **Moving in from cPanel.** Upload a cPanel account backup and choose what to bring over. Each domain becomes a site with its files (keeping its PHP version where Project OWN offers it), and each database comes over with its users and their passwords, so WordPress and similar apps keep working without changing their settings. Email accounts aren't brought over yet; the import says how many there are.
+- **AI assistants (MCP).** Connect Claude, or any AI assistant that speaks the Model Context Protocol, to look after the server with you: "why is my site showing error 500?" It reads the site's logs, runs Doctor and explains the fix. It has the access of what connects it, and every change it makes is in the activity log, marked "via MCP":
+  - Through SSH, `own mcp` lets it look at everything but change nothing, unless you add `--allow-changes`. Over HTTPS, it uses an API token, and a token can be read-only.
+  - It can take backups, deploy, roll back, restart apps and get certificates (each with your approval in the assistant), but never delete anything or restore a backup: those stay with people, in the panel.
+  - Project OWN sends nothing to any AI company itself. You choose the assistant, and what it sees goes only to that assistant.
+- **Logs.** Each site's PHP errors, web server errors and visits, on its page and for assistants. PHP's errors go to the system journal, kept apart per site.
 - **People and access.** Owners, admins and members. A member can manage, deploy to or only view the sites you give them.
 - **API.** Everything the panel does is available over a JSON API, with tokens that can be limited to chosen sites and set to expire.
 - **Doctor.** A check-up of the server, with the fix for each problem: DNS, certificates, disk, memory, services, the tunnel, other firewalls, failed backups, available updates and missing two-factor sign-in. An email check says whether the server can send email that arrives: port 25, reverse DNS and spam blocklists.
@@ -92,7 +97,6 @@ Help people host anything, as easily, efficiently and freely as possible.
 - One-click WordPress
 - More game servers (such as Valheim and Terraria)
 - Email hosting
-- AI troubleshooting and an MCP server
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases
 
@@ -162,12 +166,31 @@ sudo bash install/install.sh --binary=./own
 sudo own status        the panel's address and the server's health
 sudo own setup-link    a new one-time setup link, if the first one expired
 sudo own update        update to the latest release (or: sudo own update v0.2.0)
+sudo own mcp           the MCP server for an AI assistant, over SSH (see below)
 own version            the version
 ```
 
+## AI assistants
+
+Through SSH, with a key, for Claude Code:
+
+```sh
+claude mcp add my-server -- ssh -T root@my-server own mcp
+```
+
+For Claude Desktop and other assistants, in their MCP settings:
+
+```json
+{ "mcpServers": { "my-server": { "command": "ssh", "args": ["-T", "root@my-server", "own", "mcp"] } } }
+```
+
+Add `--allow-changes` at the end to let the assistant change things, or `--token-file FILE` to give it only an API token's access. Assistants that connect to an address use `https://my-server:8443/api/mcp` with a token instead. The panel's **API tokens** page shows these with your server's address filled in.
+
+Ask it things like "my shop site shows a blank page, why?", or pick one of its ready-made prompts: **Troubleshoot a site** and **Server check-up**.
+
 ## The API
 
-Make a token under **API tokens** in the panel, then send it as a header:
+Make a token under **API tokens** in the panel (read-only, if it only needs to look), then send it as a header:
 
 ```sh
 curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
@@ -178,6 +201,8 @@ The main routes are:
 | Area | Routes |
 |---|---|
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp`, `/share` and `/app` under a site |
+| Logs | `GET /api/sites/{id}/logs?log=error` (or `php`, `access`, `app`) and `&lines=` up to 1000 |
+| MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
