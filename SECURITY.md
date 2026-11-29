@@ -116,6 +116,7 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - Over HTTPS it takes only API tokens, never a browser session, so a web page can't drive it. Through SSH, `own mcp` runs only as root and talks to the panel over its root-only socket.
 - Without changes allowed (a read-only token, or `own mcp` without `--allow-changes`), tools that change things aren't offered and are refused if asked for.
 - No tool deletes anything or restores a backup. Changes it can make (backups, deploys, rollbacks, app restarts, certificates) are in the activity log, marked "via MCP".
+- Logs hold text that visitors choose, such as their browser's name, and a site's own errors can quote what was sent to it. Someone could write instructions there, hoping an assistant reading the logs follows them. That's one more reason changes are off unless you allow them, and why each change should be approved in the assistant: a read-only token is the safest way to let an assistant look.
 - Project OWN sends nothing to an AI company. What a tool returns (logs, settings, the activity log) goes to the assistant that asked, and from there to whoever runs that assistant's model: connect only an assistant you'd trust with what the token can see, and use a read-only or site-limited token where you can.
 
 **Apps** (optional)
