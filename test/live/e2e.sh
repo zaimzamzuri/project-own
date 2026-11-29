@@ -78,7 +78,7 @@ check "PHP 8.4 can't be removed while the site uses it" "[ $code = 409 ]"
 
 BJ=$(post POST "/api/sites/$SID/backups" '{}' | jq -r .job)
 if job "$BJ"; then ok "backup ran"; else bad "backup"; fi
-check "backup listed" "c $P/api/sites/$SID/backups | jq -e '.backups|length==1' >/dev/null"
+check "backup listed" "c $P/api/sites/$SID/backups | jq -e '.backups | map(select(.kind==\"manual\")) | length == 1' >/dev/null"  # the scheduler may also have taken the first daily one
 
 echo "-- Doctor says:"
 c "$P/api/doctor" | jq -r '.[] | "     [\(.level)] \(.title)"'

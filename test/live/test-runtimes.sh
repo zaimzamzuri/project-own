@@ -51,9 +51,10 @@ repo(){ # repo NAME: an empty bare repository and a work tree for it
   git init -q --bare -b main "/srv/own-test-$1.git"; git init -q -b main "/tmp/own-test-$1"
   git -C "/tmp/own-test-$1" config user.email t@example.test; git -C "/tmp/own-test-$1" config user.name test
 }
-push(){ # the bare repository belongs to gitsrv, so git (pushing as root) must be told to trust it
+push(){ # git won't push (as root) into a repository another user owns, so hand it back for the push
   git -C "/tmp/own-test-$1" add -A; git -C "/tmp/own-test-$1" commit -qm "$2"
-  git -c safe.directory="/srv/own-test-$1.git" -C "/tmp/own-test-$1" push -q "/srv/own-test-$1.git" main
+  chown -R root: "/srv/own-test-$1.git"
+  git -C "/tmp/own-test-$1" push -q "/srv/own-test-$1.git" main
   chown -R gitsrv: "/srv/own-test-$1.git"
 }
 connect(){ # connect SITE NAME BUILD: point the site at the repository and trust its deploy key
