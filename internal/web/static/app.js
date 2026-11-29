@@ -913,6 +913,39 @@ function showGameReady(app, res) {
     h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))]);
 }
 
+// appBackupsDialog is an app's backups: its schedule, back up now, and
+// restoring one.
+async function appBackupsDialog(a) {
+  const box = errorBox();
+  const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Loading backups...'));
+  const close = modal([h('h2', {}, `${a.title}: backups`), box, body]);
+  const draw = async () => {
+    let d;
+    try { d = await api('GET', `/api/apps/${a.id}/backups`); } catch (e) { box.show(e); return; }
+    const pl = d.plan || { schedule: 'off', keepLast: 7 };
+    const sched = h('select', { style: 'max-width:10rem' }, ['off', 'hourly', 'daily', 'weekly'].map((v) => h('option', { value: v, selected: pl.schedule === v ? 'selected' : null }, v)));
+    const keep = h('input', { type: 'number', min: 1, max: 1000, value: pl.keepLast, style: 'max-width:6rem' });
+    body.replaceChildren(
+      h('p', { class: 'small' }, d.note || 'It stops for the moment of each backup and starts again straight after, so its data is copied at rest.'),
+      h('div', { class: 'row' }, h('label', {}, 'Schedule ', sched), h('label', {}, ' keep the last ', keep),
+        h('button', { onclick: async () => {
+          try { await api('PUT', `/api/apps/${a.id}/backup-plan`, { schedule: sched.value, keepLast: Number(keep.value) }); toast('Saved'); } catch (e) { box.show(e); }
+        } }, 'Save')),
+      pl.schedule === 'off' ? h('p', { class: 'small muted' }, 'Backups are off. They\'re kept on this server\'s disk first (and copied offsite if that\'s on), so mind the space for big apps.') : null,
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+        try { const r = await api('POST', `/api/apps/${a.id}/backups`); await runJob(r.job, `Backing up ${a.title}`); draw(); } catch (e) { box.show(e); }
+      } }, 'Back up now')),
+      d.backups.length ? h('table', {}, h('tbody', {}, d.backups.slice(0, 30).map((b) => h('tr', {}, h('td', {}, fmtDate(b.time)),
+        h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'before a restore' : b.kind)),
+        h('td', {}, h('button', { class: 'link', onclick: async () => {
+          if (!(await confirmBox(`Restore ${a.title} from ${fmtDate(b.time)}?`, 'It stops, goes back to this backup and starts again. A safety backup is taken first, and if it won\'t start, it\'s put back as it was.', 'Restore'))) return;
+          try { const r = await api('POST', `/api/apps/${a.id}/restore`, { snapshot: b.id }); await runJob(r.job, `Restoring ${a.title}`); toast('Restored'); draw(); } catch (e) { box.show(e); }
+        } }, 'Restore')))))) : h('div', { class: 'empty' }, 'No backups yet.'));
+  };
+  draw();
+  return close;
+}
+
 // consoleDialog sends commands to a game server and shows its answers.
 function consoleDialog(a) {
   const out = h('div', { class: 'log' }, 'Type a command, such as list, whitelist add Name, op Name or say Hello.');
@@ -983,7 +1016,7 @@ async function appsView() {
         } }, `Update to ${a.latest}`) : null),
       h('td', {}, a.public ? h('span', { class: 'mono' }, gameAddress(a.public)) : h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.domain)),
       h('td', {}, a.status.running ? h('span', { class: 'badge good' }, 'Running') : h('span', { class: 'badge bad' }, 'Not running')),
-      h('td', {}, a.console ? h('button', { class: 'link', onclick: () => consoleDialog(a) }, 'Console') : null, a.console ? ' ' : null, h('button', { class: 'link', onclick: async () => {
+      h('td', {}, a.console ? h('button', { class: 'link', onclick: () => consoleDialog(a) }, 'Console') : null, a.console ? ' ' : null, h('button', { class: 'link', onclick: () => appBackupsDialog(a) }, 'Backups'), ' ', h('button', { class: 'link', onclick: async () => {
         try { const l = await api('GET', `/api/apps/${a.id}/logs`); modal([h('h2', {}, `${a.title}: recent log`), h('div', { class: 'log' }, l.logs || '(empty)')]); } catch (e) { err.show(e); }
       } }, 'Log'), ' ',
       h('button', { class: 'link', style: 'color:var(--bad)', onclick: () => {
@@ -1114,21 +1147,27 @@ async function backupsView() {
       if (k.kind !== 'project-own-recovery-kit' || !Array.isArray(k.sites)) { err.show(new Error('That file isn\'t a Project OWN recovery kit.')); return; }
       let there = [];
       try { there = (await api('GET', '/api/backups/offsite/sites')).ids; } catch (e) { err.show(e); return; }
+      const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app' };
       const boxes = k.sites.map((s) => {
         const ok = there.includes(s.id);
         const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: s.id });
         return h('label', { class: 'check' }, box, h('span', {}, s.domain, h('div', { class: 'hint' }, ok
-          ? `${s.kind === 'php' ? 'PHP ' + s.phpVersion : 'Static'}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
+          ? `${(kinds[s.kind] || (() => s.kind))(s)}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
           : 'No copy of this site at the offsite place')));
-      });
+      }).concat((k.apps || []).map((a) => {
+        const ok = there.includes(a.id);
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: a.id });
+        return h('label', { class: 'check' }, box, h('span', {}, a.domain || a.name, h('div', { class: 'hint' }, ok
+          ? `App: ${a.name}` : 'No backups of this app at the offsite place (its backups may be off)')));
+      }));
       list.replaceChildren(h('p', { class: 'small muted' }, `Kit from ${k.server || 'a server'}, made ${fmtDate(k.created)}.`), ...boxes,
         h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
           const sites = boxes.map((b) => b.querySelector('input')).filter((b) => b.checked).map((b) => b.value);
           try {
             const r = await api('POST', '/api/backups/recover', { kit: k, sites });
-            const res = await runJob(r.job, 'Bringing sites back');
+            const res = await runJob(r.job, 'Bringing them back');
             const bad = (res && res.sites || []).filter((s) => s.ok && !s.loads);
-            toast(bad.length ? `Back, but check: ${bad.map((s) => s.domain).join(', ')}` : 'Sites are back');
+            toast(bad.length ? `Back, but check: ${bad.map((s) => s.domain).join(', ')}` : 'All back');
             location.hash = '#/sites';
           } catch (e) { err.show(e); }
         } }, 'Bring them back')));
