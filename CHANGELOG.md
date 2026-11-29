@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.11.0 (2026-11-30)
+
+**Added**
+- **Email** for your sites' domains, as an optional package: Postfix sends and receives, Dovecot keeps the mailboxes, OpenDKIM signs. All three come from the system's own packages, and take about 40 MB of memory together when idle.
+  - Turn email on for a site on the new **Email** page. Mailboxes get a made password (shown once) and an optional size limit; forwards send an address on to mailboxes here or anywhere.
+  - Any mail app works: IMAP on 993, sending on 465 (TLS) or 587 (STARTTLS), with the site's own certificate (Let's Encrypt once it has one). The username is the whole address.
+  - Outgoing mail is DKIM-signed, including what the site's own software sends (PHP's `mail()`). The Email page lists each domain's DNS records (MX, SPF, DKIM, DMARC) with a button to check them, and Doctor warns when MX or DKIM is missing.
+  - Only signed-in people can send elsewhere, only as their own address or a forward that comes to them, and fail2ban (when installed) bans addresses that guess mail passwords.
+  - A site's email is in its backups, and can be restored on its own ("Email only"). Restoring the site itself never touches its mail.
+  - Each domain's mail log, for people who manage it; AI assistants get `mail_status` and `mail_log` tools.
+  - Works with Dovecot 2.3 (Debian 12, Ubuntu 22.04 and 24.04) and Dovecot 2.4, whose settings language is new (Debian 13).
+- Not yet: a spam filter, webmail, and bringing mailboxes over from cPanel.
+
 ## v0.10.0 (2026-11-30)
 
 **Added**
