@@ -30,6 +30,7 @@ check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 SID=$(c $P/api/sites | jq -r '.[] | select(.domain=="blog.example.test") | .id')
 U="own_$SID"
 
+post DELETE "/api/sites/$SID/sftp" '' >/dev/null # start from "off", on a server tested before
 ON=$(post POST "/api/sites/$SID/sftp" '{}')
 SPW=$(echo "$ON" | jq -r .password)
 PORT=$(echo "$ON" | jq -r .port)

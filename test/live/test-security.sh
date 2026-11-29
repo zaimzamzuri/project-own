@@ -59,6 +59,8 @@ ip netns exec own-atk ip addr add 10.250.0.2/30 dev own-atk1
 ip netns exec own-atk ip link set own-atk1 up
 ip netns exec own-atk ip link set lo up
 ATK=10.250.0.2; SRV=10.250.0.1
+# On a server tested before, fail2ban may still remember this address.
+fail2ban-client unban "$ATK" >/dev/null 2>&1
 atk(){ ip netns exec own-atk "$@"; }
 check "the outsider can reach the panel" "atk curl -sfk -m 5 -o /dev/null https://$SRV:8443/api/health"
 
