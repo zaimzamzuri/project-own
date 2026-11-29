@@ -1,0 +1,156 @@
+package helper
+
+// Updating Project OWN itself: download a release from GitHub, check it
+// against the release's SHA-256 list (the same check the installer makes),
+// swap the program in place and restart the panel and helper. Nothing is
+// contacted unless someone asks to check or update.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/projectownhq/own/internal/sysx"
+)
+
+const (
+	// ReleaseRepo is where releases are published.
+	ReleaseRepo = "zaimzamzuri/project-own"
+	ownBinary   = "/usr/local/bin/own"
+)
+
+var tagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+
+// Release is the newest published version.
+type Release struct {
+	Tag   string `json:"tag"`
+	URL   string `json:"url"`
+	Notes string `json:"notes"`
+	Date  string `json:"date"`
+}
+
+func init() {
+	register("self.check", func(ctx context.Context, _ json.RawMessage, _ *logBuf) (any, error) {
+		return latestRelease(ctx)
+	})
+	register("self.update", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			Tag string `json:"tag"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return nil, selfUpdate(ctx, a.Tag, log)
+	})
+}
+
+var httpClient = &http.Client{Timeout: 5 * time.Minute}
+
+func latestRelease(ctx context.Context) (Release, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+ReleaseRepo+"/releases/latest", nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return Release{}, fmt.Errorf("couldn't reach GitHub to check for updates: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return Release{}, fmt.Errorf("GitHub answered %d when asked for the latest release", resp.StatusCode)
+	}
+	var r struct {
+		Tag     string `json:"tag_name"`
+		URL     string `json:"html_url"`
+		Body    string `json:"body"`
+		Date    string `json:"published_at"`
+		Draft   bool   `json:"draft"`
+		PreRels bool   `json:"prerelease"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
+		return Release{}, err
+	}
+	if !tagRe.MatchString(r.Tag) {
+		return Release{}, fmt.Errorf("the latest release has an unexpected name %q", r.Tag)
+	}
+	if len(r.Body) > 4000 {
+		r.Body = r.Body[:4000] + "..."
+	}
+	return Release{Tag: r.Tag, URL: r.URL, Notes: r.Body, Date: r.Date}, nil
+}
+
+func download(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d for %s", resp.StatusCode, url)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, limit))
+}
+
+func selfUpdate(ctx context.Context, tag string, log *logBuf) error {
+	if !tagRe.MatchString(tag) {
+		return errors.New("pick a release such as v0.2.0")
+	}
+	arch := runtime.GOARCH
+	base := "https://github.com/" + ReleaseRepo + "/releases/download/" + tag + "/"
+	log.Printf("Downloading Project OWN %s (%s)", tag, arch)
+	sums, err := download(ctx, base+"SHA256SUMS", 64<<10)
+	if err != nil {
+		return fmt.Errorf("couldn't download the checksum list: %w", err)
+	}
+	want := ""
+	for _, line := range strings.Split(string(sums), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 && f[1] == "own-linux-"+arch {
+			want = f[0]
+		}
+	}
+	if len(want) != 64 {
+		return fmt.Errorf("the release has no checksum for own-linux-%s", arch)
+	}
+	bin, err := download(ctx, base+"own-linux-"+arch, 100<<20)
+	if err != nil {
+		return fmt.Errorf("couldn't download the program: %w", err)
+	}
+	sum := sha256.Sum256(bin)
+	if hex.EncodeToString(sum[:]) != want {
+		return errors.New("the download didn't match its checksum, so nothing was changed")
+	}
+	log.Printf("Download checked")
+	tmp := ownBinary + ".new"
+	if err := os.WriteFile(tmp, bin, 0o755); err != nil {
+		return err
+	}
+	if r, err := sysx.Run(ctx, 30*time.Second, nil, tmp, "version"); err != nil || !strings.Contains(r.Output, strings.TrimPrefix(tag, "v")) {
+		os.Remove(tmp)
+		return fmt.Errorf("the new program didn't start properly, so nothing was changed: %s", sysx.Tail(r.Output, 2))
+	}
+	os.Rename(ownBinary, ownBinary+".previous") // kept for a manual rollback
+	if err := os.Rename(tmp, ownBinary); err != nil {
+		os.Rename(ownBinary+".previous", ownBinary)
+		return err
+	}
+	log.Printf("Installed %s; restarting the panel and helper in a few seconds (you stay signed in)", tag)
+	// Restart after this answer has gone back to the panel.
+	r, err := sysx.Run(ctx, 30*time.Second, nil, "systemd-run", "--unit=own-update-restart", "--on-active=3",
+		"--timer-property=AccuracySec=1s", "--description=Project OWN: restart after an update",
+		"/bin/systemctl", "restart", "own-helper.service", "own-panel.service")
+	if err != nil {
+		log.Raw(r.Output)
+		return errors.New("updated, but couldn't schedule the restart; run: sudo systemctl restart own-helper own-panel")
+	}
+	return nil
+}

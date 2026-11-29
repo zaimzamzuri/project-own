@@ -108,13 +108,42 @@ type BackupPlan struct {
 }
 
 type Settings struct {
-	SetupDone  bool      `json:"setupDone"`
-	ServerName string    `json:"serverName"`
-	Preset     string    `json:"preset,omitempty"`
-	ExtraPorts []string  `json:"extraPorts,omitempty"` // "25565/tcp"
-	PanelFrom  []string  `json:"panelFrom,omitempty"`  // empty: panel open to all
-	PanelPort  int       `json:"panelPort,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
+	SetupDone  bool     `json:"setupDone"`
+	ServerName string   `json:"serverName"`
+	Preset     string   `json:"preset,omitempty"`
+	ExtraPorts []string `json:"extraPorts,omitempty"` // "25565/tcp"
+	PanelFrom  []string `json:"panelFrom,omitempty"`  // empty: panel open to all
+	PanelPort  int      `json:"panelPort,omitempty"`
+	// AutoUpdateCheck asks GitHub once a day whether there's a newer
+	// release. Off unless the owner turns it on: no phoning home.
+	AutoUpdateCheck bool      `json:"autoUpdateCheck,omitempty"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+// Deploy connects a site to a Git repository.
+type Deploy struct {
+	SiteID     string      `json:"siteId"`
+	Repo       string      `json:"repo"`
+	Branch     string      `json:"branch"`
+	WebDir     string      `json:"webDir"`
+	Build      string      `json:"build"`
+	Shared     []string    `json:"shared"`
+	Auto       bool        `json:"auto"`       // deploy when the branch gets a push
+	HookSecret string      `json:"hookSecret"` // checks that webhooks come from the repository's host
+	History    []DeployRun `json:"history"`    // newest first, the last 20
+}
+
+// DeployRun is one deploy, finished or not.
+type DeployRun struct {
+	Started  time.Time `json:"started"`
+	Finished time.Time `json:"finished,omitempty"`
+	By       string    `json:"by"` // a username, or "push" for a webhook
+	OK       bool      `json:"ok"`
+	Error    string    `json:"error,omitempty"`
+	Release  string    `json:"release,omitempty"`
+	Commit   string    `json:"commit,omitempty"`
+	Message  string    `json:"message,omitempty"`
+	Author   string    `json:"author,omitempty"`
 }
 
 type State struct {
@@ -125,6 +154,17 @@ type State struct {
 	Sites     []*Site       `json:"sites"`
 	Databases []*Database   `json:"databases"`
 	Plans     []*BackupPlan `json:"plans"`
+	Deploys   []*Deploy     `json:"deploys,omitempty"`
+}
+
+// DeployFor returns a site's Git settings, or nil.
+func (st *State) DeployFor(siteID string) *Deploy {
+	for _, d := range st.Deploys {
+		if d.SiteID == siteID {
+			return d
+		}
+	}
+	return nil
 }
 
 // Store guards the state with a lock and saves every change.

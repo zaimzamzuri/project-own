@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -42,6 +43,17 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 // Run executes name with args and returns its combined output. A non-zero exit
 // is returned as an error that includes the last lines of output.
 func Run(ctx context.Context, timeout time.Duration, env []string, name string, args ...string) (Result, error) {
+	return run(ctx, timeout, env, nil, name, args...)
+}
+
+// RunInput is Run with text fed to the program's standard input, for secrets
+// such as passwords that mustn't appear on a command line (where any user
+// on the server could see them in the process list).
+func RunInput(ctx context.Context, timeout time.Duration, input string, name string, args ...string) (Result, error) {
+	return run(ctx, timeout, nil, strings.NewReader(input), name, args...)
+}
+
+func run(ctx context.Context, timeout time.Duration, env []string, stdin io.Reader, name string, args ...string) (Result, error) {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
 	}
@@ -56,6 +68,9 @@ func Run(ctx context.Context, timeout time.Duration, env []string, name string, 
 		"HOME=/root",
 	}, env...)
 	var out limitedBuffer
+	if stdin != nil {
+		cmd.Stdin = stdin
+	}
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err := cmd.Run()

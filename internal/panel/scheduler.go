@@ -12,7 +12,7 @@ import (
 func (s *Server) scheduler(ctx context.Context) {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	var lastRenew time.Time
+	var lastRenew, lastSecurity time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -20,6 +20,11 @@ func (s *Server) scheduler(ctx context.Context) {
 		case <-t.C:
 			s.runDueBackups(ctx)
 			s.emptyBin(ctx)
+			s.dailyUpdateCheck(ctx)
+			if time.Since(lastSecurity) > time.Hour {
+				lastSecurity = time.Now()
+				s.refreshSecurity(ctx, nil) // picks up new sites' logs
+			}
 			if time.Since(lastRenew) > 12*time.Hour {
 				lastRenew = time.Now()
 				s.renewCerts(ctx)

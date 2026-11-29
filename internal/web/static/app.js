@@ -402,7 +402,7 @@ function totpEnroll(required) {
 
 const NAV = [
   ['', 'Dashboard'], ['sites', 'Sites'], ['databases', 'Databases'], ['sep'],
-  ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['doctor', 'Doctor', true], ['sep'],
+  ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['security', 'Security', true], ['doctor', 'Doctor', true], ['sep'],
   ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
 ];
 
@@ -418,7 +418,7 @@ async function shell(r) {
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView,
-    packages: packagesView, firewall: firewallView, remote: remoteView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
+    packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
   return h('div', { class: 'shell' }, side, main);
@@ -449,7 +449,49 @@ async function dashboard() {
     h('div', { class: 'card' }, h('strong', {}, 'Sites'), h('p', { style: 'font-size:1.6rem;margin:.2rem 0' }, sites.length), h('a', { href: '#/sites' }, 'Open sites'))),
   sites.length === 0 && admin ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Next: add your first site'),
     h('p', {}, 'A site is a domain such as shop.example.com with its own folder, PHP version and database.'),
-    h('a', { class: 'btn', href: '#/add-site' }, 'Add a site')) : null);
+    h('a', { class: 'btn', href: '#/add-site' }, 'Add a site')) : null,
+  admin ? updateCard() : null);
+}
+
+// updateCard shows the running version and, on request, whether a newer
+// release is out. GitHub is only asked when someone clicks.
+function updateCard() {
+  const owner = state.me.role === 'owner';
+  const card = h('div', { class: 'card' });
+  const err = errorBox();
+  const draw = (u) => {
+    const parts = [h('div', { class: 'spread' }, h('strong', {}, 'Project OWN'), h('span', { class: 'muted small' }, `version ${u.current}`))];
+    if (u.latest && u.newer) {
+      parts.push(h('div', { class: 'notice warn' }, h('strong', {}, `${u.latest.tag} is out. `),
+        h('a', { href: u.latest.url, target: '_blank', rel: 'noopener noreferrer' }, 'What\'s new')),
+      u.latest.notes ? h('details', {}, h('summary', {}, 'Release notes'), h('div', { class: 'log' }, u.latest.notes)) : null,
+      owner ? h('button', { class: 'primary', onclick: async () => {
+        if (!(await confirmBox(`Update to ${u.latest.tag}?`, 'Your sites keep running. The panel restarts for a few seconds and you stay signed in.', 'Update'))) return;
+        try {
+          const r = await api('POST', '/api/update', { tag: u.latest.tag });
+          await runJob(r.job, `Updating to ${u.latest.tag}`);
+          card.replaceChildren(h('p', {}, h('span', { class: 'spinner' }), ' Restarting the panel...'));
+          const want = u.latest.tag.replace(/^v/, '');
+          for (let i = 0; i < 60; i++) {
+            await new Promise((res) => setTimeout(res, 2000));
+            try { const hl = await api('GET', '/api/health'); if (hl.version === want) { location.reload(); return; } } catch (_) { /* restarting */ }
+          }
+          location.reload();
+        } catch (e) { err.show(e); }
+      } }, `Update to ${u.latest.tag}`) : h('p', { class: 'small muted' }, 'The owner can install it.'));
+    } else if (u.latest) {
+      parts.push(h('p', { class: 'small' }, h('span', { class: 'badge good' }, 'Up to date'), ` Checked ${ago(u.checkedAt)}.`));
+    }
+    parts.push(h('div', { class: 'row' },
+      h('button', { onclick: async () => { err.show(null); try { draw(await api('POST', '/api/update/check', {})); } catch (e) { err.show(e); } } }, 'Check for updates'),
+      owner ? h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: u.autoCheck, onchange: async (e) => {
+        try { draw(await api('PUT', '/api/update/settings', { autoCheck: e.target.checked })); } catch (e2) { err.show(e2); }
+      } }), ' Check once a day') : null), err);
+    card.replaceChildren(...parts.filter(Boolean));
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' })));
+  api('GET', '/api/update').then(draw).catch(() => card.remove());
+  return card;
 }
 
 // ---------------------------------------------------------------- sites
@@ -588,7 +630,7 @@ async function siteView(id) {
       if (!(await confirmBox(`Delete ${site.domain}?`, 'The site stops answering now. Its files and databases are kept in the bin for 7 days.', 'Move to bin', true))) return;
       try { const r = await api('DELETE', `/api/sites/${id}`); toast(r.message); location.hash = '#/sites'; } catch (e) { err.show(e); }
     } }, 'Move to bin')) : null;
-  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox, shareCard(site, manage), backups, danger);
+  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox, deployCard(site, site.level), sftpCard(site, manage), shareCard(site, manage), backups, danger);
 }
 
 function planEditor(site, plan, err) {
@@ -654,7 +696,7 @@ async function databasesView() {
 
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
-  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', access: 'Remote access' };
+  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access' };
   const cards = Object.entries(groups).map(([g, title]) => {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
@@ -707,6 +749,39 @@ async function firewallView() {
     field('Only allow the panel from these addresses', from, 'IP addresses or ranges, comma separated. Your current address must be in the list. Your devices on Tailscale can always reach it.'),
     h('p', { class: 'small muted' }, 'If the panel can\'t be reached after a change, the old rules return by themselves after 90 seconds.'),
     err, h('div', { class: 'actions' }, save)));
+}
+
+// ---------------------------------------------------------------- security
+
+const jailNames = { sshd: 'SSH logins', 'own-panel': 'Sign-ins to this panel', 'own-wordpress': 'WordPress logins' };
+
+async function securityView() {
+  const [sec, pk] = await Promise.all([api('GET', '/api/security'), api('GET', '/api/packages')]);
+  const err = errorBox();
+  const p = pk.packages.find((x) => x.name === 'fail2ban');
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Stop password guessing (fail2ban)'));
+  if (!sec.fail2ban) {
+    card.append(h('p', {}, 'Bots try thousands of passwords on SSH, this panel and WordPress login pages. fail2ban notices an address that keeps failing and bans it for an hour, longer if it comes back.'),
+      h('p', { class: 'small muted' }, 'The server itself and your own devices on Tailscale are never banned. ', p ? `About ${fmtMB(p.memoryMb)} of memory.` : ''),
+      h('button', { class: 'primary', onclick: async () => {
+        try { const r = await api('POST', '/api/packages/install', { names: ['fail2ban'] }); await runJob(r.job, 'Installing fail2ban'); render(); } catch (e) { err.show(e); }
+      } }, 'Install fail2ban'));
+  } else if (!sec.running) {
+    card.append(h('div', { class: 'notice bad' }, 'fail2ban is installed but not running. Doctor shows how to start it.'));
+  } else {
+    const banned = sec.jails.reduce((n, j) => n + j.banned.length, 0);
+    card.append(h('p', {}, h('span', { class: 'badge good' }, 'On'), ' ', banned ? `${plural(banned, 'address')} banned right now.` : 'Nobody is banned right now.'),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Watching'), h('th', {}, 'Banned now'), h('th', {}, 'Bans so far'))),
+        h('tbody', {}, sec.jails.map((j) => h('tr', {}, h('td', {}, jailNames[j.name] || j.name),
+          h('td', {}, j.banned.length ? j.banned.map((ip) => h('div', { class: 'row' }, h('span', { class: 'mono' }, ip),
+            h('button', { class: 'link', onclick: async () => {
+              if (!(await confirmBox(`Unban ${ip}?`, 'It can try again straight away. If it keeps guessing, it gets banned again.', 'Unban'))) return;
+              try { await api('POST', '/api/security/unban', { ip }); toast(`${ip} unbanned`); render(); } catch (e) { err.show(e); }
+            } }, 'Unban'))) : h('span', { class: 'muted' }, 'none')),
+          h('td', {}, j.total))))),
+      h('p', { class: 'small muted' }, 'Banned yourself by mistake? Sign in from another network (or your phone\'s data), or run ', h('span', { class: 'mono' }, 'sudo fail2ban-client unban YOUR-IP'), ' on the server.'));
+  }
+  return h('div', {}, pageTop('Security', 'Extra protection for this server. Everything here is optional.'), err, card);
 }
 
 // ---------------------------------------------------------------- remote access
@@ -864,6 +939,146 @@ async function remoteView() {
   return h('div', {}, pageTop('Remote access', 'Reach this server from anywhere, even at home behind a router, without opening ports.'), err, tsCard, cfCard);
 }
 
+// deployCard connects a site to a Git repository: deploy now, on every push,
+// or from CI, with one-click rollback.
+function deployCard(site, level) {
+  const manage = level === 'manage', deploy = manage || level === 'deploy';
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Deploy from Git'));
+  const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));
+  const err = errorBox();
+  card.append(body, err);
+  const reload = () => api('GET', `/api/sites/${site.id}/deploy`).then(draw).catch((e) => err.show(e));
+
+  const settingsForm = (d) => {
+    const repo = h('input', { type: 'text', value: d.repo || '', placeholder: 'git@github.com:you/app.git', spellcheck: 'false' });
+    const branch = h('input', { type: 'text', value: d.branch || 'main', style: 'max-width:14rem' });
+    const web = h('input', { type: 'text', value: d.webDir || '', placeholder: 'leave empty for the top folder', style: 'max-width:20rem' });
+    const build = h('textarea', { rows: 3, placeholder: 'composer install --no-dev --optimize-autoloader', spellcheck: 'false' });
+    build.value = d.build || '';
+    const shared = h('input', { type: 'text', value: (d.shared || []).join(', '), placeholder: '.env, storage' });
+    const auto = h('input', { type: 'checkbox', checked: d.connected ? d.auto : true });
+    const preset = (w, b, sh) => { web.value = w; build.value = b; shared.value = sh; };
+    return h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.show(null);
+      try {
+        draw(await api('PUT', `/api/sites/${site.id}/deploy`, { repo: repo.value, branch: branch.value, webDir: web.value, build: build.value,
+          shared: shared.value.split(',').map((x) => x.trim()).filter(Boolean), auto: auto.checked }));
+        toast('Saved');
+      } catch (e2) { err.show(e2); }
+    } },
+    field('Repository', repo, 'The SSH address (git@...) works for private repositories, with the deploy key shown after saving. Public ones can use https://.'),
+    field('Branch', branch),
+    h('div', { class: 'row small' }, 'Quick settings:',
+      h('button', { type: 'button', class: 'link', onclick: () => preset('public', 'composer install --no-dev --optimize-autoloader\nphp artisan migrate --force', '.env, storage') }, 'Laravel'),
+      h('button', { type: 'button', class: 'link', onclick: () => preset('', '', 'wp-content/uploads, wp-config.php') }, 'WordPress'),
+      h('button', { type: 'button', class: 'link', onclick: () => preset('dist', 'npm ci\nnpm run build', '') }, 'Built front-end (dist)'),
+      h('button', { type: 'button', class: 'link', onclick: () => preset('', '', '') }, 'Plain files')),
+    field('Folder the site serves', web, 'Inside the repository, such as public (Laravel) or dist (a built front-end).'),
+    field('Build commands', build, `Run in the new release, one per line, as the site's own user (${site.sysUser}). The deploy stops if one fails, and the site isn't changed.`),
+    field('Kept between deploys', shared, 'Files and folders that aren\'t in Git and must survive each deploy, such as .env or uploads.'),
+    h('label', { class: 'small' }, auto, ' Deploy when the branch gets a push (needs the webhook below)'),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, d.connected ? 'Save' : 'Connect the repository')));
+  };
+
+  const draw = (d) => {
+    if (!d.connected) {
+      body.replaceChildren(h('p', { class: 'small' }, 'Deploy this site from GitHub, GitLab, Gitea or any Git server. Each deploy goes into its own release folder and switches over in one step, so visitors never see a half-finished site, and you can roll back with one click.'),
+        manage ? h('details', {}, h('summary', {}, 'Connect a repository'), settingsForm(d)) : h('p', { class: 'small muted' }, 'Someone who manages this site can connect it.'));
+      return;
+    }
+    const last = (d.history || [])[0];
+    const rel = d.releases || { list: [], current: '' };
+    body.replaceChildren(
+      h('p', {}, h('span', { class: 'mono' }, d.repo), ' · ', h('strong', {}, d.branch), d.webDir ? ` · serves ${d.webDir}/` : '',
+        last ? h('div', { class: 'small muted' }, last.ok ? h('span', { class: 'badge good' }, 'Live') : h('span', { class: 'badge bad' }, 'Last deploy failed'),
+          ` ${(last.commit || '').slice(0, 7)} ${last.message || ''} · ${ago(last.finished || last.started)} by ${last.by}`) : h('div', { class: 'small muted' }, 'Not deployed yet.')),
+      deploy ? h('button', { class: 'primary', onclick: async () => {
+        err.show(null);
+        try { const r = await api('POST', `/api/sites/${site.id}/deploy`, {}); await runJob(r.job, `Deploying ${site.domain}`); } catch (e) { err.show(e); }
+        reload();
+      } }, 'Deploy now') : null,
+      last && !last.ok && last.error ? h('div', { class: 'notice bad small' }, last.error) : null,
+      manage && d.publicKey ? h('details', {}, h('summary', {}, 'Deploy key (for private repositories)'),
+        h('p', { class: 'small' }, 'Add this key to the repository so this server can read it. On GitHub: the repository\'s Settings, Deploy keys, Add deploy key. Leave "Allow write access" off.'),
+        h('div', { class: 'row' }, h('span', { class: 'mono small', style: 'word-break:break-all' }, d.publicKey), copyButton(d.publicKey))) : null,
+      manage && d.webhookUrl ? h('details', {}, h('summary', {}, 'Deploy on every push (webhook)'),
+        h('p', { class: 'small' }, 'On GitHub: the repository\'s Settings, Webhooks, Add webhook. Use these values, content type application/json, and just the push event. Because this panel\'s certificate is self-signed for now, choose "Disable SSL verification"; the secret still proves each request is genuine.'),
+        h('table', {}, h('tbody', {},
+          h('tr', {}, h('th', {}, 'Payload URL'), h('td', {}, h('span', { class: 'mono small' }, d.webhookUrl), ' ', copyButton(d.webhookUrl))),
+          h('tr', {}, h('th', {}, 'Secret'), h('td', {}, h('span', { class: 'mono small' }, d.webhookSecret), ' ', copyButton(d.webhookSecret))))),
+        h('p', { class: 'small muted' }, 'GitLab: Settings, Webhooks, with the secret as the "Secret token". Gitea and Forgejo: Settings, Webhooks. GitHub must be able to reach this panel; if it\'s only open to Tailscale, deploy from CI with an API token instead.')) : null,
+      deploy && rel.list.length > 1 ? h('details', {}, h('summary', {}, 'Releases and rollback'),
+        h('table', {}, h('tbody', {}, rel.list.map((name) => h('tr', {}, h('td', { class: 'mono small' }, name === 'before-git' ? 'before Git (the files from before)' : name),
+          h('td', {}, name === rel.current ? h('span', { class: 'badge good' }, 'Live') : h('button', { class: 'link', onclick: async () => {
+            if (!(await confirmBox(`Roll back to ${name}?`, 'The site switches to that release at once. You can switch again any time.', 'Roll back'))) return;
+            try { draw(await api('POST', `/api/sites/${site.id}/deploy/rollback`, { release: name })); toast('Switched'); } catch (e) { err.show(e); }
+          } }, 'Use this one'))))))) : null,
+      (d.history || []).length ? h('details', {}, h('summary', {}, 'Recent deploys'),
+        h('table', {}, h('tbody', {}, d.history.map((x) => h('tr', {}, h('td', { class: 'small' }, fmtDate(x.started)), h('td', { class: 'small' }, x.by),
+          h('td', { class: 'small' }, x.ok ? h('span', { class: 'badge good' }, 'OK') : h('span', { class: 'badge bad' }, 'Failed')),
+          h('td', { class: 'small' }, (x.commit || '').slice(0, 7), ' ', x.message || x.error || '')))))) : null,
+      manage ? h('details', {}, h('summary', {}, 'Change settings'), settingsForm(d),
+        h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+          if (!(await confirmBox('Disconnect the repository?', 'The site keeps serving its current files. Deploys and the webhook stop.', 'Disconnect', true))) return;
+          try { draw(await api('DELETE', `/api/sites/${site.id}/deploy`)); } catch (e) { err.show(e); }
+        } }, 'Disconnect')) : null);
+  };
+  reload();
+  return card;
+}
+
+// sftpCard lets people upload a site's files with FileZilla, WinSCP or any
+// SFTP app. A new password is shown once.
+function sftpCard(site, manage) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Upload files (SFTP)'));
+  const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));
+  const err = errorBox();
+  card.append(body, err);
+  const showPassword = (st) => {
+    const close = modal([h('h2', {}, 'SFTP sign-in'),
+      h('p', { class: 'small' }, 'Save the password now: it isn\'t shown again. You can always make a new one.'),
+      h('table', {}, h('tbody', {}, [['Host', st.host], ['Port', String(st.port)], ['Username', st.user], ['Password', st.password]].map(([k, v]) =>
+        h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', k === 'Password' || k === 'Username' ? copyButton(v) : null))))),
+      h('p', { class: 'small muted' }, 'If the domain doesn\'t point here yet, use the server\'s IP address as the host.'),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => close() }, 'Done'))], { canClose: () => false });
+  };
+  const draw = (st) => {
+    if (!st.enabled) {
+      body.replaceChildren(h('p', { class: 'small' }, 'Upload and edit this site\'s files with an app such as FileZilla or WinSCP. You can only reach this site\'s folder, and there\'s no shell.'),
+        manage ? h('button', { class: 'primary', onclick: async () => {
+          err.show(null);
+          try { const r = await api('POST', `/api/sites/${site.id}/sftp`, {}); draw(r); showPassword(r); } catch (e) { err.show(e); }
+        } }, 'Turn on SFTP') : h('p', { class: 'small muted' }, 'Someone who manages this site can turn it on.'));
+      return;
+    }
+    const key = h('textarea', { rows: 2, placeholder: 'ssh-ed25519 AAAA... you@laptop', spellcheck: 'false' });
+    body.replaceChildren(
+      h('table', {}, h('tbody', {},
+        h('tr', {}, h('th', {}, 'Host'), h('td', {}, h('span', { class: 'mono' }, st.host))),
+        h('tr', {}, h('th', {}, 'Port'), h('td', {}, h('span', { class: 'mono' }, String(st.port)))),
+        h('tr', {}, h('th', {}, 'Username'), h('td', {}, h('span', { class: 'mono' }, st.user), ' ', copyButton(st.user))),
+        h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, st.folder), h('div', { class: 'small muted' }, 'Put the site\'s files in public. It opens here when you connect.'))),
+        st.keys.length ? h('tr', {}, h('th', {}, 'SSH keys'), h('td', {}, st.keys.map((k) => h('div', { class: 'mono small' }, k)))) : null)),
+      manage ? h('div', { class: 'row' },
+        h('button', { onclick: async () => {
+          if (!(await confirmBox('Make a new SFTP password?', 'The old password stops working at once.', 'Make a new password'))) return;
+          try { const r = await api('POST', `/api/sites/${site.id}/sftp`, { newPassword: true }); draw(r); showPassword(r); } catch (e) { err.show(e); }
+        } }, 'New password'),
+        h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+          if (!(await confirmBox('Turn off SFTP?', 'Nobody can sign in over SFTP for this site until it\'s turned on again. Its SSH keys are removed.', 'Turn off', true))) return;
+          try { draw(await api('DELETE', `/api/sites/${site.id}/sftp`)); toast('SFTP turned off'); } catch (e) { err.show(e); }
+        } }, 'Turn off')) : null,
+      manage ? h('details', {}, h('summary', {}, 'Sign in with an SSH key instead'),
+        field('Public key', key, 'Paste the contents of your .pub file. Keys are safer than passwords.'),
+        h('button', { onclick: async () => {
+          err.show(null);
+          try { draw(await api('POST', `/api/sites/${site.id}/sftp`, { key: key.value.trim() })); toast('Key added'); } catch (e) { err.show(e); }
+        } }, 'Add key')) : null);
+  };
+  api('GET', `/api/sites/${site.id}/sftp`).then(draw).catch(() => card.remove());
+  return card;
+}
+
 // shareCard shows a site's temporary public link, loading after the page.
 function shareCard(site, manage) {
   const admin = state.me.role === 'owner' || state.me.role === 'admin';
@@ -904,21 +1119,30 @@ function cloudNote(status) {
 
 // ---------------------------------------------------------------- doctor and activity
 
+// checkList draws Doctor-style findings, worst first.
+function checkList(checks) {
+  const order = { bad: 0, warn: 1, ok: 2 };
+  return checks.slice().sort((a, b) => order[a.level] - order[b.level]).map((c) => h('div', { class: 'spread', style: 'padding:.55rem 0;border-bottom:1px solid var(--border)' },
+    h('div', {}, h('strong', {}, c.title), c.detail ? h('div', { class: 'small muted' }, c.detail) : null, c.fix && c.level !== 'ok' ? h('div', { class: 'small' }, c.fix) : null),
+    h('span', { class: `badge ${c.level === 'ok' ? 'good' : c.level}` }, c.level === 'ok' ? 'OK' : c.level === 'warn' ? 'Check' : 'Fix')));
+}
+
 async function doctorView() {
   const checks = await api('GET', '/api/doctor');
-  const order = { bad: 0, warn: 1, ok: 2 };
-  checks.sort((a, b) => order[a.level] - order[b.level]);
+  const mailBody = h('div', {}, h('p', { class: 'small' }, 'Can this server send email that arrives, such as WordPress password resets and contact forms? This check asks a few outside services: OpenDNS (for this server\'s public address), Gmail\'s mail server and three spam blocklists.'),
+    h('button', { onclick: async () => {
+      try { mailBody.replaceChildren(...checkList(await api('POST', '/api/doctor/mail', {}))); } catch (e) { mailBody.append(h('div', { class: 'notice bad' }, e.message)); }
+    } }, 'Check email sending'));
   return h('div', {}, pageTop('Doctor', 'A check-up of this server, with the fix for each problem.', h('button', { onclick: () => render() }, 'Check again')),
-    h('div', { class: 'card' }, checks.map((c) => h('div', { class: 'spread', style: 'padding:.55rem 0;border-bottom:1px solid var(--border)' },
-      h('div', {}, h('strong', {}, c.title), c.detail ? h('div', { class: 'small muted' }, c.detail) : null, c.fix && c.level !== 'ok' ? h('div', { class: 'small' }, c.fix) : null),
-      h('span', { class: `badge ${c.level === 'ok' ? 'good' : c.level}` }, c.level === 'ok' ? 'OK' : c.level === 'warn' ? 'Check' : 'Fix')))));
+    h('div', { class: 'card' }, checkList(checks)),
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Email'), mailBody));
 }
 
 // What each logged action means, in plain words. Unknown ones show as they are.
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'security.unban': 'Unbanned an address', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
   'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
   'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
   'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',

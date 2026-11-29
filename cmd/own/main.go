@@ -37,6 +37,7 @@ func usage() {
 Usage:
   sudo own status          show the panel's address and the server's health
   sudo own setup-link      print a new one-time link to finish setup in the browser
+  sudo own update [vX.Y.Z] update Project OWN to the latest release (or the one given)
   own version              print the version
 
 Run by systemd:
@@ -67,6 +68,8 @@ func main() {
 		err = helperRun(ctx, os.Args[2:])
 	case "setup-link":
 		err = setupLink()
+	case "update":
+		err = update(ctx, os.Args[2:])
 	case "status":
 		err = status()
 	case "help", "--help", "-h":
@@ -240,6 +243,43 @@ func helperRun(ctx context.Context, args []string) error {
 		b, _ := json.MarshalIndent(v, "", "  ")
 		fmt.Println(string(b))
 	}
+	if !resp.OK {
+		return fmt.Errorf("%s", resp.Error)
+	}
+	return nil
+}
+
+// update installs the latest release (or the one given) from the server's
+// own command line, the same way the panel's Update button does.
+func update(ctx context.Context, args []string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	tag := ""
+	if len(args) > 0 {
+		tag = args[0]
+		if !strings.HasPrefix(tag, "v") {
+			tag = "v" + tag
+		}
+	} else {
+		resp := helper.Dispatch(ctx, helper.Request{Action: "self.check"})
+		if !resp.OK {
+			return fmt.Errorf("%s", resp.Error)
+		}
+		var rel helper.Release
+		json.Unmarshal(resp.Result, &rel)
+		if strings.TrimPrefix(rel.Tag, "v") == Version {
+			fmt.Println("Project OWN", Version, "is the latest release.")
+			return nil
+		}
+		tag = rel.Tag
+		fmt.Printf("Updating Project OWN %s to %s\n", Version, tag)
+	}
+	b, _ := json.Marshal(map[string]string{"tag": tag})
+	resp := helper.Dispatch(ctx, helper.Request{Action: "self.update", Args: b})
+	fmt.Print(resp.Log)
 	if !resp.OK {
 		return fmt.Errorf("%s", resp.Error)
 	}

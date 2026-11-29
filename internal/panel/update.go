@@ -1,0 +1,146 @@
+package panel
+
+// Updating Project OWN from the panel. GitHub is only contacted when someone
+// clicks "Check for updates", or daily if they turned that on.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/store"
+)
+
+type updateCache struct {
+	mu      sync.Mutex
+	latest  *helper.Release
+	checked time.Time // last successful check
+	lastTry time.Time // last daily attempt, so a failing check isn't retried every minute
+}
+
+// newerVersion reports whether release tag b is newer than version a
+// ("0.1.2", "v0.2.0"; anything after a dash is a pre-release, older than
+// the same version without one).
+func newerVersion(a, b string) bool {
+	pa, preA := splitVersion(a)
+	pb, preB := splitVersion(b)
+	for i := 0; i < 3; i++ {
+		if pa[i] != pb[i] {
+			return pb[i] > pa[i]
+		}
+	}
+	return preA != "" && preB == "" // 0.2.0-test < 0.2.0
+}
+
+func splitVersion(v string) ([3]int, string) {
+	var out [3]int
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	v, pre, _ := strings.Cut(v, "-")
+	for i, part := range strings.SplitN(v, ".", 3) {
+		out[i], _ = strconv.Atoi(part)
+	}
+	return out, pre
+}
+
+func (s *Server) updateView() map[string]any {
+	s.updates.mu.Lock()
+	defer s.updates.mu.Unlock()
+	var auto bool
+	s.store.View(func(st *store.State) { auto = st.Settings.AutoUpdateCheck })
+	out := map[string]any{"current": s.cfg.Version, "autoCheck": auto}
+	if s.updates.latest != nil {
+		out["latest"] = s.updates.latest
+		out["checkedAt"] = s.updates.checked
+		out["newer"] = newerVersion(s.cfg.Version, s.updates.latest.Tag)
+	}
+	return out
+}
+
+func (s *Server) getUpdate(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	return s.updateView(), nil
+}
+
+func (s *Server) checkUpdate(ctx context.Context) error {
+	resp, err := s.call(ctx, nil, "self.check", nil)
+	if err != nil {
+		return err
+	}
+	var rel helper.Release
+	if err := json.Unmarshal(resp.Result, &rel); err != nil {
+		return err
+	}
+	s.updates.mu.Lock()
+	s.updates.latest, s.updates.checked = &rel, time.Now()
+	s.updates.mu.Unlock()
+	return nil
+}
+
+func (s *Server) postUpdateCheck(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	if err := s.checkUpdate(ctx); err != nil {
+		return nil, err
+	}
+	return s.updateView(), nil
+}
+
+func (s *Server) setUpdateSettings(r *http.Request, p *principal) (any, error) {
+	if !p.isOwner() {
+		return nil, errNotAllowed
+	}
+	var a struct {
+		AutoCheck bool `json:"autoCheck"`
+	}
+	if err := decodeBody(r, &a); err != nil {
+		return nil, err
+	}
+	err := s.store.Update(func(st *store.State) error { st.Settings.AutoUpdateCheck = a.AutoCheck; return nil })
+	s.audited(r, p, "update.settings", map[bool]string{true: "check daily", false: "check by hand"}[a.AutoCheck], err)
+	return s.updateView(), err
+}
+
+func (s *Server) postUpdate(r *http.Request, p *principal) (any, error) {
+	if !p.isOwner() {
+		return nil, errNotAllowed
+	}
+	var a struct {
+		Tag string `json:"tag"`
+	}
+	if err := decodeBody(r, &a); err != nil {
+		return nil, err
+	}
+	j := s.startJob("Update to "+a.Tag, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		_, err := s.call(ctx, j, "self.update", map[string]string{"tag": a.Tag})
+		s.audited(r, p, "update.install", a.Tag, err)
+		return nil, err
+	})
+	return map[string]string{"job": j.ID}, nil
+}
+
+// dailyUpdateCheck runs from the scheduler when the owner turned it on.
+func (s *Server) dailyUpdateCheck(ctx context.Context) {
+	var auto bool
+	s.store.View(func(st *store.State) { auto = st.Settings.AutoUpdateCheck })
+	s.updates.mu.Lock()
+	due := auto && time.Since(s.updates.lastTry) > 24*time.Hour
+	if due {
+		s.updates.lastTry = time.Now()
+	}
+	s.updates.mu.Unlock()
+	if due {
+		c, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		s.checkUpdate(c)
+	}
+}

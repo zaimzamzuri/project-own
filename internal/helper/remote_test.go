@@ -88,3 +88,37 @@ func TestOtherFirewall(t *testing.T) {
 		t.Error("undo doesn't restore the other firewall")
 	}
 }
+
+func TestFail2banConfig(t *testing.T) {
+	c := F2BJailConf(8443, []int{22, 2222}, []string{"/srv/own/sites/a.test/logs/access.log"})
+	for _, want := range []string{"banaction = nftables-multiport", "[sshd]\nenabled = true\nbackend = systemd\nport = 22,2222",
+		"[own-panel]", "port = 8443", "ignoreip = 127.0.0.1/8 ::1 100.64.0.0/10", f2bPlaceholder, "/srv/own/sites/a.test/logs/access.log"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("jail config lacks %q:\n%s", want, c)
+		}
+	}
+	out := "Status for the jail: sshd\n|- Filter\n|  |- Currently failed:\t2\n|  |- Total failed:\t40\n|  `- Journal matches:\t_SYSTEMD_UNIT=sshd.service + _COMM=sshd\n`- Actions\n   |- Currently banned:\t2\n   |- Total banned:\t7\n   `- Banned IP list:\t203.0.113.9 2001:db8::5 not-an-ip\n"
+	j := parseJailStatus("sshd", out)
+	if j.Total != 7 || strings.Join(j.Banned, " ") != "203.0.113.9 2001:db8::5" {
+		t.Errorf("parsed %+v", j)
+	}
+}
+
+func TestSFTPInputs(t *testing.T) {
+	for _, ok := range []string{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl me@laptop",
+		"ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDQUkk/4UOx/sSWD/xZBdP3DDLIo5ZwzArdoS0nJMiPfXtrC4JJBziRjQ6KfaP6cvfz1o6"} {
+		if !sshKeyRe.MatchString(ok) {
+			t.Errorf("key refused: %.30s", ok)
+		}
+	}
+	for _, bad := range []string{"", "hello", "ssh-ed25519 AAAA\ncommand=\"rm -rf /\" ssh-ed25519 AAAAC3Nza",
+		`command="sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl`,
+		"ssh-dss AAAAB3NzaC1kc3MAAACBAP1/U4EddRIpUt9KnC7s5Of2EbdSPO9EAMMeP4C2USZpRV1AIlH7WT2NWPq"} {
+		if sshKeyRe.MatchString(bad) {
+			t.Errorf("bad key accepted: %.40q", bad)
+		}
+	}
+	if !strings.HasSuffix(strings.TrimSpace(sftpConfText), "Match all") || !strings.Contains(sftpConfText, "ForceCommand internal-sftp") {
+		t.Error("SFTP config must force SFTP and end its Match block")
+	}
+}

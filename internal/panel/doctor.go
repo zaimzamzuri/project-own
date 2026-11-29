@@ -85,6 +85,12 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		sort.Strings(running)
 		add(Check{ID: "services", Level: "ok", Title: "Services running", Detail: strings.Join(running, ", ")})
 	}
+	if u := s.updateView(); u["newer"] == true {
+		rel := u["latest"].(*helper.Release)
+		add(Check{ID: "update", Level: "warn", Title: "Project OWN " + rel.Tag + " is out",
+			Detail: "This server runs " + s.cfg.Version + ".",
+			Fix:    "Open the Dashboard and click Update. Your sites keep running while it updates."})
+	}
 	if si.RebootNeeded {
 		add(Check{ID: "reboot", Level: "warn", Title: "A restart is needed to finish security updates",
 			Fix: "Restart the server at a quiet time."})

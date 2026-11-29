@@ -226,6 +226,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		})
 		s.audited(r, p, "site.create", a.Domain, err)
 		if err == nil {
+			s.refreshSecurity(ctx, nil)
 			j.logf("%s is ready. Point its DNS at this server, then it can get a free certificate.", a.Domain)
 		}
 		return result, err
@@ -316,6 +317,8 @@ func (s *Server) deleteSite(r *http.Request, p *principal) (any, error) {
 		return nil, err
 	}
 	s.call(ctx, nil, "share.stop", map[string]string{"site": site.ID}) // a share link would only show an error now
+	s.call(ctx, nil, "sftp.disable", map[string]any{"site": toOLS(site)})
+	defer s.refreshSecurity(context.Background(), nil)
 	var res struct {
 		Trash string `json:"trash"`
 	}

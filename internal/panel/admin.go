@@ -413,6 +413,7 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 		s.audited(r, p, "pkg.install", strings.Join(a.Names, ","), err)
 		if err == nil {
 			s.refreshFirewall(ctx, j)
+			s.refreshSecurity(ctx, j)
 			j.logf("Installed and ready: %s", titles(a.Names))
 		}
 		return nil, err

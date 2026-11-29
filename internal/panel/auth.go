@@ -3,7 +3,9 @@ package panel
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -465,6 +467,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	a.Username = trimLower(a.Username)
 	ip := clientIP(r)
 	if !s.limiter.allow(ip, a.Username) {
+		logFailedSignIn(ip, a.Username) // being slowed down is itself a sign of guessing
 		return nil, errf(http.StatusTooManyRequests, "too many sign-in attempts; wait a minute and try again")
 	}
 	var u store.User
@@ -477,6 +480,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	fail := func(reason string) (any, error) {
 		s.limiter.failed(a.Username)
 		s.audit.Add(store.Entry{Actor: a.Username, Via: "panel", Action: "login", IP: ip, OK: false, Detail: reason})
+		logFailedSignIn(ip, a.Username)
 		return nil, errf(http.StatusUnauthorized, "that username or password isn't right")
 	}
 	if !found || u.Disabled {
@@ -503,6 +507,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err != nil {
 			s.limiter.failed(a.Username)
 			s.audit.Add(store.Entry{Actor: a.Username, Via: "panel", Action: "login", IP: ip, OK: false, Detail: "wrong code"})
+			logFailedSignIn(ip, a.Username)
 			return nil, err
 		}
 	} else if u.Role == store.RoleOwner || u.Role == store.RoleAdmin {
@@ -618,4 +623,17 @@ func (s *Server) totpVerify(r *http.Request, p *principal) (any, error) {
 		s.sessions.clearPending(c.Value)
 	}
 	return nil, nil
+}
+
+// logFailedSignIn writes one line to the journal for each failed sign-in,
+// for fail2ban to read. The address comes first and the typed username last
+// (quoted), so a username can't make the line name someone else's address.
+func logFailedSignIn(ip, username string) {
+	if net.ParseIP(ip) == nil {
+		return
+	}
+	if len(username) > 64 {
+		username = username[:64]
+	}
+	fmt.Fprintf(os.Stderr, "failed sign-in from %s for user %q\n", ip, username)
 }

@@ -3,6 +3,9 @@ package panel
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,6 +30,7 @@ type fakeHelper struct {
 	mu     sync.Mutex
 	calls  []string
 	shares []helper.Share
+	sftpOn bool
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -62,6 +66,29 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.shares = append(f.shares, sh)
 		f.mu.Unlock()
 		res = sh
+	case "deploy.key":
+		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own deploy"}
+	case "deploy.run":
+		res = helper.DeployResult{Release: "20261129-120000", Commit: "abc123", Message: "first", Author: "me"}
+	case "deploy.releases":
+		res = helper.Releases{Current: "20261129-120000", List: []string{"20261129-120000"}}
+	case "sftp.status":
+		f.mu.Lock()
+		on := f.sftpOn
+		f.mu.Unlock()
+		res = helper.SFTPStatus{Enabled: on, User: "own_x", Port: 22, Keys: []string{}}
+	case "sftp.enable":
+		f.mu.Lock()
+		f.sftpOn = true
+		f.mu.Unlock()
+	case "sftp.disable":
+		f.mu.Lock()
+		f.sftpOn = false
+		f.mu.Unlock()
+	case "security.status":
+		res = helper.SecurityStatus{Fail2ban: true, Running: true, Jails: []helper.Jail{{Name: "sshd", Banned: []string{"203.0.113.9"}, Total: 3}}}
+	case "self.check":
+		res = helper.Release{Tag: "v9.9.9", URL: "https://example.com/r", Notes: "new things"}
 	case "share.stop":
 		f.mu.Lock()
 		f.shares = nil
@@ -564,4 +591,211 @@ func TestScheduledBackupSkipsAfterManualOne(t *testing.T) {
 	if got := count() - before; got != 1 {
 		t.Fatalf("due backup ran %d times, want 1", got)
 	}
+}
+
+func TestNewerVersion(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"0.1.1", "v0.1.2", true}, {"0.1.2", "v0.1.2", false}, {"0.2.0", "v0.1.9", false},
+		{"0.9.0", "v0.10.0", true}, {"0.1.0-test", "v0.1.0", true}, {"0.1.0", "v0.1.0-rc.1", false},
+		{"1.0.0", "v0.99.99", false}, {"0.1.0-dev", "v0.2.0", true},
+	}
+	for _, c := range cases {
+		if got := newerVersion(c.a, c.b); got != c.want {
+			t.Errorf("newerVersion(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestUpdates(t *testing.T) {
+	_, fh, ts, owner := setup(t)
+	u := owner.must("GET", "/api/update", nil, 200)
+	if u["current"] != "test" || u["latest"] != nil {
+		t.Fatalf("update view before any check = %v", u)
+	}
+	if fh.saw("self.check") {
+		t.Fatal("GitHub was asked without anyone clicking")
+	}
+	u = owner.must("POST", "/api/update/check", nil, 200)
+	if u["newer"] != true || u["latest"].(map[string]any)["tag"] != "v9.9.9" {
+		t.Fatalf("after check = %v", u)
+	}
+	owner.must("PUT", "/api/update/settings", map[string]bool{"autoCheck": true}, 200)
+	out := owner.must("POST", "/api/update", map[string]string{"tag": "v9.9.9"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	if !fh.saw("self.update") {
+		t.Error("helper never asked to update")
+	}
+	// members can't see or install updates
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("GET", "/api/update", nil, 403)
+	mem.must("POST", "/api/update/check", nil, 403)
+	mem.must("POST", "/api/update", map[string]string{"tag": "v9.9.9"}, 403)
+}
+
+func TestSecurity(t *testing.T) {
+	_, fh, ts, owner := setup(t)
+	sec := owner.must("GET", "/api/security", nil, 200)
+	if jails := sec["jails"].([]any); len(jails) != 1 {
+		t.Fatalf("security = %v", sec)
+	}
+	owner.must("POST", "/api/security/unban", map[string]string{"ip": "203.0.113.9"}, 200)
+	if !fh.saw("security.unban") {
+		t.Error("helper never asked to unban")
+	}
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("GET", "/api/security", nil, 403)
+	mem.must("POST", "/api/security/unban", map[string]string{"ip": "203.0.113.9"}, 403)
+}
+
+func TestSFTP(t *testing.T) {
+	_, fh, ts, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "files.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	st := owner.must("GET", "/api/sites/"+id+"/sftp", nil, 200)
+	if st["enabled"] != false || st["host"] != "files.example.com" {
+		t.Fatalf("sftp before = %v", st)
+	}
+	on := owner.must("POST", "/api/sites/"+id+"/sftp", map[string]any{}, 200)
+	if pw, _ := on["password"].(string); len(pw) < 20 || on["enabled"] != true {
+		t.Fatalf("turning SFTP on gave %v", on)
+	}
+	// adding a key doesn't make a new password
+	if k := owner.must("POST", "/api/sites/"+id+"/sftp", map[string]any{"key": "ssh-ed25519 AAAA"}, 200); k["password"] != nil {
+		t.Fatal("adding a key changed the password")
+	}
+	if again := owner.must("POST", "/api/sites/"+id+"/sftp", map[string]any{"newPassword": true}, 200); again["password"] == nil {
+		t.Fatal("no new password")
+	}
+	// passwords never reach the activity log
+	for _, e := range owner.auditFor(t) {
+		if strings.Contains(e, on["password"].(string)) {
+			t.Fatal("SFTP password in the activity log")
+		}
+	}
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member", "sites": map[string]string{id: "view"}}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("GET", "/api/sites/"+id+"/sftp", nil, 200)
+	mem.must("POST", "/api/sites/"+id+"/sftp", map[string]any{"newPassword": true}, 403)
+	mem.must("DELETE", "/api/sites/"+id+"/sftp", nil, 403)
+	owner.must("DELETE", "/api/sites/"+id+"/sftp", nil, 200)
+	if !fh.saw("sftp.disable") {
+		t.Error("helper never asked to turn SFTP off")
+	}
+}
+
+// auditFor returns the activity log entries as raw JSON strings.
+func (c *client) auditFor(t *testing.T) []string {
+	out := c.must("GET", "/api/audit", nil, 200)
+	var lines []string
+	for _, e := range out["list"].([]any) {
+		b, _ := json.Marshal(e)
+		lines = append(lines, string(b))
+	}
+	return lines
+}
+
+func TestDeployAPIAndWebhook(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "app.example.com", "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	if d := owner.must("GET", "/api/sites/"+id+"/deploy", nil, 200); d["connected"] != false {
+		t.Fatalf("deploy before connecting = %v", d)
+	}
+	owner.must("POST", "/api/sites/"+id+"/deploy", nil, 409) // nothing connected yet
+	owner.must("PUT", "/api/sites/"+id+"/deploy", map[string]any{"repo": "https://user:pw@github.com/me/app.git"}, 400)
+	d := owner.must("PUT", "/api/sites/"+id+"/deploy", map[string]any{"repo": "git@github.com:me/app.git", "branch": "main",
+		"webDir": "/public/", "build": "composer install --no-dev", "shared": []string{".env", " storage/ "}, "auto": true}, 200)
+	if d["webDir"] != "public" || d["webhookSecret"] == "" || d["webhookUrl"] == nil {
+		t.Fatalf("deploy settings = %v", d)
+	}
+	secret := d["webhookSecret"].(string)
+	j := owner.must("POST", "/api/sites/"+id+"/deploy", nil, 200)
+	waitJob(t, owner, j["job"].(string))
+	if !fh.saw("deploy.run") {
+		t.Fatal("helper never asked to deploy")
+	}
+	var hist []store.DeployRun
+	s.store.View(func(st *store.State) { hist = st.DeployFor(id).History })
+	if len(hist) != 1 || !hist[0].OK || hist[0].By != "boss" {
+		t.Fatalf("history = %+v", hist)
+	}
+
+	hook := func(headers map[string]string, body string) int {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/hooks/deploy/"+id, strings.NewReader(body))
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	sign := func(body string) string {
+		m := hmac.New(sha256.New, []byte(secret))
+		m.Write([]byte(body))
+		return "sha256=" + hex.EncodeToString(m.Sum(nil))
+	}
+	push := `{"ref":"refs/heads/main"}`
+	if c := hook(map[string]string{"X-Hub-Signature-256": sign("other body")}, push); c != 403 {
+		t.Fatalf("badly signed webhook got %d", c)
+	}
+	if c := hook(map[string]string{}, push); c != 403 {
+		t.Fatalf("unsigned webhook got %d", c)
+	}
+	if c := hook(map[string]string{"X-Gitlab-Token": "wrong"}, push); c != 403 {
+		t.Fatalf("wrong GitLab token got %d", c)
+	}
+	if c := hook(map[string]string{"X-Hub-Signature-256": sign(push), "X-GitHub-Event": "ping"}, push); c != 200 {
+		t.Fatalf("ping got %d", c)
+	}
+	other := `{"ref":"refs/heads/dev"}`
+	if c := hook(map[string]string{"X-Hub-Signature-256": sign(other)}, other); c != 200 {
+		t.Fatalf("push to another branch got %d", c)
+	}
+	if c := hook(map[string]string{"X-Hub-Signature-256": sign(push)}, push); c != 200 {
+		t.Fatalf("good GitHub webhook got %d", c)
+	}
+	if c := hook(map[string]string{"X-Gitlab-Token": secret}, push); c != 200 {
+		t.Fatalf("good GitLab webhook got %d", c)
+	}
+	time.Sleep(200 * time.Millisecond)
+	s.store.View(func(st *store.State) { hist = st.DeployFor(id).History })
+	if len(hist) < 2 || hist[0].By != "push" {
+		t.Fatalf("webhook deploys not recorded: %+v", hist)
+	}
+	owner.must("POST", "/api/sites/"+id+"/deploy/rollback", map[string]string{"release": "20261129-120000"}, 200)
+	if !fh.saw("deploy.switch") {
+		t.Error("rollback never reached the helper")
+	}
+	// a member who can only view can't deploy or see the secret
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member", "sites": map[string]string{id: "view"}}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	if v := mem.must("GET", "/api/sites/"+id+"/deploy", nil, 200); v["webhookSecret"] != nil {
+		t.Fatal("a viewer can see the webhook secret")
+	}
+	mem.must("POST", "/api/sites/"+id+"/deploy", nil, 403)
+	mem.must("PUT", "/api/sites/"+id+"/deploy", map[string]any{"repo": "git@github.com:me/x.git"}, 403)
+	// a deploy-level API token can deploy (for CI)
+	tok := owner.must("POST", "/api/tokens", map[string]any{"name": "ci", "sites": map[string]string{id: "deploy"}}, 200)
+	ci := newClient(t, ts.URL)
+	ci.auth = tok["token"].(string)
+	ci.must("POST", "/api/sites/"+id+"/deploy", nil, 200)
+	ci.must("PUT", "/api/sites/"+id+"/deploy", map[string]any{"repo": "git@github.com:me/x.git"}, 403)
 }

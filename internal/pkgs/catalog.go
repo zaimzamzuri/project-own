@@ -14,7 +14,7 @@ type Package struct {
 	Name     string   `json:"name"`
 	Title    string   `json:"title"`
 	Purpose  string   `json:"purpose"`
-	Group    string   `json:"group"` // web, php, database, cache, backup, access
+	Group    string   `json:"group"` // web, php, database, cache, backup, security, access
 	Apt      []string `json:"-"`
 	Optional []string `json:"-"` // installed only if the repository has them
 	// Alt and AltServices stand in for Apt and Services on systems that
@@ -73,6 +73,13 @@ var catalog = map[string]*Package{
 		Alt: []string{"redis-server"}, AltServices: []string{"redis-server"}, AltTitle: "Redis",
 		MemoryMB: 15, DiskMB: 10,
 	},
+	"fail2ban": {
+		Name: "fail2ban", Title: "fail2ban", Group: "security",
+		Purpose:  "Bans addresses that keep guessing passwords: SSH, this panel's sign-in and WordPress login pages. The server itself and your own Tailscale devices are never banned.",
+		Apt:      []string{"fail2ban", "python3-systemd"},
+		Services: []string{"fail2ban"},
+		MemoryMB: 40, DiskMB: 15,
+	},
 	"tailscale": {
 		Name: "tailscale", Title: "Tailscale", Group: "access",
 		Purpose:  "Reach this server and its panel from your own laptop and phone, from anywhere, without opening ports. Free for personal use.",
@@ -121,7 +128,7 @@ func All() []*Package {
 	for _, p := range catalog {
 		out = append(out, p)
 	}
-	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "access": 5}
+	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "security": 5, "access": 6}
 	sort.Slice(out, func(i, j int) bool {
 		if order[out[i].Group] != order[out[j].Group] {
 			return order[out[i].Group] < order[out[j].Group]

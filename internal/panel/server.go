@@ -57,6 +57,7 @@ type Server struct {
 	sessions *sessionStore
 	limiter  *loginLimiter
 	jobs     *jobStore
+	updates  updateCache
 	setupMu  sync.Mutex
 	setups   map[string]time.Time // setup cookie hash -> expiry
 }
