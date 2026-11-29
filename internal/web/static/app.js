@@ -669,9 +669,55 @@ async function siteView(id) {
     } }, 'Move to bin')) : null;
   const files = site.kind !== 'proxy'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
-    site.kind === 'node' || site.kind === 'python' ? appCard(site, err) : null,
+    site.kind === 'node' || site.kind === 'python' ? appCard(site, err) : null, manage ? logsCard(site) : null,
     files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
+}
+
+// logsCard shows the end of a site's logs: where to look first when it
+// shows an error page.
+function logsCard(site) {
+  const kinds = [['error', 'Errors']];
+  if (site.kind === 'php') kinds.push(['php', 'PHP errors']);
+  if (site.kind === 'node' || site.kind === 'python') kinds.push(['app', 'App output']);
+  kinds.push(['access', 'Visits']);
+  const pick = h('select', { style: 'width:auto' }, kinds.map(([v, t]) => h('option', { value: v }, t)));
+  const out = h('div', { class: 'log' }, '');
+  const err = errorBox();
+  let shown = false;
+  const show = async () => {
+    shown = true;
+    err.show(null);
+    out.textContent = 'Loading...';
+    try {
+      const l = await api('GET', `/api/sites/${site.id}/logs?log=${pick.value}&lines=200`);
+      out.textContent = l.text || l.note || '(empty)';
+      out.scrollTop = out.scrollHeight;
+    } catch (e) { out.textContent = ''; err.show(e); }
+  };
+  pick.addEventListener('change', show);
+  return h('details', { class: 'card', ontoggle: (e) => { if (e.target.open && !shown) show(); } }, h('summary', {}, 'Logs'),
+    h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:0' }, pick, h('button', { onclick: show }, 'Refresh')), err, out,
+    h('p', { class: 'small muted' }, 'The last 200 lines, newest at the bottom.'));
+}
+
+// aiCard explains how to connect an AI assistant (Claude, or any other app
+// that speaks MCP) to this server.
+function aiCard() {
+  const host = location.hostname;
+  const ssh = `ssh -T root@${host} own mcp`;
+  const desktop = JSON.stringify({ mcpServers: { 'my-server': { command: 'ssh', args: ['-T', `root@${host}`, 'own', 'mcp'] } } }, null, 2);
+  const url = `${location.origin}/api/mcp`;
+  const block = (text) => h('div', {}, h('div', { class: 'log' }, text), h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:.3rem' }, copyButton(text)));
+  return h('details', { class: 'card' }, h('summary', {}, 'Connect an AI assistant (MCP)'),
+    h('p', { class: 'small' }, 'An AI assistant such as Claude can help look after this server through its MCP server: check the server\'s health, read a site\'s logs to find out why it\'s broken, and explain the fix. It has the access of whatever connects it, and every change it makes is in the activity log, marked "via MCP". Project OWN doesn\'t send anything to an AI company itself: you choose the assistant.'),
+    h('h3', {}, 'Through SSH'),
+    h('p', { class: 'small' }, 'Needs SSH with a key, as root (or as a user who can sudo without a password: "sudo own mcp"). The assistant can look at everything but change nothing. To let it take backups, deploy, restart apps and get certificates (each one still needs your approval in the assistant), add --allow-changes at the end.'),
+    h('p', { class: 'small muted' }, 'Claude Code:'), block(`claude mcp add my-server -- ${ssh}`),
+    h('p', { class: 'small muted' }, 'Claude Desktop and other assistants, in their MCP settings:'), block(desktop),
+    h('h3', {}, 'Over HTTPS, with a token'),
+    h('p', { class: 'small' }, 'For assistants and tools that connect to an address. Make a token above (read-only if it should only look), and send it as the header Authorization: Bearer <token>. This panel\'s certificate is its own, not from a public authority, so the assistant has to be told to trust it.'),
+    block(url));
 }
 
 // appCard is a Node.js or Python site's app: whether it runs, how it
@@ -1827,22 +1873,26 @@ async function tokensView() {
   const levelBox = h('div', { hidden: true }, levels);
   scope.onchange = () => { levelBox.hidden = scope.value !== 'some'; };
   const days = h('select', {}, [['30', '30 days'], ['90', '90 days'], ['365', '1 year'], ['0', 'Never']].map(([v, t]) => h('option', { value: v, selected: v === '90' ? 'selected' : null }, t)));
+  const readOnly = h('input', { type: 'checkbox' });
   const form = h('details', { class: 'card' }, h('summary', {}, 'Make a token'), h('form', { onsubmit: async (e) => {
     e.preventDefault();
     try {
-      const body = { name: name.value, expiresDays: +days.value };
+      const body = { name: name.value, expiresDays: +days.value, readOnly: readOnly.checked };
       if (scope.value === 'some') body.sites = levels.value();
       const r = await api('POST', '/api/tokens', body);
       const close = modal([h('h2', {}, 'Your new token'), h('p', {}, r.note), h('div', { class: 'secret' }, r.token), h('div', { class: 'actions' }, copyButton(r.token),
         h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))], { canClose: () => false });
     } catch (e2) { err.show(e2); }
-  } }, field('Name', name, 'What it\'s for, so you recognise it later.'), field('Access', scope, 'A token never has more access than you.'), levelBox, field('Expires after', days), err,
+  } }, field('Name', name, 'What it\'s for, so you recognise it later.'), field('Access', scope, 'A token never has more access than you.'), levelBox,
+  h('label', { class: 'check' }, readOnly, h('span', {}, 'Read-only: it can look at everything it can reach, but not change anything')),
+  field('Expires after', days), err,
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Make token'))));
-  return h('div', {}, pageTop('API tokens', 'For scripts, CI and other tools. Send it as: Authorization: Bearer <token>'), form,
+  return h('div', {}, pageTop('API tokens', 'For scripts, CI and other tools. Send it as: Authorization: Bearer <token>'), form, aiCard(),
     h('div', { class: 'card' }, tokens.length === 0 ? h('div', { class: 'empty' }, 'No tokens yet.') : h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Access'), h('th', {}, 'Last used'), h('th', {}, ''))),
       h('tbody', {}, tokens.map((t) => h('tr', {}, h('td', {}, t.name, h('div', { class: 'small muted' }, t.user)),
-        h('td', { class: 'small' }, t.sites ? plural(Object.keys(t.sites).length, 'site') : 'Same as its owner', t.expiresAt ? h('div', { class: 'muted' }, 'expires ' + fmtDate(t.expiresAt)) : null),
+        h('td', { class: 'small' }, t.sites ? plural(Object.keys(t.sites).length, 'site') : 'Same as its owner', t.readOnly ? [' ', h('span', { class: 'badge' }, 'read-only')] : null,
+          t.expiresAt ? h('div', { class: 'muted' }, 'expires ' + fmtDate(t.expiresAt)) : null),
         h('td', { class: 'small' }, ago(t.lastUsed)),
         h('td', {}, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => { if (await confirmBox(`Revoke ${t.name}?`, 'Anything using it stops working at once.', 'Revoke', true)) { try { await api('DELETE', `/api/tokens/${t.id}`); render(); } catch (e) { err.show(e); } } } }, 'Revoke'))))))));
 }
