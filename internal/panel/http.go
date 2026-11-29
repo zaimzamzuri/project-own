@@ -20,6 +20,7 @@ type ctxKey int
 const (
 	keyPrincipal ctxKey = iota
 	keyCLI
+	keyMCP // a request an AI assistant made through the MCP server
 )
 
 // apiError is an error with an HTTP status and a plain-language message.
@@ -283,6 +284,9 @@ func (s *Server) audited(r *http.Request, p *principal, action, target string, e
 	} else {
 		e.Actor, e.Via = "anonymous", "panel"
 	}
+		if p.mcp {
+			e.Via += " via MCP"
+		}
 	if err != nil {
 		e.Detail = err.Error()
 		if len(e.Detail) > 300 {

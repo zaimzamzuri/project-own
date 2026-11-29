@@ -13,6 +13,7 @@ type principal struct {
 	token *store.Token
 	via   string // panel, token:NAME, cli
 	csrf  string
+	mcp   bool // asked by an AI assistant through the MCP server
 }
 
 // isAdmin: owners and admins, except through a token limited to some sites.

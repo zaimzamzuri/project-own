@@ -68,6 +68,7 @@ type Token struct {
 	Sites     map[string]Level `json:"sites,omitempty"` // nil: the user's own access
 	ExpiresAt *time.Time       `json:"expiresAt,omitempty"`
 	AllowIPs  []string         `json:"allowIps,omitempty"`
+	ReadOnly  bool             `json:"readOnly,omitempty"` // can look, can't change anything
 	CreatedAt time.Time        `json:"createdAt"`
 	LastUsed  *time.Time       `json:"lastUsed,omitempty"`
 }

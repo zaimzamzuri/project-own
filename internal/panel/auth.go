@@ -235,14 +235,31 @@ func (l *loginLimiter) succeeded(username string) {
 
 // ---- who is calling
 
-// authenticate finds the principal for a request: the CLI socket (root), an
-// API token, or a session cookie (with CSRF check on changes).
+// authenticate finds the principal for a request: an API token, the CLI
+// socket (root), or a session cookie (with CSRF check on changes). A token
+// comes first, so root can choose to act with only a token's access.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (*principal, error) {
+	p, err := s.findPrincipal(r)
+	if err == nil {
+		p.mcp, _ = r.Context().Value(keyMCP).(bool)
+	}
+	return p, err
+}
+
+// readOnlyAllowed lists the changes a read-only token may still ask for:
+// the MCP endpoint, whose tools check again, and checks that change nothing.
+var readOnlyAllowed = map[string]bool{"/api/mcp": true, "/api/doctor/mail": true}
+
+func (s *Server) findPrincipal(r *http.Request) (*principal, error) {
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		p, err := s.tokenPrincipal(r, strings.TrimPrefix(h, "Bearer "))
+		if err == nil && p.token.ReadOnly && r.Method != http.MethodGet && r.Method != http.MethodHead && !readOnlyAllowed[r.URL.Path] {
+			return nil, errf(http.StatusForbidden, "this API token is read-only: it can look, but not change anything")
+		}
+		return p, err
+	}
 	if cli, _ := r.Context().Value(keyCLI).(bool); cli {
 		return &principal{user: store.User{ID: "root", Username: "root", Role: store.RoleOwner}, via: "cli"}, nil
-	}
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return s.tokenPrincipal(r, strings.TrimPrefix(h, "Bearer "))
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {

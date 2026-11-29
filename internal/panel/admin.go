@@ -252,6 +252,7 @@ type tokenView struct {
 	Sites     map[string]store.Level `json:"sites,omitempty"`
 	ExpiresAt *time.Time             `json:"expiresAt,omitempty"`
 	AllowIPs  []string               `json:"allowIps,omitempty"`
+	ReadOnly  bool                   `json:"readOnly,omitempty"`
 	CreatedAt time.Time              `json:"createdAt"`
 	LastUsed  *time.Time             `json:"lastUsed,omitempty"`
 }
@@ -265,7 +266,7 @@ func (s *Server) listTokens(r *http.Request, p *principal) (any, error) {
 				if u := st.UserByID(t.UserID); u != nil {
 					name = u.Username
 				}
-				out = append(out, tokenView{t.ID, t.Name, name, t.Sites, t.ExpiresAt, t.AllowIPs, t.CreatedAt, t.LastUsed})
+				out = append(out, tokenView{t.ID, t.Name, name, t.Sites, t.ExpiresAt, t.AllowIPs, t.ReadOnly, t.CreatedAt, t.LastUsed})
 			}
 		}
 	})
@@ -281,6 +282,7 @@ func (s *Server) createToken(r *http.Request, p *principal) (any, error) {
 		Sites       map[string]store.Level `json:"sites"`
 		ExpiresDays int                    `json:"expiresDays"`
 		AllowIPs    []string               `json:"allowIps"`
+		ReadOnly    bool                   `json:"readOnly"`
 	}
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
@@ -310,7 +312,7 @@ func (s *Server) createToken(r *http.Request, p *principal) (any, error) {
 		}
 	}
 	full, id, hash := auth.NewToken()
-	t := &store.Token{ID: id, Name: a.Name, UserID: p.user.ID, Hash: hash, Sites: a.Sites, AllowIPs: a.AllowIPs, CreatedAt: time.Now().UTC()}
+	t := &store.Token{ID: id, Name: a.Name, UserID: p.user.ID, Hash: hash, Sites: a.Sites, AllowIPs: a.AllowIPs, ReadOnly: a.ReadOnly, CreatedAt: time.Now().UTC()}
 	if a.ExpiresDays > 0 {
 		exp := time.Now().UTC().AddDate(0, 0, a.ExpiresDays)
 		t.ExpiresAt = &exp
