@@ -761,6 +761,8 @@ async function remoteView() {
   const [rv, pk] = await Promise.all([api('GET', '/api/remote'), api('GET', '/api/packages')]);
   const err = errorBox();
   const ts = rv.tailscale, tu = rv.tunnel;
+  // Element.append() would print null as text; h() skips it, so this does too.
+  const put = (el, ...kids) => el.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
   const install = (name, title) => h('button', { class: 'primary', onclick: async () => {
     try { const r = await api('POST', '/api/packages/install', { names: [name] }); await runJob(r.job, `Installing ${title}`); render(); } catch (e) { err.show(e); }
   } }, `Install ${title}`);
@@ -772,25 +774,26 @@ async function remoteView() {
   // Tailscale: private access for your own devices
   const tsCard = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Your devices, from anywhere (Tailscale)'));
   if (!ts.installed) {
-    tsCard.append(h('p', {}, 'Tailscale joins this server, your laptop and your phone in a private network. You can open the panel and your sites from anywhere, and nothing is opened to the internet. Good for a server at home or in an office.'),
+    put(tsCard, h('p', {}, 'Tailscale joins this server, your laptop and your phone in a private network. You can open the panel and your sites from anywhere, and nothing is opened to the internet. Good for a server at home or in an office.'),
       h('p', { class: 'small muted' }, 'Free for personal use; you sign in with Google, Microsoft, GitHub or an email address. ', cost('tailscale')),
       install('tailscale', 'Tailscale'));
   } else if (ts.state === 'Running') {
-    tsCard.append(h('p', {}, h('span', { class: 'badge good' }, 'Connected'), ' as ', h('strong', {}, ts.name || (ts.ips || [])[0] || 'this server'), ts.tailnet ? ` in ${ts.tailnet}` : ''));
+    put(tsCard, h('p', {}, h('span', { class: 'badge good' }, 'Connected'), ' as ', h('strong', {}, ts.name || (ts.ips || [])[0] || 'this server'), ts.tailnet ? ` in ${ts.tailnet}` : ''),
+      (ts.problems || []).length ? h('div', { class: 'notice warn small' }, 'Tailscale says: ', ts.problems.join(' ')) : null);
     if (rv.panelUrl) {
-      tsCard.append(h('div', { class: 'row', style: 'align-items:flex-start;gap:1.2rem' },
+      put(tsCard, h('div', { class: 'row', style: 'align-items:flex-start;gap:1.2rem' },
         h('img', { class: 'qr', src: rv.panelQr, alt: 'QR code for the panel\'s Tailscale address' }),
         h('div', { style: 'flex:1;min-width:14rem' }, h('p', {}, 'Open the panel from any of your devices that have Tailscale:'),
           h('p', {}, h('span', { class: 'mono' }, rv.panelUrl), ' ', copyButton(rv.panelUrl)),
           h('p', { class: 'small muted' }, 'On a phone, scan the code with the camera. Your sites answer on this address too.'))));
     }
     if (rv.tailscaleOnly) {
-      tsCard.append(h('div', { class: 'notice good' }, 'The panel only accepts connections through Tailscale, so it can\'t be reached from the internet.'),
+      put(tsCard, h('div', { class: 'notice good' }, 'The panel only accepts connections through Tailscale, so it can\'t be reached from the internet.'),
         h('button', { onclick: async () => {
           try { await applyPanelAccess(false); toast('The panel can be reached from anywhere again'); render(); } catch (e) { err.show(e); }
         } }, 'Allow the panel from anywhere again'));
     } else {
-      tsCard.append(h('h3', {}, 'Hide the panel from the internet'),
+      put(tsCard, h('h3', {}, 'Hide the panel from the internet'),
         h('p', { class: 'small' }, 'Then only your own devices with Tailscale can open the panel. Your sites stay public as they are.'),
         rv.viaTailscale ? h('button', { onclick: async () => {
           if (!(await confirmBox('Only allow the panel through Tailscale?', 'You\'ll need Tailscale on any device you use to manage this server. If something goes wrong, the old rules come back by themselves after 90 seconds.', 'Hide the panel'))) return;
@@ -798,33 +801,32 @@ async function remoteView() {
         } }, 'Only allow the panel through Tailscale')
           : h('p', { class: 'small muted' }, 'To turn this on, first open the panel through its Tailscale address above, so you can\'t lock yourself out.'));
     }
-    tsCard.append(h('div', { class: 'actions' }, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+    put(tsCard, h('div', { class: 'actions' }, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
       if (!(await confirmBox('Disconnect from Tailscale?', 'Your devices won\'t reach this server through Tailscale until you connect again.', 'Disconnect', true))) return;
       try { await api('POST', '/api/remote/tailscale/logout', {}); toast('Disconnected'); render(); } catch (e) { err.show(e); }
     } }, 'Disconnect')));
   } else {
-    tsCard.append(h('p', {}, h('span', { class: 'badge warn' }, 'Not connected'), ' Sign in to add this server to your Tailscale network.'),
-      (ts.problems || []).length ? h('p', { class: 'small muted' }, ts.problems.join(' ')) : null,
+    put(tsCard, h('p', {}, h('span', { class: 'badge warn' }, 'Not connected'), ' Sign in to add this server to your Tailscale network.'),
       h('button', { class: 'primary', onclick: () => tailscaleConnect() }, 'Connect'));
   }
 
   // Cloudflare Tunnel: public sites without opening ports
   const cfCard = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Sites online without opening ports (Cloudflare Tunnel)'));
   if (!tu.installed) {
-    cfCard.append(h('p', {}, 'Put your sites on the internet from a home PC or an office network: no router settings, no fixed IP address. Visitors reach Cloudflare, which passes them through a connection this server opens itself.'),
+    put(cfCard, h('p', {}, 'Put your sites on the internet from a home PC or an office network: no router settings, no fixed IP address. Visitors reach Cloudflare, which passes them through a connection this server opens itself.'),
       h('p', { class: 'small muted' }, 'Share links need no account. Your own domain needs a free Cloudflare account. ', cost('cloudflared')),
       install('cloudflared', 'Cloudflare Tunnel'));
   } else {
-    cfCard.append(h('h3', {}, 'Share links'),
+    put(cfCard, h('h3', {}, 'Share links'),
       h('p', { class: 'small' }, 'A temporary public address for one site, to show someone your work. Make one from the site\'s page. Links stop after 24 hours.'),
       rv.shares.length ? h('table', {}, h('tbody', {}, rv.shares.map((s) => h('tr', {}, h('td', {}, h('a', { href: `#/site/${s.siteId}` }, s.domain)),
         h('td', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', class: 'mono' }, s.url.replace('https://', ''))),
         h('td', {}, copyButton(s.url), ' ', h('button', { class: 'link', onclick: async () => { try { await api('DELETE', `/api/sites/${s.siteId}/share`); render(); } catch (e) { err.show(e); } } }, 'Stop'))))))
         : h('p', { class: 'muted small' }, 'No share links right now.'));
 
-    cfCard.append(h('h3', {}, 'Your own domain'));
+    put(cfCard, h('h3', {}, 'Your own domain'));
     if (tu.configured) {
-      cfCard.append(h('p', {}, tu.connected ? h('span', { class: 'badge good' }, 'Connected') : tu.running ? h('span', { class: 'badge warn' }, 'Connecting') : h('span', { class: 'badge bad' }, 'Not running'),
+      put(cfCard, h('p', {}, tu.connected ? h('span', { class: 'badge good' }, 'Connected') : tu.running ? h('span', { class: 'badge warn' }, 'Connecting') : h('span', { class: 'badge bad' }, 'Not running'),
         ' ', h('span', { class: 'small muted' }, `Tunnel ${tu.tunnelId}`)),
         !tu.connected && tu.log ? h('details', {}, h('summary', {}, 'Why isn\'t it connected?'), h('div', { class: 'log' }, tu.log),
           h('p', { class: 'small' }, 'Check that the token is right and the tunnel still exists in Cloudflare.')) : null,
@@ -839,7 +841,7 @@ async function remoteView() {
         } }, 'Turn off the tunnel')));
     } else {
       const token = h('textarea', { rows: 3, placeholder: 'Paste the install command or just the token', autocomplete: 'off', spellcheck: 'false' });
-      cfCard.append(h('ol', { class: 'small' },
+      put(cfCard, h('ol', { class: 'small' },
         h('li', {}, 'Your domain must use Cloudflare for its DNS (free). Sign in at ', h('a', { href: 'https://dash.cloudflare.com', target: '_blank', rel: 'noopener noreferrer' }, 'dash.cloudflare.com'), '.'),
         h('li', {}, 'Open Zero Trust, then Networks, then Tunnels, and create a tunnel of type Cloudflared. Give it any name.'),
         h('li', {}, 'Cloudflare shows an install command with a long token at the end. Copy it and paste it below.'),

@@ -80,11 +80,11 @@ var catalog = map[string]*Package{
 		Repo:     "tailscale",
 		Services: []string{"tailscaled"},
 		Ports:    []string{"41641/udp"}, // direct connections; it works without, just slower
-		MemoryMB: 30, DiskMB: 50,
+		MemoryMB: 43, DiskMB: 50,
 	},
 	"cloudflared": {
 		Name: "cloudflared", Title: "Cloudflare Tunnel", Group: "access",
-		Purpose:  "Put sites online from a home PC or an office network, without opening ports or a fixed IP address. Runs only while a tunnel or share link is on.",
+		Purpose:  "Put sites online from a home PC or an office network, without opening ports or a fixed IP address. Runs only while a tunnel or share link is on (about 40 MB then).",
 		Apt:      []string{"cloudflared"},
 		Repo:     "cloudflare",
 		MemoryMB: 0, DiskMB: 40,
