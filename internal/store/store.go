@@ -118,8 +118,12 @@ type Settings struct {
 	PanelPort  int      `json:"panelPort,omitempty"`
 	// AutoUpdateCheck asks GitHub once a day whether there's a newer
 	// release. Off unless the owner turns it on: no phoning home.
-	AutoUpdateCheck bool      `json:"autoUpdateCheck,omitempty"`
-	CreatedAt       time.Time `json:"createdAt"`
+	AutoUpdateCheck bool `json:"autoUpdateCheck,omitempty"`
+	// WeeklySecurity runs the security check-up and malware scan (whichever
+	// is installed) once a week, at night.
+	WeeklySecurity bool      `json:"weeklySecurity,omitempty"`
+	SecurityRunAt  time.Time `json:"securityRunAt,omitempty"` // the last weekly run
+	CreatedAt      time.Time `json:"createdAt"`
 }
 
 // Deploy connects a site to a Git repository.

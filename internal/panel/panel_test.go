@@ -90,6 +90,10 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.mu.Lock()
 		f.sftpOn = false
 		f.mu.Unlock()
+	case "security.audit":
+		res = helper.Audit{Score: 70, Warnings: []helper.Finding{}, Suggestions: []helper.Finding{}}
+	case "security.scan":
+		res = helper.MalwareScan{Files: 10, Found: []helper.MalwareHit{}}
 	case "security.status":
 		res = helper.SecurityStatus{Fail2ban: true, Running: true, Jails: []helper.Jail{{Name: "sshd", Banned: []string{"203.0.113.9"}, Total: 3}}}
 	case "self.check":
@@ -659,6 +663,79 @@ func TestSecurity(t *testing.T) {
 	mem.csrf = lo["csrf"].(string)
 	mem.must("GET", "/api/security", nil, 403)
 	mem.must("POST", "/api/security/unban", map[string]string{"ip": "203.0.113.9"}, 403)
+	mem.must("POST", "/api/security/scan", nil, 403)
+	mem.must("PUT", "/api/security/settings", map[string]bool{"weekly": true}, 403)
+
+	// the check-up and the scan run as jobs, one at a time
+	for _, kind := range []string{"audit", "scan"} {
+		out := owner.must("POST", "/api/security/"+kind, nil, 200)
+		waitJob(t, owner, out["job"].(string))
+		if !fh.saw("security." + kind) {
+			t.Errorf("helper never asked to run security.%s", kind)
+		}
+	}
+	if sec := owner.must("PUT", "/api/security/settings", map[string]bool{"weekly": true}, 200); sec["weekly"] != true {
+		t.Errorf("weekly not on: %v", sec)
+	}
+}
+
+func TestWeeklySecurity(t *testing.T) {
+	s, _, _, _ := setup(t)
+	runAt := func() (t time.Time) {
+		s.store.View(func(st *store.State) { t = st.Settings.SecurityRunAt })
+		return
+	}
+	night := time.Date(2026, 12, 6, 3, 0, 0, 0, time.Local)
+	s.weeklySecurity(context.Background(), night)
+	if !runAt().IsZero() {
+		t.Fatal("ran without being turned on")
+	}
+	s.store.Update(func(st *store.State) error { st.Settings.WeeklySecurity = true; return nil })
+	s.weeklySecurity(context.Background(), night.Add(-2*time.Hour)) // 1 am: not at night yet
+	if !runAt().IsZero() {
+		t.Fatal("ran outside the night window")
+	}
+	s.weeklySecurity(context.Background(), night)
+	if !runAt().Equal(night.UTC()) {
+		t.Fatalf("didn't run at night: %v", runAt())
+	}
+	waitUnlocked(t)
+	s.weeklySecurity(context.Background(), night.Add(24*time.Hour))
+	if !runAt().Equal(night.UTC()) {
+		t.Fatal("ran again the next day")
+	}
+	s.weeklySecurity(context.Background(), night.Add(7*24*time.Hour))
+	if !runAt().Equal(night.Add(7 * 24 * time.Hour).UTC()) {
+		t.Fatal("didn't run a week later")
+	}
+	waitUnlocked(t)
+}
+
+// waitUnlocked waits for a background security run to finish.
+func waitUnlocked(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		if securityRun.TryLock() {
+			securityRun.Unlock()
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the security run never finished")
+}
+
+func TestSecurityChecks(t *testing.T) {
+	if c := securityChecks(helper.SecurityStatus{}); len(c) != 0 {
+		t.Errorf("nothing installed, yet %v", c)
+	}
+	st := helper.SecurityStatus{ClamAV: true, Definitions: true, Lynis: true,
+		Scan:  &helper.MalwareScan{Found: []helper.MalwareHit{{Path: "/srv/own/sites/a/public/x.php", Signature: "Php.Webshell"}}},
+		Audit: &helper.Audit{Warnings: []helper.Finding{{ID: "PKGS-7392", Text: "vulnerable packages"}}}}
+	if c := securityChecks(st); !hasCheck(c, "malware") || !hasCheck(c, "audit-warnings") || hasCheck(c, "malware-definitions") {
+		t.Errorf("checks %v", c)
+	}
+	if c := securityChecks(helper.SecurityStatus{ClamAV: true}); !hasCheck(c, "malware-definitions") {
+		t.Errorf("no warning about missing definitions: %v", c)
+	}
 }
 
 func TestSFTP(t *testing.T) {

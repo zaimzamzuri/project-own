@@ -98,6 +98,11 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	for _, c := range s.appChecks(ctx) {
 		add(c)
 	}
+	if st, err := s.securityStatus(ctx); err == nil {
+		for _, c := range securityChecks(st) {
+			add(c)
+		}
+	}
 	if si.Packages["cloudflared"] {
 		if tu, err := s.tunnelStatus(ctx); err == nil && tu.Configured {
 			if tu.Connected {

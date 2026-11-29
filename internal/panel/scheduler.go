@@ -21,6 +21,7 @@ func (s *Server) scheduler(ctx context.Context) {
 			s.runDueBackups(ctx)
 			s.emptyBin(ctx)
 			s.dailyUpdateCheck(ctx)
+			s.weeklySecurity(ctx, time.Now())
 			if time.Since(lastSecurity) > time.Hour {
 				lastSecurity = time.Now()
 				s.refreshSecurity(ctx, nil) // picks up new sites' logs
