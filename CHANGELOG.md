@@ -2,6 +2,25 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.10.0 (2026-11-30)
+
+**Added**
+- **AI assistants, through MCP.** Project OWN has an MCP (Model Context Protocol) server, so Claude or any other assistant that speaks MCP can help look after the server: "why does my site show error 500?" It reads the site's logs, runs Doctor and explains the fix.
+  - 15 tools to look (the server, Doctor, sites, logs, backups, deploys, databases, apps, security, the firewall, the activity log, the email check) and 6 to change things (back up a site or app, deploy, roll back, restart an app, get a certificate). Nothing that deletes or restores.
+  - Two ready-made prompts: **Troubleshoot a site** and **Server check-up**.
+  - Through SSH: `ssh -T root@my-server own mcp`. It looks but changes nothing unless started with `--allow-changes`; `--token-file` limits it to an API token's access.
+  - Over HTTPS: `POST /api/mcp` with an API token, never a browser session.
+  - Each tool is a call to the panel's own API with the caller's access, so the same checks apply, and changes are in the activity log marked "via MCP". Project OWN itself sends nothing to any AI company.
+  - The **API tokens** page shows how to connect Claude Code, Claude Desktop and others, with the server's address filled in.
+- **Read-only API tokens.** They can look at everything their owner can, and change nothing.
+- **Site logs.** A site's page shows its PHP errors, web server errors and visits (and its app's output for Node.js and Python sites), also at `GET /api/sites/{id}/logs`.
+
+**Fixed**
+- PHP's errors and warnings were written nowhere (since v0.1.0): with no `error_log` set, PHP under OpenLiteSpeed's LSAPI dropped them. They now go to the system journal, where each line carries the site's own Linux user, so each site's are kept apart. After this update, the panel rewrites every site's web server settings once, so existing sites get it too.
+
+**Changed**
+- `SECURITY.md` no longer says there's no release yet.
+
 ## v0.9.0 (2026-11-30)
 
 **Added**
