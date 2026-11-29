@@ -32,7 +32,8 @@ func TestRender(t *testing.T) {
 	}
 	vh := string(files["/usr/local/lsws/conf/vhosts/aaaaaa1/vhconf.conf"])
 	for _, want := range []string{"extUser                 own_aaaaaa1", "path                    /usr/local/lsws/lsphp84/bin/lsphp",
-		"add                     lsapi:own_aaaaaa1 php", "address                 uds://tmp/lshttpd/own_aaaaaa1_php84.sock", "keyFile                 /etc/own/ssl/shop.example.com/key.pem", "open_basedir"} {
+		"add                     lsapi:own_aaaaaa1 php", "address                 uds://tmp/lshttpd/own_aaaaaa1_php84.sock", "keyFile                 /etc/own/ssl/shop.example.com/key.pem", "open_basedir",
+		"php_admin_value error_log syslog"} {
 		if !strings.Contains(vh, want) {
 			t.Errorf("vhost config lacks %q", want)
 		}

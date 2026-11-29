@@ -412,6 +412,7 @@ phpIniOverride {
   php_admin_value upload_tmp_dir "{{.Root}}/tmp"
   php_admin_value session.save_path "{{.Root}}/tmp"
   php_admin_value sys_temp_dir "{{.Root}}/tmp"
+  php_admin_value error_log syslog
 }
 {{end}}
 vhssl {

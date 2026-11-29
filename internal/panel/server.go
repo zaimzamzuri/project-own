@@ -116,6 +116,7 @@ func (s *Server) Run(ctx context.Context) error {
 		go func() { errs <- s.serveCLI(ctx) }()
 	}
 	go s.scheduler(ctx)
+	go s.refreshWebConfig(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -218,4 +219,37 @@ func (s *Server) call(ctx context.Context, j *Job, action string, args any) (hel
 		return resp, fmt.Errorf("%v", err)
 	}
 	return resp, nil
+}
+
+// refreshWebConfig writes the web server's settings for every site once
+// after an update, so sites made by an older version get what's new (such
+// as PHP errors going to the system journal). The helper may still be
+// starting, so it tries a few times.
+func (s *Server) refreshWebConfig(ctx context.Context) {
+	done := false
+	s.store.View(func(st *store.State) { done = st.Settings.WebConfigFor == s.cfg.Version })
+	if done {
+		return
+	}
+	for try := 0; try < 6; try++ {
+		if sites := s.liveSites(); len(sites) > 0 {
+			cctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			_, err := s.call(cctx, nil, "ols.apply", s.olsConfig(sites))
+			cancel()
+			if err != nil {
+				log.Printf("couldn't refresh the web server's settings yet: %v", err)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(10 * time.Second):
+				}
+				continue
+			}
+		}
+		s.store.Update(func(st *store.State) error {
+			st.Settings.WebConfigFor = s.cfg.Version
+			return nil
+		})
+		return
+	}
 }

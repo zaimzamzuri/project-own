@@ -148,9 +148,13 @@ type Settings struct {
 	// KitAt is when an owner last downloaded the recovery kit (the backup
 	// keys), and KitSites the sites it holds. Sites brought back from a kit
 	// count as in it.
-	KitAt     time.Time `json:"kitAt,omitempty"`
-	KitSites  []string  `json:"kitSites,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
+	KitAt    time.Time `json:"kitAt,omitempty"`
+	KitSites []string  `json:"kitSites,omitempty"`
+	// WebConfigFor is the version of Project OWN that last wrote the web
+	// server's settings for every site. After an update they're written
+	// again, so older sites get what's new.
+	WebConfigFor string    `json:"webConfigFor,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
 }
 
 // Deploy connects a site to a Git repository.
