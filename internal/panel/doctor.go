@@ -170,6 +170,32 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		add(Check{ID: "totp-" + u, Level: "bad", Title: u + " has no two-factor sign-in",
 			Fix: "Owners and admins must turn on two-factor sign-in; they're asked to at their next sign-in."})
 	}
+	// Email: without its MX record a domain gets no mail, and without DKIM
+	// its mail tends to land in spam.
+	var mailDoms []store.MailDomain
+	s.store.View(func(st *store.State) {
+		for _, d := range st.MailDomains {
+			mailDoms = append(mailDoms, *d)
+		}
+	})
+	for _, d := range mailDoms {
+		lctx, lcancel := context.WithTimeout(ctx, 10*time.Second)
+		checks := mailDNS(lctx, &d)
+		lcancel()
+		for _, c := range checks {
+			if c.Status == "ok" {
+				continue
+			}
+			switch {
+			case c.Type == "MX":
+				add(Check{ID: "mail-mx-" + d.Domain, Level: "bad", Title: "Mail for " + d.Domain + " doesn't come here",
+					Detail: "Its MX record is missing or points elsewhere.", Fix: "Add the DNS records shown on the Email page."})
+			case strings.HasPrefix(c.Value, "v=DKIM1"):
+				add(Check{ID: "mail-dkim-" + d.Domain, Level: "warn", Title: "Mail from " + d.Domain + " isn't signed in DNS",
+					Detail: "Its DKIM record is missing or old, so other servers may treat its mail as spam.", Fix: "Add the DNS records shown on the Email page."})
+			}
+		}
+	}
 	serverIPs := map[string]bool{}
 	for _, ip := range si.IPs {
 		serverIPs[ip] = true
