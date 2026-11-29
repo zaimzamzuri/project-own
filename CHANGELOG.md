@@ -2,6 +2,27 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.1.2 (2026-11-29)
+
+Found by installing on a real Oracle Cloud server.
+
+**Fixed**
+- **Sites couldn't be reached on servers whose cloud image ships its own firewall rules.** Oracle Cloud's Ubuntu, for one, ends its iptables rules with "reject everything else". Every packet must pass both firewalls, so that rule blocked web traffic even with the ports open here. Once Project OWN's firewall is in charge, it now removes that last rule:
+  - at once in memory
+  - on disk only after you confirm the change
+  - put back by the 90-second undo if you don't
+  - with the original file kept as a backup
+- **The setup link wouldn't load on such servers.** The installer now lets the panel's port through until setup takes over.
+- **The 90-second undo could take up to two and a half minutes.** System timers are only accurate to within a minute by default. It now fires on time.
+- **Removing a package left its ports open.** For example, Tailscale's port after removing Tailscale.
+
+**Added**
+- Ports the server's old firewall allowed to everyone are kept open during setup, so an existing VPN or game server isn't cut off.
+- On Oracle Cloud, AWS, Google Cloud and Azure, the installer and the Firewall page say where to open the ports in the provider's own firewall.
+- Doctor warns when UFW is also on, or another firewall still rejects traffic.
+
+**Tested on** a real Oracle Cloud server (1 GB, Ubuntu 24.04), installed with the public one-line command, plus the four test systems.
+
 ## v0.1.1 (2026-11-29)
 
 **Fixed**

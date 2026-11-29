@@ -10,6 +10,7 @@ These scripts test Project OWN on a real server. They install packages, rewrite 
 | `test-backup.sh` | Backups (full, then changes only), retention, and restore with its safety snapshot and undo. | `test-sites.sh` run first, and MariaDB installed. |
 | `ssl-test.sh` | Getting a certificate through ACME, against Pebble (Let's Encrypt's test server) running locally. | Go, to install Pebble. |
 | `test-remote.sh` | Remote access: installing Tailscale and Cloudflare Tunnel from their pinned repositories, the Tailscale sign-in link and its checks, saving a tunnel token safely (root-only file, never logged), and a real share link that serves the site from the internet for about a minute, then stops. | Run right after `e2e.sh` on the same server. Internet access. |
+| `test-otherfw.sh` | Taking over from another firewall's catch-all rule (as on Oracle Cloud's Ubuntu): removed at once, put back by the 90-second undo, kept on disk after a confirm, with a backup. | Run after `e2e.sh` on a server whose `/etc/iptables/rules.v4` ends in a catch-all reject. Takes about two minutes. |
 | `test-fw.sh` | One firewall step at a time (`open`, `close80`, `timer`, `revert`, `confirm`, …). Run the steps from inside the server and check from another machine that ports really open and close. | `own` installed. |
 
 Each script prints `PASS` or `FAIL` for each check, and a count at the end.
