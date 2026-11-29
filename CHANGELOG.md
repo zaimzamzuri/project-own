@@ -2,6 +2,21 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.4.0 (2026-11-29)
+
+**Added**
+- **Security check-up** (Lynis, optional): a score out of 100 for the server's security settings, with warnings and suggestions, each linked to an explanation. It takes a minute or two.
+- **Malware scan** (ClamAV, optional, for servers with 2 GB or more): reads every site's files, at low priority, and lists anything that looks like malware, such as a PHP web shell planted through an old plugin. Its virus definitions update by themselves. It only reports; it never deletes a file.
+- Both can run **every week** at night. Doctor and the Dashboard show malware found and the check-up's warnings.
+- Packages can say what size of server they need. The Packages page shows it, and installing refuses a server that's too small.
+
+**Changed**
+- The app catalogue marks apps that are already installed; their button reads "Install another".
+- Doctor counts in plain words ("1 warning", not "1 warning(s)").
+- The website shows the Apps, Doctor and Security pages.
+
+**Tested on** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04. The new suite installs both tools, runs the check-up, and plants the standard EICAR test file in a site and in its logs: the scan must find the first, skip the second, and Doctor must report it, then come back clean once it's gone.
+
 ## v0.3.0 (2026-11-29)
 
 **Added**
