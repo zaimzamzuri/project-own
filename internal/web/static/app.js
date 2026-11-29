@@ -1149,10 +1149,22 @@ async function importView() {
         clash ? 'A database with this name is already here'
           : `${users.length ? 'Users: ' + users.map((u) => u.name).join(', ') : 'No users'}${plan.dbSites[db] ? ' · used by ' + plan.dbSites[db] : ''}${reset.length ? ' · new password for ' + reset.join(', ') + ' (its old one can\'t come over)' : ''}`)));
     });
+    const accounts = acct.mailAccounts || [];
+    const mailCb = h('input', { type: 'checkbox', checked: plan.mailInstalled && accounts.length > 0 });
+    const reset = accounts.filter((m) => m.needsPassword).map((m) => m.address);
+    let mailPart = null;
+    if (accounts.length && plan.mailInstalled) {
+      mailPart = h('div', {}, h('h3', {}, 'Email'),
+        h('label', { class: 'check' }, mailCb, h('span', {}, `${plural(accounts.length, 'email account')}${(acct.forwards || []).length ? ' and ' + plural(acct.forwards.length, 'forward') : ''}, with their passwords and mail`,
+          h('div', { class: 'hint' }, `For the domains you import: ${accounts.map((m) => m.address).join(', ')}${reset.length ? ' · new password for ' + reset.join(', ') + ' (its old one is of a kind that can\'t come over)' : ''}`))),
+        h('p', { class: 'small muted' }, 'Mail that arrives on the old server after the backup isn\'t in it: point the domain\'s MX records here right after importing.'));
+    } else if (acct.mailboxes) {
+      mailPart = h('div', { class: 'notice warn small' }, `${plural(acct.mailboxes, 'email account')} ${acct.mailboxes === 1 ? 'isn\'t' : 'aren\'t'} brought over: email isn't installed on this server. Install it on the Email page and import again to bring them over with their mail, or keep them where they are for now.`);
+    }
     box.replaceChildren(h('h2', { style: 'margin-top:0' }, `Account ${acct.user || ''}`),
       h('h3', {}, 'Domains'), ...(domBoxes.length ? domBoxes : [h('p', { class: 'muted' }, 'None found.')]),
       h('h3', {}, 'Databases'), ...(dbBoxes.length ? dbBoxes : [h('p', { class: 'muted' }, 'None.')]),
-      acct.mailboxes ? h('div', { class: 'notice warn small' }, `${plural(acct.mailboxes, 'email account')} ${acct.mailboxes === 1 ? 'isn\'t' : 'aren\'t'} brought over: Project OWN doesn't host email yet. Keep them where they are, or move them to an email provider, before pointing the domain's MX records away.`) : null,
+      mailPart,
       acct.skipped && acct.skipped.length ? h('div', { class: 'notice small' }, 'Left out: ', acct.skipped.join('; ')) : null,
       h('div', { class: 'actions' },
         h('button', { onclick: async () => { try { await api('DELETE', `/api/import/cpanel/${id}`); } catch (_) { /* gone already */ } start(); } }, 'Cancel'),
@@ -1161,7 +1173,7 @@ async function importView() {
           const domains = domBoxes.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => c.value);
           const databases = dbBoxes.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => c.value);
           try {
-            const r = await api('POST', `/api/import/cpanel/${id}/run`, { domains, databases });
+            const r = await api('POST', `/api/import/cpanel/${id}/run`, { domains, databases, mail: mailCb.checked });
             done(await runJob(r.job, 'Importing'));
           } catch (e) { err.show(e); }
         } }, 'Import')));
@@ -1174,6 +1186,11 @@ async function importView() {
       pw.length ? h('div', {}, h('p', { class: 'small' }, 'These users got new passwords, as their old ones couldn\'t come over. Put each in the site\'s settings (wp-config.php for WordPress). They aren\'t shown again.'),
         h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'User'), h('th', {}, 'Database'), h('th', {}, 'New password'))),
           h('tbody', {}, pw.map((u) => h('tr', {}, h('td', { class: 'mono' }, u.name), h('td', {}, u.db), h('td', {}, h('span', { class: 'mono' }, u.password), ' ', copyButton(u.password))))))) : null,
+      (res.mail || []).length ? h('p', {}, 'Email: ', res.mail.map((m) => m.ok ? m.address : `${m.address} (${m.error})`).join(', '), ' · ', h('a', { href: '#/mail' }, 'Email page')) : null,
+      (res.mail || []).some((m) => m.password) ? h('div', {}, h('p', { class: 'small' }, 'These mailboxes got new passwords, as their old ones couldn\'t come over. Give each to its owner for their mail app. They aren\'t shown again.'),
+        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Mailbox'), h('th', {}, 'New password'))),
+          h('tbody', {}, res.mail.filter((m) => m.password).map((m) => h('tr', {}, h('td', {}, m.address), h('td', {}, h('span', { class: 'mono' }, m.password), ' ', copyButton(m.password))))))) : null,
+      (res.mail || []).length ? h('p', { class: 'small' }, 'For email: add the DNS records shown on the Email page (MX first), so new mail comes here.') : null,
       h('p', { class: 'small' }, 'Next: try each site with this server\'s address in your computer\'s hosts file, or point its DNS here, then get it a free certificate from its page.'),
       h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '#/sites' }, 'Go to Sites')));
   };
