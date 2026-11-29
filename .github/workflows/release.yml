@@ -46,11 +46,15 @@ jobs:
           bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME"
           /tmp/own-dl/own version | grep -F "${GITHUB_REF_NAME#v}"
 
-  pages:
+  website:
+    # Start the Website workflow as its own run (calling it from here as a
+    # reusable workflow sometimes can't find its uploaded files).
     needs: release
     if: ${{ !github.event.repository.private && !contains(github.ref_name, '-') }}
-    uses: ./.github/workflows/pages.yml
+    runs-on: ubuntu-24.04
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
