@@ -16,14 +16,14 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 // The theme you picked last time, before anything paints (no flash).
 try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
 </script>
 <style>
-@font-face { font-family: "Archivo"; src: url("fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
 :root {
@@ -32,7 +32,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
   --ok: #2c7a4b; --ok-soft: #d8eadc; --code: #16150f; --code-ink: #ece8dd; --code-dim: #8d887a;
   --shadow: 0 1px 0 rgba(22,21,15,.04), 0 18px 40px -18px rgba(22,21,15,.28);
   --grid: rgba(22,21,15,.055);
-  --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --display: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: light;
 }
@@ -1072,7 +1072,7 @@ footer a { color: var(--paper); }
 <footer>
   <div class="wrap">
     <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
-    <span>No tracking, no cookies. Fonts: Archivo and JetBrains Mono (SIL OFL), served from here.</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
   </div>
 </footer>
 <div class="tip" id="tip" role="tooltip"></div>
