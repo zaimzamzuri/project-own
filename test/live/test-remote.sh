@@ -26,7 +26,12 @@ job(){
 
 SECRET=$(jq -r '.users[] | select(.username=="boss") | .totpSecret' /var/lib/own/state.json)
 PW="${OWN_TEST_PASSWORD:-correct horse battery}"
-CSRF=$(post POST /api/login "{\"username\":\"boss\",\"password\":\"$PW\",\"code\":\"$(oathtool --totp -b "$SECRET")\"}" | jq -r .csrf)
+# A two-factor code works only once, so if the previous test just used it, wait for the next.
+for _ in 1 2; do
+  CSRF=$(post POST /api/login "{\"username\":\"boss\",\"password\":\"$PW\",\"code\":\"$(oathtool --totp -b "$SECRET")\"}" | jq -r .csrf)
+  [ -n "$CSRF" ] && [ "$CSRF" != null ] && break
+  sleep $(( 31 - $(date +%s) % 30 ))
+done
 check "signed in as the owner" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 SID=$(c $P/api/sites | jq -r '.[] | select(.domain=="blog.example.test") | .id')
 check "found the e2e site" "[ -n \"$SID\" ]"
