@@ -1,0 +1,310 @@
+// Package store keeps the panel's own state: users, tokens, sites, databases
+// and settings. It is one JSON file written atomically (write, fsync, rename),
+// readable only by the panel. Config files on the server are generated from it.
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+)
+
+type Role string
+
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+)
+
+// Level is what a member may do on one site.
+type Level string
+
+const (
+	LevelManage Level = "manage"
+	LevelDeploy Level = "deploy"
+	LevelView   Level = "view"
+)
+
+// Rank orders levels so they can be compared: view < deploy < manage.
+func (l Level) Rank() int {
+	switch l {
+	case LevelManage:
+		return 3
+	case LevelDeploy:
+		return 2
+	case LevelView:
+		return 1
+	}
+	return 0
+}
+
+func (l Level) Valid() bool { return l.Rank() > 0 }
+func (r Role) Valid() bool  { return r == RoleOwner || r == RoleAdmin || r == RoleMember }
+
+type User struct {
+	ID           string           `json:"id"`
+	Username     string           `json:"username"`
+	PasswordHash string           `json:"passwordHash"`
+	TOTPSecret   string           `json:"totpSecret,omitempty"`
+	TOTPEnabled  bool             `json:"totpEnabled"`
+	LastTOTPStep int64            `json:"lastTotpStep,omitempty"`
+	Role         Role             `json:"role"`
+	Sites        map[string]Level `json:"sites,omitempty"` // members only
+	Disabled     bool             `json:"disabled,omitempty"`
+	CreatedAt    time.Time        `json:"createdAt"`
+}
+
+type Token struct {
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	UserID    string           `json:"userId"`
+	Hash      string           `json:"hash"`
+	Sites     map[string]Level `json:"sites,omitempty"` // nil: the user's own access
+	ExpiresAt *time.Time       `json:"expiresAt,omitempty"`
+	AllowIPs  []string         `json:"allowIps,omitempty"`
+	CreatedAt time.Time        `json:"createdAt"`
+	LastUsed  *time.Time       `json:"lastUsed,omitempty"`
+}
+
+type Site struct {
+	ID         string     `json:"id"`
+	Domain     string     `json:"domain"`
+	Aliases    []string   `json:"aliases,omitempty"`
+	Kind       string     `json:"kind"` // php or static
+	PHPVersion string     `json:"phpVersion,omitempty"`
+	SysUser    string     `json:"sysUser"`
+	Root       string     `json:"root"`
+	SSL        string     `json:"ssl"` // none, selfsigned, letsencrypt
+	CreatedAt  time.Time  `json:"createdAt"`
+	DeletedAt  *time.Time `json:"deletedAt,omitempty"` // in the bin
+}
+
+type Database struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	User      string    `json:"user"`
+	SiteID    string    `json:"siteId,omitempty"`
+	Engine    string    `json:"engine"` // mariadb
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type BackupPlan struct {
+	SiteID   string     `json:"siteId"`
+	Schedule string     `json:"schedule"` // off, hourly, daily, weekly
+	KeepLast int        `json:"keepLast"`
+	LastRun  *time.Time `json:"lastRun,omitempty"`
+	LastOK   *time.Time `json:"lastOk,omitempty"`
+	LastErr  string     `json:"lastErr,omitempty"`
+}
+
+type Settings struct {
+	SetupDone  bool      `json:"setupDone"`
+	ServerName string    `json:"serverName"`
+	Preset     string    `json:"preset,omitempty"`
+	ExtraPorts []string  `json:"extraPorts,omitempty"` // "25565/tcp"
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+type State struct {
+	Version   int           `json:"version"`
+	Settings  Settings      `json:"settings"`
+	Users     []*User       `json:"users"`
+	Tokens    []*Token      `json:"tokens"`
+	Sites     []*Site       `json:"sites"`
+	Databases []*Database   `json:"databases"`
+	Plans     []*BackupPlan `json:"plans"`
+}
+
+// Store guards the state with a lock and saves every change.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	st   *State
+}
+
+var ErrNotFound = errors.New("not found")
+
+// Open loads the state file, or starts a new one if it doesn't exist yet.
+func Open(path string) (*Store, error) {
+	s := &Store{path: path, st: &State{Version: 1, Settings: Settings{CreatedAt: time.Now().UTC()}}}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, s.save()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, s.st); err != nil {
+		return nil, fmt.Errorf("%s is damaged: %w", path, err)
+	}
+	return s, nil
+}
+
+// View runs fn with read access to the state. fn must not keep references.
+func (s *Store) View(fn func(*State)) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	fn(s.st)
+}
+
+// Update runs fn with write access and saves the result. If fn fails or the
+// save fails, the change is thrown away.
+func (s *Store) Update(fn func(*State) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before, err := json.Marshal(s.st)
+	if err != nil {
+		return err
+	}
+	if err := fn(s.st); err != nil {
+		s.restore(before)
+		return err
+	}
+	if err := s.save(); err != nil {
+		s.restore(before)
+		return err
+	}
+	return nil
+}
+
+func (s *Store) restore(b []byte) {
+	st := &State{}
+	if json.Unmarshal(b, st) == nil {
+		s.st = st
+	}
+}
+
+func (s *Store) save() error {
+	b, err := json.MarshalIndent(s.st, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".state-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), s.path)
+}
+
+// ---- lookups (call inside View or Update)
+
+func (st *State) UserByName(name string) *User {
+	for _, u := range st.Users {
+		if u.Username == name {
+			return u
+		}
+	}
+	return nil
+}
+
+func (st *State) UserByID(id string) *User {
+	for _, u := range st.Users {
+		if u.ID == id {
+			return u
+		}
+	}
+	return nil
+}
+
+func (st *State) TokenByID(id string) *Token {
+	for _, t := range st.Tokens {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+func (st *State) SiteByID(id string) *Site {
+	for _, x := range st.Sites {
+		if x.ID == id {
+			return x
+		}
+	}
+	return nil
+}
+
+// SiteByDomain finds a site (not in the bin) answering to domain or an alias.
+func (st *State) SiteByDomain(d string) *Site {
+	for _, x := range st.Sites {
+		if x.DeletedAt != nil {
+			continue
+		}
+		if x.Domain == d {
+			return x
+		}
+		for _, a := range x.Aliases {
+			if a == d {
+				return x
+			}
+		}
+	}
+	return nil
+}
+
+func (st *State) DatabaseByName(name string) *Database {
+	for _, d := range st.Databases {
+		if d.Name == name {
+			return d
+		}
+	}
+	return nil
+}
+
+func (st *State) PlanFor(siteID string) *BackupPlan {
+	for _, p := range st.Plans {
+		if p.SiteID == siteID {
+			return p
+		}
+	}
+	return nil
+}
+
+// LiveSites returns the sites not in the bin, sorted by domain.
+func (st *State) LiveSites() []*Site {
+	var out []*Site
+	for _, x := range st.Sites {
+		if x.DeletedAt == nil {
+			out = append(out, x)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	return out
+}
+
+// Owners counts enabled owners; the last one can't be removed or demoted.
+func (st *State) Owners() int {
+	n := 0
+	for _, u := range st.Users {
+		if u.Role == RoleOwner && !u.Disabled {
+			n++
+		}
+	}
+	return n
+}

@@ -1,0 +1,166 @@
+// Package pkgs is the package catalogue: everything the panel can install,
+// what each one is for, what it costs in memory and disk, and how it is
+// installed. Nothing is installed unless someone picks it.
+package pkgs
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Package is one installable building block.
+type Package struct {
+	Name     string   `json:"name"`
+	Title    string   `json:"title"`
+	Purpose  string   `json:"purpose"`
+	Group    string   `json:"group"` // web, php, database, cache, backup
+	Apt      []string `json:"-"`
+	Optional []string `json:"-"` // installed only if the repository has them
+	Repo     string   `json:"repo,omitempty"`
+	Services []string `json:"services,omitempty"`
+	Ports    []string `json:"ports,omitempty"`
+	Requires []string `json:"requires,omitempty"`
+	// Idle memory and disk after install, measured on Debian 13 (x86-64).
+	// Zero means "not measured yet".
+	MemoryMB int `json:"memoryMb"`
+	DiskMB   int `json:"diskMb"`
+}
+
+// PHPVersions are the PHP versions offered, newest first.
+var PHPVersions = []string{"8.5", "8.4", "8.3", "8.2", "8.1"}
+
+// DefaultPHP is preselected in wizards.
+const DefaultPHP = "8.4"
+
+var catalog = map[string]*Package{
+	"openlitespeed": {
+		Name: "openlitespeed", Title: "OpenLiteSpeed", Group: "web",
+		Purpose:  "The web server: serves your sites, handles SSL and forwards traffic to apps.",
+		Apt:      []string{"openlitespeed"},
+		Repo:     "litespeed",
+		Services: []string{"lsws"},
+		Ports:    []string{"80/tcp", "443/tcp"},
+		MemoryMB: 30, DiskMB: 120,
+	},
+	"mariadb": {
+		Name: "mariadb", Title: "MariaDB", Group: "database",
+		Purpose:  "Database for WordPress, Laravel and most PHP apps. Listens only inside the server.",
+		Apt:      []string{"mariadb-server", "mariadb-client"},
+		Services: []string{"mariadb"},
+		MemoryMB: 90, DiskMB: 230,
+	},
+	"restic": {
+		Name: "restic", Title: "Backups (restic)", Group: "backup",
+		Purpose:  "Encrypted snapshot backups. Runs only while a backup runs.",
+		Apt:      []string{"restic"},
+		MemoryMB: 0, DiskMB: 30,
+	},
+	"valkey": {
+		Name: "valkey", Title: "Valkey cache", Group: "cache",
+		Purpose:  "In-memory cache and queues (the open-source fork of Redis). Speeds up WordPress and Laravel.",
+		Apt:      []string{"valkey-server"},
+		Services: []string{"valkey-server"},
+		MemoryMB: 8, DiskMB: 10,
+	},
+}
+
+func init() {
+	for _, v := range PHPVersions {
+		s := strings.ReplaceAll(v, ".", "")
+		catalog["php"+v] = &Package{
+			Name: "php" + v, Title: "PHP " + v, Group: "php",
+			Purpose:  "Runs PHP sites such as WordPress and Laravel. Each site's PHP starts on demand and stops when idle.",
+			Apt:      []string{"lsphp" + s, "lsphp" + s + "-common", "lsphp" + s + "-mysql", "lsphp" + s + "-curl", "lsphp" + s + "-intl"},
+			Optional: []string{"lsphp" + s + "-opcache", "lsphp" + s + "-sqlite3", "lsphp" + s + "-imagick", "lsphp" + s + "-redis", "lsphp" + s + "-pgsql", "lsphp" + s + "-igbinary"},
+			Repo:     "litespeed",
+			Requires: []string{"openlitespeed"},
+			MemoryMB: 0, DiskMB: 60,
+		}
+	}
+}
+
+// Get returns a package by name.
+func Get(name string) (*Package, error) {
+	p, ok := catalog[name]
+	if !ok {
+		return nil, fmt.Errorf("there's no package called %q", name)
+	}
+	return p, nil
+}
+
+// All returns every package, sorted by group then name.
+func All() []*Package {
+	out := make([]*Package, 0, len(catalog))
+	for _, p := range catalog {
+		out = append(out, p)
+	}
+	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4}
+	sort.Slice(out, func(i, j int) bool {
+		if order[out[i].Group] != order[out[j].Group] {
+			return order[out[i].Group] < order[out[j].Group]
+		}
+		return out[i].Name > out[j].Name // newest PHP first
+	})
+	return out
+}
+
+// WithRequirements returns names plus everything they need, dependencies first.
+func WithRequirements(names []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	var add func(string) error
+	add = func(n string) error {
+		if seen[n] {
+			return nil
+		}
+		p, err := Get(n)
+		if err != nil {
+			return err
+		}
+		seen[n] = true
+		for _, r := range p.Requires {
+			if err := add(r); err != nil {
+				return err
+			}
+		}
+		out = append(out, n)
+		return nil
+	}
+	for _, n := range names {
+		if err := add(n); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Preset is a ready-made starting point in the setup wizard.
+type Preset struct {
+	Name     string   `json:"name"`
+	Title    string   `json:"title"`
+	Purpose  string   `json:"purpose"`
+	Packages []string `json:"packages"`
+}
+
+// Presets are offered first; everything can be changed later.
+var Presets = []Preset{
+	{Name: "wordpress", Title: "WordPress sites", Purpose: "Fast WordPress with OpenLiteSpeed, PHP, MariaDB and a Valkey cache.",
+		Packages: []string{"openlitespeed", "php" + DefaultPHP, "mariadb", "valkey", "restic"}},
+	{Name: "laravel", Title: "Laravel and PHP apps", Purpose: "OpenLiteSpeed, PHP, MariaDB and Valkey for queues and cache.",
+		Packages: []string{"openlitespeed", "php" + DefaultPHP, "mariadb", "valkey", "restic"}},
+	{Name: "static", Title: "Static sites", Purpose: "Just the web server, for plain HTML or built front-end sites.",
+		Packages: []string{"openlitespeed", "restic"}},
+	{Name: "minimal", Title: "Bare minimum", Purpose: "Only the panel. Add packages later, when you need them.",
+		Packages: []string{}},
+}
+
+// PresetByName returns a preset.
+func PresetByName(n string) (Preset, error) {
+	for _, p := range Presets {
+		if p.Name == n {
+			return p, nil
+		}
+	}
+	return Preset{}, fmt.Errorf("there's no preset called %q", n)
+}

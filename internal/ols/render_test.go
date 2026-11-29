@@ -1,0 +1,65 @@
+package ols
+
+import (
+	"strings"
+	"testing"
+)
+
+func site(id, domain string) Site {
+	return Site{ID: id, Domain: domain, Kind: "php", PHPVersion: "8.4", SysUser: SysUser(id)}
+}
+
+func TestRender(t *testing.T) {
+	a := site("aaaaaa1", "shop.example.com")
+	a.Aliases = []string{"www.shop.example.com"}
+	b := Site{ID: "bbbbbb2", Domain: "static.example.com", Kind: "static", SysUser: SysUser("bbbbbb2")}
+	files, err := Render(Config{ServerName: "box1", Sites: []Site{a, b}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := string(files["/usr/local/lsws/conf/httpd_config.conf"])
+	for _, want := range []string{
+		"disableWebAdmin           1",
+		"virtualHost aaaaaa1 {",
+		"map                     aaaaaa1 shop.example.com, www.shop.example.com",
+		"map                     bbbbbb2 static.example.com",
+		"map                     _default *",
+		"setUIDMode              2",
+	} {
+		if !strings.Contains(server, want) {
+			t.Errorf("server config lacks %q", want)
+		}
+	}
+	vh := string(files["/usr/local/lsws/conf/vhosts/aaaaaa1/vhconf.conf"])
+	for _, want := range []string{"extUser                 own_aaaaaa1", "path                    /usr/local/lsws/lsphp84/bin/lsphp",
+		"add                     lsapi:own_aaaaaa1 php", "keyFile                 /etc/own/ssl/shop.example.com/key.pem", "open_basedir"} {
+		if !strings.Contains(vh, want) {
+			t.Errorf("vhost config lacks %q", want)
+		}
+	}
+	st := string(files["/usr/local/lsws/conf/vhosts/bbbbbb2/vhconf.conf"])
+	if strings.Contains(st, "extprocessor") || strings.Contains(st, "index.php") {
+		t.Error("static site got PHP settings")
+	}
+}
+
+func TestRenderRefusesBadInput(t *testing.T) {
+	bad := []Site{
+		{ID: "aaaaaa1", Domain: "x.com\nmap evil *", Kind: "static", SysUser: SysUser("aaaaaa1")},
+		{ID: "aaaaaa1", Domain: "x.com", Kind: "php", PHPVersion: "8.4\nextUser root", SysUser: SysUser("aaaaaa1")},
+		{ID: "aaaaaa1", Domain: "x.com", Kind: "static", SysUser: "root"},
+		{ID: "../etc", Domain: "x.com", Kind: "static", SysUser: SysUser("../etc")},
+	}
+	for _, s := range bad {
+		if _, err := Render(Config{ServerName: "box", Sites: []Site{s}}); err == nil {
+			t.Errorf("accepted bad site %+v", s)
+		}
+	}
+	dup := []Site{site("aaaaaa1", "a.example.com"), site("bbbbbb2", "a.example.com")}
+	if _, err := Render(Config{ServerName: "box", Sites: dup}); err == nil {
+		t.Error("accepted two sites with one domain")
+	}
+	if _, err := Render(Config{ServerName: "box {", Sites: nil}); err == nil {
+		t.Error("accepted bad server name")
+	}
+}

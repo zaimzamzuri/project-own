@@ -1,0 +1,339 @@
+package helper
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/ols"
+	"github.com/projectownhq/own/internal/sysx"
+	"github.com/projectownhq/own/internal/validate"
+)
+
+// Each site has its own encrypted restic repository and its own key, so
+// handing one site's backups to a client reveals nothing about the others.
+const (
+	backupRoot = "/var/backups/own"
+	keyRoot    = "/etc/own/backup-keys"
+	dumpRoot   = "/var/lib/own/dumps"
+	restoreTmp = "/var/lib/own/restore"
+)
+
+var snapshotRe = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
+
+type backupArgs struct {
+	Site      ols.Site `json:"site"`
+	Databases []string `json:"databases,omitempty"`
+	Kind      string   `json:"kind,omitempty"` // manual, scheduled, safety
+}
+
+// Snapshot is one backup as the panel shows it.
+type Snapshot struct {
+	ID    string    `json:"id"`
+	Short string    `json:"short"`
+	Time  time.Time `json:"time"`
+	Tags  []string  `json:"tags"`
+	Kind  string    `json:"kind"`
+}
+
+func init() {
+	register("backup.run", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a backupArgs
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		id, err := backupSite(ctx, a, log)
+		return map[string]string{"snapshot": id}, err
+	})
+	register("backup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			Site ols.Site `json:"site"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return listSnapshots(ctx, a.Site)
+	})
+	register("backup.restore", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			Site      ols.Site `json:"site"`
+			Snapshot  string   `json:"snapshot"`
+			What      string   `json:"what"` // all, files, database
+			Databases []string `json:"databases,omitempty"`
+			Check     bool     `json:"check"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		safety, err := restoreSite(ctx, a.Site, a.Snapshot, a.What, a.Databases, a.Check, log)
+		return map[string]string{"safetySnapshot": safety}, err
+	})
+	register("backup.forget", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			Site     ols.Site `json:"site"`
+			KeepLast int      `json:"keepLast"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		if a.KeepLast < 1 || a.KeepLast > 1000 {
+			return nil, errors.New("keep between 1 and 1000 backups")
+		}
+		if err := a.Site.Validate(); err != nil {
+			return nil, err
+		}
+		_, err := restic(ctx, a.Site.ID, 30*time.Minute, log, "forget", "--tag", "site="+a.Site.ID,
+			"--keep-last", fmt.Sprint(a.KeepLast), "--keep-tag", "kind=safety", "--prune")
+		return nil, err
+	})
+}
+
+func repoPath(siteID string) string { return filepath.Join(backupRoot, siteID) }
+func keyPath(siteID string) string  { return filepath.Join(keyRoot, siteID+".key") }
+
+// restic runs restic against a site's repository, creating repository and key
+// on first use.
+func restic(ctx context.Context, siteID string, timeout time.Duration, log *logBuf, args ...string) (sysx.Result, error) {
+	if _, err := os.Stat("/usr/bin/restic"); err != nil {
+		return sysx.Result{}, errors.New("backups need restic; install \"Backups (restic)\" from Packages first")
+	}
+	if err := validate.ID(siteID); err != nil {
+		return sysx.Result{}, err
+	}
+	if err := os.MkdirAll(keyRoot, 0o700); err != nil {
+		return sysx.Result{}, err
+	}
+	if _, err := os.Stat(keyPath(siteID)); errors.Is(err, os.ErrNotExist) {
+		if err := writeFileAtomic(keyPath(siteID), []byte(auth.RandomString(32)+"\n"), 0o600); err != nil {
+			return sysx.Result{}, err
+		}
+	}
+	env := []string{"RESTIC_REPOSITORY=" + repoPath(siteID), "RESTIC_PASSWORD_FILE=" + keyPath(siteID),
+		"RESTIC_CACHE_DIR=/var/cache/own/restic"}
+	if _, err := os.Stat(filepath.Join(repoPath(siteID), "config")); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(backupRoot, 0o700); err != nil {
+			return sysx.Result{}, err
+		}
+		r, err := sysx.Run(ctx, 5*time.Minute, env, "restic", "init")
+		if err != nil {
+			log.Raw(r.Output)
+			return r, fmt.Errorf("couldn't create the backup store: %w", err)
+		}
+		log.Printf("Created an encrypted backup store for this site")
+	}
+	return sysx.Run(ctx, timeout, env, "restic", args...)
+}
+
+func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) {
+	if err := a.Site.Validate(); err != nil {
+		return "", err
+	}
+	kind := a.Kind
+	if kind == "" {
+		kind = "manual"
+	}
+	if kind != "manual" && kind != "scheduled" && kind != "safety" {
+		return "", errors.New("unknown backup kind")
+	}
+	dumps := filepath.Join(dumpRoot, a.Site.ID)
+	if err := os.RemoveAll(dumps); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dumps, 0o700); err != nil {
+		return "", err
+	}
+	for _, db := range a.Databases {
+		if err := dbDump(ctx, db, filepath.Join(dumps, db+".sql")); err != nil {
+			return "", err
+		}
+		log.Printf("Database %s copied", db)
+	}
+	r, err := restic(ctx, a.Site.ID, 2*time.Hour, log, "backup", "--json", "--quiet",
+		"--tag", "site="+a.Site.ID, "--tag", "kind="+kind, "--host", "own",
+		"--exclude", filepath.Join(a.Site.Root(), "tmp"),
+		a.Site.Root(), dumps)
+	if err != nil {
+		log.Raw(sysx.Tail(r.Output, 5))
+		return "", fmt.Errorf("backup failed: %w", err)
+	}
+	var id string
+	for _, line := range strings.Split(r.Output, "\n") {
+		var m struct {
+			MessageType  string `json:"message_type"`
+			SnapshotID   string `json:"snapshot_id"`
+			FilesNew     int    `json:"files_new"`
+			FilesChanged int    `json:"files_changed"`
+			DataAdded    int64  `json:"data_added"`
+		}
+		if json.Unmarshal([]byte(line), &m) == nil && m.MessageType == "summary" {
+			id = m.SnapshotID
+			log.Printf("Backup saved: %d new and %d changed files, %s added", m.FilesNew, m.FilesChanged, humanBytes(m.DataAdded))
+		}
+	}
+	if id == "" {
+		return "", errors.New("restic didn't report a snapshot")
+	}
+	return id, nil
+}
+
+func listSnapshots(ctx context.Context, s ols.Site) ([]Snapshot, error) {
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(repoPath(s.ID), "config")); err != nil {
+		return []Snapshot{}, nil
+	}
+	r, err := restic(ctx, s.ID, 5*time.Minute, &logBuf{}, "snapshots", "--json", "--tag", "site="+s.ID)
+	if err != nil {
+		return nil, err
+	}
+	var raw []struct {
+		ID      string    `json:"id"`
+		ShortID string    `json:"short_id"`
+		Time    time.Time `json:"time"`
+		Tags    []string  `json:"tags"`
+	}
+	if err := json.Unmarshal([]byte(r.Output), &raw); err != nil {
+		return nil, fmt.Errorf("couldn't read the backup list: %w", err)
+	}
+	out := make([]Snapshot, 0, len(raw))
+	for i := len(raw) - 1; i >= 0; i-- {
+		x := raw[i]
+		sn := Snapshot{ID: x.ID, Short: x.ShortID, Time: x.Time, Tags: x.Tags}
+		for _, t := range x.Tags {
+			if k, ok := strings.CutPrefix(t, "kind="); ok {
+				sn.Kind = k
+			}
+		}
+		out = append(out, sn)
+	}
+	return out, nil
+}
+
+// restoreSite brings back a snapshot. It always takes a safety snapshot first
+// and returns its id, so the restore can be undone. With check set, it then
+// asks the site for its home page and rolls back on its own if that fails.
+func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs []string, check bool, log *logBuf) (string, error) {
+	if err := s.Validate(); err != nil {
+		return "", err
+	}
+	if !snapshotRe.MatchString(snapshot) {
+		return "", errors.New("pick a backup to restore")
+	}
+	if what != "all" && what != "files" && what != "database" {
+		return "", errors.New("choose what to restore: all, files or database")
+	}
+	for _, d := range dbs {
+		if err := validate.DBName(d); err != nil {
+			return "", err
+		}
+	}
+	log.Printf("Taking a safety snapshot first, so this can be undone")
+	safety, err := backupSite(ctx, backupArgs{Site: s, Databases: dbs, Kind: "safety"}, log)
+	if err != nil {
+		return "", fmt.Errorf("the safety snapshot failed, so nothing was changed: %w", err)
+	}
+	if err := restoreSnapshot(ctx, s, snapshot, what, dbs, log); err != nil {
+		log.Printf("The restore failed; putting things back from the safety snapshot")
+		if err2 := restoreSnapshot(ctx, s, safety, what, dbs, log); err2 != nil {
+			return safety, fmt.Errorf("restore failed (%v) and so did putting things back (%v); safety snapshot %s has the earlier state", err, err2, safety[:8])
+		}
+		return safety, fmt.Errorf("restore failed, so the site was put back as it was: %w", err)
+	}
+	if check {
+		if err := siteResponds(ctx, s.Domain); err != nil {
+			log.Printf("The site didn't load after the restore (%v); putting things back", err)
+			if err2 := restoreSnapshot(ctx, s, safety, what, dbs, log); err2 != nil {
+				return safety, fmt.Errorf("the site broke after the restore and putting it back failed too: %v", err2)
+			}
+			return safety, errors.New("the site didn't load after the restore, so it was put back as it was")
+		}
+		log.Printf("Checked: the site loads")
+	}
+	log.Printf("Restored from backup %s", snapshot[:8])
+	return safety, nil
+}
+
+func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs []string, log *logBuf) error {
+	tmp := filepath.Join(restoreTmp, s.ID+"-"+time.Now().UTC().Format("150405.000"))
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	r, err := restic(ctx, s.ID, 2*time.Hour, log, "restore", snapshot, "--target", tmp)
+	if err != nil {
+		log.Raw(sysx.Tail(r.Output, 5))
+		return err
+	}
+	if what == "all" || what == "files" {
+		src := filepath.Join(tmp, s.Root())
+		if _, err := os.Stat(src); err != nil {
+			return errors.New("that backup has no files for this site")
+		}
+		old := s.Root() + ".before-restore"
+		os.RemoveAll(old)
+		if err := os.Rename(s.Root(), old); err != nil {
+			return err
+		}
+		if err := os.Rename(src, s.Root()); err != nil {
+			os.Rename(old, s.Root())
+			return err
+		}
+		// tmp/ isn't in backups; keep the site's current one (it has the right owner)
+		if _, err := os.Stat(filepath.Join(old, "tmp")); err == nil {
+			os.RemoveAll(filepath.Join(s.Root(), "tmp"))
+			os.Rename(filepath.Join(old, "tmp"), filepath.Join(s.Root(), "tmp"))
+		}
+		os.RemoveAll(old)
+		log.Printf("Files restored")
+	}
+	if what == "all" || what == "database" {
+		for _, d := range dbs {
+			f := filepath.Join(tmp, dumpRoot, s.ID, d+".sql")
+			if _, err := os.Stat(f); err != nil {
+				log.Printf("That backup has no copy of database %s; left as it is", d)
+				continue
+			}
+			if err := dbImport(ctx, d, f); err != nil {
+				return err
+			}
+			log.Printf("Database %s restored", d)
+		}
+	}
+	return nil
+}
+
+func siteResponds(ctx context.Context, domain string) error {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1/", nil)
+	req.Host = domain
+	client := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return fmt.Errorf("it answered with error %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func humanBytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d bytes", n)
+}

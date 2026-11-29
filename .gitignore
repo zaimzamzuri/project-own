@@ -1,0 +1,14 @@
+# build output
+/dist/
+/own
+*.test
+*.out
+
+# local test state
+/.local/
+
+# editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
