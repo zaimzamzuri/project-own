@@ -2,6 +2,30 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.7.0 (2026-11-30)
+
+**Added**
+- **Minecraft servers**, from the app catalogue:
+  - **Java Edition**, for PCs and Macs: Paper (fast, with plugins), plain Vanilla or Fabric (mods), any version.
+  - **Bedrock Edition**, for phones, tablets, Windows and consoles.
+  - Choose the game mode, difficulty, number of players, the server's name, the memory for Java, and whether only invited players may join (the default).
+  - The Minecraft licence (EULA) is accepted in the panel before installing.
+- Game servers have no site. Players connect to the server's address and the game's port, which the firewall opens while the server exists and closes when it's removed. A second server takes the next free port.
+- A **console** in the panel sends commands to the game, such as `whitelist add`, `op` or `say`. Each command is in the activity log.
+
+**Found by testing before release**
+- Minecraft's own port, 25565, sits among the ports kept for apps, so the first Java server was refused. The panel already keeps a game's port clear of apps and sites, so that rule went.
+- Java claimed its whole heap at the start: two idle servers with 1 GB each used 3.3 GB. The heap now starts at 512 MB and grows when players need it; an idle server uses about 1.1 GB.
+
+**Tested on** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04. The new suite installs a real Paper server and checks:
+- its port in the firewall;
+- Minecraft's own status answer (with its name and player limit);
+- the console and its logging, and the whitelist;
+- the heap it was given;
+- a second server on the next port;
+- Bedrock's UDP port;
+- that removing them closes their ports.
+
 ## v0.6.0 (2026-11-29)
 
 **Added**
