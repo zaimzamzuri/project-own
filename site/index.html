@@ -120,7 +120,7 @@ section .sub { color: var(--muted); margin: 0 0 1.8rem; max-width: 46rem; }
 .card p { margin: 0; color: var(--muted); font-size: .95rem; }
 
 /* apps */
-.apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 196px), 1fr)); gap: 10px; }
+.apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; }
 .app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 4px 12px; align-items: start; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 .app .ic { grid-row: span 2; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
 .app b { font-size: .98rem; }
@@ -189,6 +189,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
     <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15.5h6M9 19h4"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2v5.6l4.6-2.8z"/></symbol>
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V20h14V8.5M10 12.5h4"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4v1.5a3.5 3.5 0 0 1-6.3 2.1L13.5 14h-3l-1.2 1.6A3.5 3.5 0 0 1 3 13.5V12a4 4 0 0 1 4-4z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="16" cy="11" r=".9"/><circle cx="17.8" cy="13" r=".9"/></symbol>
   </defs>
 </svg>
 
@@ -303,7 +304,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
 <section class="alt" id="apps">
   <div class="wrap">
     <h2>Apps in one click</h2>
-    <p class="sub">Popular open-source apps for a home lab, a family or a small team. Each gets its own address with HTTPS, runs in Docker at a tested version, and listens only inside the server.</p>
+    <p class="sub">Popular open-source apps for a home lab, a family or a small team. Each gets its own address with HTTPS, runs in Docker at a tested version, and listens only inside the server. Game servers open just their game port, for your friends to join.</p>
     <div class="apps">
       <div class="app"><div class="ic"><svg class="i"><use href="#i-camera"/></svg></div><div><b>Immich</b><small>Photo and video backup from your phone</small></div><span class="need">Needs 4 GB</span></div>
       <div class="app"><div class="ic"><svg class="i"><use href="#i-cloud"/></svg></div><div><b>Nextcloud</b><small>Files, calendar and contacts</small></div><span class="need">Needs 1.5 GB</span></div>
@@ -315,6 +316,8 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
       <div class="app"><div class="ic"><svg class="i"><use href="#i-cog"/></svg></div><div><b>n8n</b><small>Workflow automation</small></div><span class="need">Needs 2 GB</span></div>
       <div class="app"><div class="ic"><svg class="i"><use href="#i-archive"/></svg></div><div><b>Paperless-ngx</b><small>A searchable archive of scanned papers</small></div><span class="need">Needs 2 GB</span></div>
       <div class="app"><div class="ic"><svg class="i"><use href="#i-pulse"/></svg></div><div><b>Uptime Kuma</b><small>Alerts when a site or service goes down</small></div><span class="need">Needs 768 MB</span></div>
+      <div class="app"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Java</b><small>A game server for PCs and Macs: Paper, Vanilla or Fabric</small></div><span class="need">Needs 2 GB</span></div>
+      <div class="app"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Bedrock</b><small>For phones, tablets, Windows and consoles</small></div><span class="need">Needs 1 GB</span></div>
     </div>
     <p class="chart-note">"Needs" is the least server memory each app is happy with, alongside Project OWN. The panel checks before installing. Your own app works too: a site can forward to any program on a local port, WebSockets included.</p>
   </div>
@@ -373,14 +376,14 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
         <li>Deploys from Git, backups and restore</li>
         <li>Firewall, fail2ban, security check-up and malware scan, people and API, updates</li>
         <li>Share links; Tailscale and Cloudflare Tunnel (tested up to signing in to those services)</li>
-        <li>Ten one-click apps, with updates; sites for your own apps</li>
+        <li>Twelve one-click apps, Minecraft servers among them, with updates</li>
         <li>Offsite backups (S3, SFTP) and bringing sites back on a new server</li>
         <li>Node.js and Python apps, run and kept running for you</li>
       </ul></div>
       <div class="card"><h3>Coming next</h3><ul>
         <li>Backups of apps; Google Drive and OneDrive as offsite places</li>
         <li>More runtimes (Go, Ruby), and a Node.js version per site</li>
-        <li>Minecraft servers, then email hosting</li>
+        <li>Email hosting, and backups of game worlds</li>
         <li>Moving sites in from cPanel; an outside security review</li>
       </ul></div>
     </div>
