@@ -63,3 +63,28 @@ func TestRenderRefusesBadInput(t *testing.T) {
 		t.Error("accepted bad server name")
 	}
 }
+
+func TestRenderProxy(t *testing.T) {
+	p := Site{ID: "cccccc3", Domain: "photos.example.com", Kind: "proxy", ProxyPort: 2283, SysUser: SysUser("cccccc3")}
+	files, err := Render(Config{ServerName: "box1", Sites: []Site{p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vh := string(files["/usr/local/lsws/conf/vhosts/cccccc3/vhconf.conf"])
+	for _, want := range []string{"type                    proxy", "address                 127.0.0.1:2283",
+		"handler                 own_cccccc3_app", "websocket / {", "context /.well-known/acme-challenge/"} {
+		if !strings.Contains(vh, want) {
+			t.Errorf("proxy vhost lacks %q:\n%s", want, vh)
+		}
+	}
+	if strings.Contains(vh, "lsapi") || strings.Contains(vh, "indexFiles") {
+		t.Error("proxy vhost has PHP or index settings")
+	}
+	for _, port := range []int{0, 80, 1023, 70000} {
+		bad := p
+		bad.ProxyPort = port
+		if _, err := Render(Config{ServerName: "box1", Sites: []Site{bad}}); err == nil {
+			t.Errorf("port %d accepted", port)
+		}
+	}
+}

@@ -21,7 +21,7 @@ import (
 func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
 
 func toOLS(s *store.Site) ols.Site {
-	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, SysUser: s.SysUser}
+	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser}
 }
 
 // olsConfig is the whole web server setup for the given live sites.
@@ -139,6 +139,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		Aliases    []string `json:"aliases"`
 		Kind       string   `json:"kind"`
 		PHPVersion string   `json:"phpVersion"`
+		ProxyPort  int      `json:"proxyPort"`
 		Database   bool     `json:"database"`
 		WWW        bool     `json:"www"`
 	}
@@ -163,8 +164,15 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	if a.Kind == "" {
 		a.Kind = "php"
 	}
-	if a.Kind != "php" && a.Kind != "static" {
-		return nil, errf(http.StatusBadRequest, "choose a PHP site or a static site")
+	if a.Kind != "php" && a.Kind != "static" && a.Kind != "proxy" {
+		return nil, errf(http.StatusBadRequest, "choose a PHP site, a static site, or an app on this server")
+	}
+	if a.Kind == "proxy" {
+		if a.ProxyPort < 1024 || a.ProxyPort > 65535 || a.ProxyPort == s.panelPort() || (a.ProxyPort >= 20000 && a.ProxyPort < 30000) {
+			return nil, errf(http.StatusBadRequest, "pick the port your app listens on: 1024 to 65535, not the panel's, and not 20000 to 29999 (kept for the app catalogue)")
+		}
+	} else {
+		a.ProxyPort = 0
 	}
 	if a.Kind == "php" {
 		if a.PHPVersion == "" {
@@ -175,7 +183,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		}
 	} else {
 		a.PHPVersion = ""
-		a.Database = false
+		a.Database = a.Database && a.Kind == "proxy" // an app may want a database
 	}
 	var clash string
 	s.store.View(func(st *store.State) {
@@ -190,7 +198,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		return nil, errf(http.StatusConflict, clash)
 	}
 	id := auth.RandomID()
-	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion,
+	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion, ProxyPort: a.ProxyPort,
 		SysUser: ols.SysUser(id), Root: ols.Site{Domain: a.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
 	j := s.startJob("Add the site "+a.Domain, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		j.logf("Setting up %s", a.Domain)
@@ -299,6 +307,9 @@ func (s *Server) deleteSite(r *http.Request, p *principal) (any, error) {
 	site, err := s.siteFor(r, p, store.LevelManage)
 	if err != nil {
 		return nil, err
+	}
+	if site.AppID != "" {
+		return nil, errf(http.StatusConflict, "this site belongs to an app; remove the app on the Apps page instead")
 	}
 	var rest []*store.Site
 	for _, x := range s.liveSites() {

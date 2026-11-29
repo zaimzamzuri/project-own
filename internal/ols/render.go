@@ -29,8 +29,9 @@ type Site struct {
 	ID         string   `json:"id"`
 	Domain     string   `json:"domain"`
 	Aliases    []string `json:"aliases,omitempty"`
-	Kind       string   `json:"kind"` // php or static
+	Kind       string   `json:"kind"` // php, static, or proxy (an app on this server)
 	PHPVersion string   `json:"phpVersion,omitempty"`
+	ProxyPort  int      `json:"proxyPort,omitempty"` // proxy: the app's port on 127.0.0.1
 	SysUser    string   `json:"sysUser"`
 }
 
@@ -56,6 +57,10 @@ func (s Site) Validate() error {
 	}
 	switch s.Kind {
 	case "static":
+	case "proxy":
+		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
+			return fmt.Errorf("the app's port must be between 1024 and 65535, not %d", s.ProxyPort)
+		}
 	case "php":
 		if err := validate.PHPVersion(s.PHPVersion); err != nil {
 			return err
@@ -327,11 +332,13 @@ accessLog $VH_ROOT/logs/access.log {
   logUserAgent            1
 }
 
+{{- if ne .Kind "proxy"}}
 index {
   useServer               0
   indexFiles              {{if eq .Kind "php"}}index.php, {{end}}index.html
   autoIndex               0
 }
+{{end}}
 
 context /.well-known/acme-challenge/ {
   location                {{acme}}{{.Domain}}/
@@ -342,6 +349,29 @@ rewrite {
   enable                  1
   autoLoadHtaccess        1
 }
+{{if eq .Kind "proxy"}}
+# Forward everything (except certificate checks above) to the app, which
+# listens only on 127.0.0.1, including WebSocket connections.
+extprocessor own_{{.ID}}_app {
+  type                    proxy
+  address                 127.0.0.1:{{.ProxyPort}}
+  maxConns                100
+  pcKeepAliveTimeout      60
+  initTimeout             60
+  retryTimeout            0
+  respBuffer              0
+}
+
+context / {
+  type                    proxy
+  handler                 own_{{.ID}}_app
+  addDefaultCharset       off
+}
+
+websocket / {
+  address                 127.0.0.1:{{.ProxyPort}}
+}
+{{end}}
 {{if eq .Kind "php"}}
 extprocessor own_{{.ID}} {
   type                    lsapi

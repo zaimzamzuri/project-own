@@ -76,7 +76,9 @@ type Site struct {
 	ID         string     `json:"id"`
 	Domain     string     `json:"domain"`
 	Aliases    []string   `json:"aliases,omitempty"`
-	Kind       string     `json:"kind"` // php or static
+	Kind       string     `json:"kind"` // php, static, or proxy (an app)
+	ProxyPort  int        `json:"proxyPort,omitempty"`
+	AppID      string     `json:"appId,omitempty"` // the app this site belongs to
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`
@@ -133,6 +135,16 @@ type Deploy struct {
 	History    []DeployRun `json:"history"`    // newest first, the last 20
 }
 
+// App is an app from the catalogue installed on this server.
+type App struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`    // catalogue name, such as immich
+	Version   string    `json:"version"` // the catalogue version it runs
+	SiteID    string    `json:"siteId"`
+	Port      int       `json:"port"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // DeployRun is one deploy, finished or not.
 type DeployRun struct {
 	Started  time.Time `json:"started"`
@@ -155,6 +167,7 @@ type State struct {
 	Databases []*Database   `json:"databases"`
 	Plans     []*BackupPlan `json:"plans"`
 	Deploys   []*Deploy     `json:"deploys,omitempty"`
+	Apps      []*App        `json:"apps,omitempty"`
 }
 
 // DeployFor returns a site's Git settings, or nil.
