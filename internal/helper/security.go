@@ -135,9 +135,11 @@ failregex = ^%(__prefix_line)sfailed sign-in from <HOST> for user
 journalmatch = _SYSTEMD_UNIT=own-panel.service
 `
 
+// fail2ban cuts the date out of each line before matching, so the pattern
+// skips over that part with ".*".
 const f2bWPFilterConf = `# Written by Project OWN: password guessing on WordPress sites.
 [Definition]
-failregex = ^<HOST> \S+ \S+ \[[^\]]+\] "POST /(?:wp-login\.php|xmlrpc\.php)
+failregex = ^<HOST> -.*"POST /(?:wp-login\.php|xmlrpc\.php)
 `
 
 func siteAccessLogs() []string {

@@ -154,12 +154,12 @@ func deployKeyPath(s ols.Site) string {
 
 // asSite runs a program as the site's own user with a clean environment.
 func asSite(ctx context.Context, s ols.Site, timeout time.Duration, dir string, env []string, name string, args ...string) (sysx.Result, error) {
-	full := append([]string{"-u", s.SysUser, "--", "/usr/bin/env", "-i",
+	full := []string{"-u", s.SysUser, "--", "/usr/bin/env", "-i",
 		"PATH=" + sitePath(s), "HOME=" + s.Root(), "LANG=C.UTF-8", "GIT_TERMINAL_PROMPT=0",
 		"COMPOSER_HOME=" + filepath.Join(s.Root(), ".composer"), "COMPOSER_NO_INTERACTION=1",
-		"npm_config_cache=" + filepath.Join(s.Root(), ".npm"),
-		"/bin/sh", "-c", `cd "$0" && exec "$@"`, dir}, env...)
-	full = append(full, name)
+		"npm_config_cache=" + filepath.Join(s.Root(), ".npm")}
+	full = append(full, env...) // extra settings go before the program, so env sets them
+	full = append(full, "/bin/sh", "-c", `cd "$0" && exec "$@"`, dir, name)
 	full = append(full, args...)
 	return sysx.Run(ctx, timeout, nil, "runuser", full...)
 }

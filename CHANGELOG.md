@@ -2,6 +2,29 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.2.0 (2026-11-29)
+
+**Added**
+- **Deploy from Git.**
+  - Connect a site to GitHub, GitLab, Gitea, Forgejo or any Git server.
+  - Each deploy is a fresh copy in its own release folder. Build commands run as the site's own user.
+  - The site switches over in one step, and the last five releases are kept for one-click rollback.
+  - Shared files (`.env`, uploads) survive deploys.
+  - Deploy by hand, on every push (signed webhooks), or from CI with a deploy-level API token.
+  - Private repositories use a read-only deploy key made for each site.
+- **SFTP for site files.** Each site has its own sign-in, by password (shown once) or SSH key, with files only and no shell.
+- **fail2ban** (optional package): bans addresses that keep guessing passwords on SSH, the panel's sign-in and WordPress login pages. A new Security page lists bans and unbans with one click.
+- **Updates from the panel** (owner only), or with `sudo own update`. Each update is checked against the release's checksums, keeps the previous program, and nobody is signed out. GitHub is asked only on a click, or daily if the owner opts in.
+- **Email check** on the Doctor page: can this server send email that arrives? It looks at port 25, reverse DNS and spam blocklists.
+- A clear message when SFTP is turned on but the server has no SSH server.
+
+**Fixed along the way** (found by the live tests before release)
+- fail2ban's journal lines need its standard prefix pattern.
+- fail2ban's WordPress filter has to allow for the date it cuts out of each line.
+- On systems whose fail2ban defaults to the journal, the WordPress jail is told to read files.
+- Deploys passed git's settings in the wrong place.
+- On Ubuntu 24.04, SSH's settings check needs a folder that only exists once SSH has started.
+
 ## v0.1.2 (2026-11-29)
 
 Found by installing on a real Oracle Cloud server.

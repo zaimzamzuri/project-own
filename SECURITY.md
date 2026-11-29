@@ -47,6 +47,34 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - Each site has its own Linux user. Its PHP runs as that user, limited to the site's folder by `open_basedir`, with its own temporary folder.
 - Each database has its own user, which can only reach that database and only from the server itself. MariaDB listens on 127.0.0.1 only.
 
+**Deploys from Git**
+
+- Code is fetched, and build commands run, as the site's own Linux user, never as root, with a clean environment and a time limit.
+- Repository addresses, branch names and folder names are checked strictly. Addresses can't carry passwords or git options.
+- The `.git` folder is removed from each release, so a site never serves its history.
+- Each site has its own read-only deploy key.
+- Webhooks are accepted only when signed with the site's secret: an HMAC-SHA256 signature (GitHub, Gitea, Forgejo) or GitLab's token. Refused webhooks go into the activity log.
+- Only a push to the connected branch deploys.
+
+**SFTP**
+
+- SFTP signs in as the site's own user, with files only: no shell, no port forwarding, no tunnels. It reaches what that site's PHP already can, and other sites stay closed off by folder permissions.
+- Passwords are made by the panel, shown once, and set through standard input, never on a command line.
+- SSH keys are checked strictly: one plain public key per line, with no options such as `command=`.
+- SSH's own settings check (`sshd -t`) must pass before SSH is reloaded, so a bad change can't lock anyone out.
+
+**Updates**
+
+- Updates come only from this project's GitHub releases. Each one is checked against the release's SHA-256 list before it replaces anything.
+- The new program must start before it's installed, and the previous one is kept.
+- GitHub is contacted only when someone checks for updates, or daily if the owner opts in.
+
+**fail2ban** (optional)
+
+- fail2ban bans addresses that keep failing to sign in to SSH, the panel or WordPress.
+- The panel writes one line per failed sign-in to the system journal, with the address first and the typed username last, in quotes. A crafted username therefore can't get someone else's address banned.
+- The server itself and Tailscale addresses are never banned.
+
 **Remote access**
 
 - Tailscale and Cloudflare Tunnel are optional packages, installed only if you pick them.

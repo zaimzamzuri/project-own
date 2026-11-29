@@ -46,8 +46,8 @@ check "sign in with the key and upload a file" "sftp $O -i /tmp/sftp-key -b /tmp
 check "the site serves the uploaded file" "curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/up.txt | grep -q 'hello over sftp'"
 check "the file belongs to the site's user, readable by the web server" "[ \"\$(stat -c '%U %a' /srv/own/sites/blog.example.test/public/up.txt)\" = '$U 640' ]"
 printf 'ls\n' > /tmp/sftp-batch2
-check "sign in with the password" "sshpass -p '$SPW' sftp $O -o PubkeyAuthentication=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
-check "a wrong password is refused" "! sshpass -p 'wrong-password-here' sftp $O -o PubkeyAuthentication=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
+check "sign in with the password" "sshpass -p '$SPW' sftp $O -o PubkeyAuthentication=no -o BatchMode=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
+check "a wrong password is refused" "! sshpass -p 'wrong-password-here' sftp $O -o PubkeyAuthentication=no -o BatchMode=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
 check "no shell: commands don't run" "! ssh ${O/-P/-p} -i /tmp/sftp-key $U@127.0.0.1 'id' 2>/dev/null | grep -q uid="
 check "no tunnels" "! timeout 8 ssh ${O/-P/-p} -i /tmp/sftp-key -N -L 15999:127.0.0.1:3306 -o ExitOnForwardFailure=yes $U@127.0.0.1 2>/dev/null"
 OTHER=""
@@ -57,10 +57,10 @@ if [ -n "$OTHER" ]; then
   check "another site's files stay closed" "! sftp $O -i /tmp/sftp-key -b /tmp/sftp-batch3 $U@127.0.0.1 >/dev/null 2>&1"
 fi
 NEW=$(post POST "/api/sites/$SID/sftp" '{"newPassword":true}' | jq -r .password)
-check "a new password replaces the old" "[ \"$NEW\" != '$SPW' ] && ! sshpass -p '$SPW' sftp $O -o PubkeyAuthentication=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1 && sshpass -p '$NEW' sftp $O -o PubkeyAuthentication=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
+check "a new password replaces the old" "[ \"$NEW\" != '$SPW' ] && ! sshpass -p '$SPW' sftp $O -o PubkeyAuthentication=no -o BatchMode=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1 && sshpass -p '$NEW' sftp $O -o PubkeyAuthentication=no -o BatchMode=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
 post DELETE "/api/sites/$SID/sftp" '' >/dev/null
 check "after turning it off, the key no longer works" "! sftp $O -i /tmp/sftp-key -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
-check "nor the password" "! sshpass -p '$NEW' sftp $O -o PubkeyAuthentication=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
+check "nor the password" "! sshpass -p '$NEW' sftp $O -o PubkeyAuthentication=no -o BatchMode=no -b /tmp/sftp-batch2 $U@127.0.0.1 >/dev/null 2>&1"
 check "your own SSH sign-in still works (sshd healthy)" "systemctl is-active --quiet ssh || systemctl is-active --quiet sshd || systemctl is-active --quiet ssh.socket"
 rm -f /srv/own/sites/blog.example.test/public/up.txt
 echo "== $pass passed, $fail failed"

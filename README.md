@@ -17,7 +17,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 ## What it does today
 
 - **One-line install** on a fresh server. A setup wizard in the browser creates the owner account and turns on two-factor sign-in. Then you pick a starting set of software, such as WordPress, Laravel, Static or Bare minimum.
-- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), Tailscale and Cloudflare Tunnel. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
+- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), fail2ban, Tailscale and Cloudflare Tunnel. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
 - **Sites.** Each site gets:
   - its own Linux user and folder
   - its own PHP version, which runs as that user
@@ -25,21 +25,29 @@ Help people host anything, as easily, efficiently and freely as possible.
   - a free Let's Encrypt certificate that renews by itself
 
   A deleted site waits in a bin for 7 days.
+- **Deploy from Git.** Connect a site to GitHub, GitLab, Gitea or any Git server:
+  - Each deploy is a fresh copy in its own release folder.
+  - Build commands (such as `composer install` or `npm run build`) run as the site's own user.
+  - The site switches to the new release in one step, and the last five releases are kept for one-click rollback.
+  - Files that must survive deploys, such as `.env` or uploads, live in a shared folder.
+  - Deploy by hand, on every push (signed webhooks), or from CI with an API token.
+- **SFTP.** Upload a site's files with FileZilla, WinSCP or any SFTP app. Each site has its own sign-in, by password or SSH key, with files only and no shell.
 - **Backups.** Encrypted, deduplicated snapshots of each site's files and databases, on a schedule or on demand. A restore takes a safety snapshot first, then checks the site still loads. If it doesn't, the site is put back automatically.
 - **Remote access,** for servers at home or in an office, with no port forwarding:
   - **Tailscale** joins the server to your own devices. The panel shows its private address with a QR code for your phone, and can hide the panel from the internet altogether.
   - **Cloudflare Tunnel** puts sites online through your own domain without opening any ports.
   - **Share links** give a site a temporary public address with a QR code, with no account needed. They stop after 24 hours.
-- **Firewall.** Everything is blocked except SSH, the panel and the ports your software needs. If a change locks you out, it undoes itself after 90 seconds.
+- **Firewall.** Everything is blocked except SSH, the panel and the ports your software needs. If a change locks you out, it undoes itself after 90 seconds. It works alongside the firewall rules some cloud images ship (Oracle Cloud's, for one), and says where to open ports in your cloud provider's own firewall.
+- **fail2ban** (optional). Bans addresses that keep guessing passwords on SSH, this panel's sign-in or WordPress login pages. The server itself and your own Tailscale devices are never banned.
 - **People and access.** Owners, admins and members. A member can manage, deploy to or only view the sites you give them.
 - **API.** Everything the panel does is available over a JSON API, with tokens that can be limited to chosen sites and set to expire.
-- **Doctor.** A check-up of the server, with the fix for each problem: DNS, certificates, disk, memory, services, the tunnel, failed backups and missing two-factor sign-in.
+- **Doctor.** A check-up of the server, with the fix for each problem: DNS, certificates, disk, memory, services, the tunnel, other firewalls, failed backups, available updates and missing two-factor sign-in. An email check says whether the server can send email that arrives: port 25, reverse DNS and spam blocklists.
+- **Updates.** Update Project OWN from the panel, or with `sudo own update`. Each download is checked against the release's SHA-256 list, the previous program is kept, and nobody is signed out. GitHub is only asked when someone clicks "Check for updates", or daily if the owner turns that on.
 - **Activity log.** Who did what and when, including refused attempts. Entries are only ever added, never changed.
 
 ## Not done yet
 
 - Node.js, Python and other app runtimes, plus Docker apps
-- SFTP accounts for site files
 - Backups to other places (S3, Google Drive, SFTP, another PC)
 - Moving sites in from cPanel
 - An app catalogue (one-click WordPress and others)
@@ -111,6 +119,7 @@ sudo bash install/install.sh --binary=./own
 ```text
 sudo own status        the panel's address and the server's health
 sudo own setup-link    a new one-time setup link, if the first one expired
+sudo own update        update to the latest release (or: sudo own update v0.2.0)
 own version            the version
 ```
 
@@ -126,11 +135,12 @@ The main routes are:
 
 | Area | Routes |
 |---|---|
-| Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan` and `/share` under a site |
+| Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp` and `/share` under a site |
+| Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
 | People and tokens | `/api/users`, `/api/tokens` |
-| Server | `/api/packages`, `/api/firewall`, `/api/remote`, `/api/doctor`, `/api/audit` |
+| Server | `/api/packages`, `/api/firewall`, `/api/remote`, `/api/security`, `/api/doctor`, `/api/update`, `/api/audit` |
 | Jobs | `/api/jobs/{id}`: long tasks return a job id to follow here |
 
 A token never has more access than the person who made it.
