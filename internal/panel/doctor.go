@@ -98,6 +98,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	for _, c := range s.appChecks(ctx) {
 		add(c)
 	}
+	for _, c := range s.offsiteChecks() {
+		add(c)
+	}
 	if st, err := s.securityStatus(ctx); err == nil {
 		for _, c := range securityChecks(st) {
 			add(c)

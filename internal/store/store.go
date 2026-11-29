@@ -107,6 +107,25 @@ type BackupPlan struct {
 	LastRun  *time.Time `json:"lastRun,omitempty"`
 	LastOK   *time.Time `json:"lastOk,omitempty"`
 	LastErr  string     `json:"lastErr,omitempty"`
+	// The last offsite copy of this site's backups, when offsite copies are on.
+	LastOffsite *time.Time `json:"lastOffsite,omitempty"`
+	OffsiteErr  string     `json:"offsiteErr,omitempty"`
+}
+
+// Offsite is where offsite copies of backups go. The secret key isn't
+// here: only the helper keeps it, in a root-only file.
+type Offsite struct {
+	Kind        string    `json:"kind"` // s3 or sftp
+	Endpoint    string    `json:"endpoint,omitempty"`
+	Region      string    `json:"region,omitempty"`
+	Bucket      string    `json:"bucket,omitempty"`
+	AccessKey   string    `json:"accessKey,omitempty"`
+	Host        string    `json:"host,omitempty"`
+	Port        int       `json:"port,omitempty"`
+	User        string    `json:"user,omitempty"`
+	Path        string    `json:"path"`
+	ConnectedAt time.Time `json:"connectedAt"`
+	ConnectedBy string    `json:"connectedBy,omitempty"`
 }
 
 type Settings struct {
@@ -123,7 +142,14 @@ type Settings struct {
 	// is installed) once a week, at night.
 	WeeklySecurity bool      `json:"weeklySecurity,omitempty"`
 	SecurityRunAt  time.Time `json:"securityRunAt,omitempty"` // the last weekly run
-	CreatedAt      time.Time `json:"createdAt"`
+	// Offsite is where backups are copied, if anywhere.
+	Offsite *Offsite `json:"offsite,omitempty"`
+	// KitAt is when an owner last downloaded the recovery kit (the backup
+	// keys), and KitSites the sites it holds. Sites brought back from a kit
+	// count as in it.
+	KitAt     time.Time `json:"kitAt,omitempty"`
+	KitSites  []string  `json:"kitSites,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // Deploy connects a site to a Git repository.

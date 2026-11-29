@@ -653,6 +653,11 @@ func (s *Server) backupNow(ctx context.Context, j *Job, site *store.Site, kind s
 	if _, err := s.call(ctx, j, "backup.forget", map[string]any{"site": toOLS(site), "keepLast": keep}); err != nil && j != nil {
 		j.logf("Old backups couldn't be cleaned up: %v", err)
 	}
+	// The backup itself worked; a failed offsite copy shows in Doctor and
+	// on the Backups page, and is tried again after the next backup.
+	if kind != "safety" && s.offsiteOn() {
+		s.copyOffsite(ctx, j, site)
+	}
 	var res struct {
 		Snapshot string `json:"snapshot"`
 	}

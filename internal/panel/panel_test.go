@@ -32,6 +32,7 @@ type fakeHelper struct {
 	calls  []string
 	shares []helper.Share
 	sftpOn bool
+	keys   map[string]string // backup keys, by site ID
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -90,6 +91,16 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.mu.Lock()
 		f.sftpOn = false
 		f.mu.Unlock()
+	case "offsite.key":
+		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
+	case "offsite.list":
+		res = []string{"recov123abcd"}
+	case "backup.keys":
+		f.mu.Lock()
+		res = f.keys
+		f.mu.Unlock()
+	case "backup.recover":
+		res = helper.RecoverResult{Snapshot: "0123456789abcdef", Loads: true}
 	case "security.audit":
 		res = helper.Audit{Score: 70, Warnings: []helper.Finding{}, Suggestions: []helper.Finding{}}
 	case "security.scan":
@@ -1038,4 +1049,137 @@ func TestMemoryFits(t *testing.T) {
 			t.Errorf("memoryFits(%d, %d) = %v", c.total, c.need, got)
 		}
 	}
+}
+
+func (f *fakeHelper) count(action string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		if c == action {
+			n++
+		}
+	}
+	return n
+}
+
+func TestOffsite(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	if d := owner.must("GET", "/api/backups/offsite", nil, 200); d["offsite"] != nil || d["kitAt"] != nil {
+		t.Fatalf("fresh server: %v", d)
+	}
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "shop.example.com", "kind": "php", "phpVersion": "8.4", "database": true}, 200)
+	waitJob(t, owner, out["job"].(string))
+	siteID := out["siteId"].(string)
+	fh.mu.Lock()
+	fh.keys = map[string]string{siteID: "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3y"}
+	fh.mu.Unlock()
+
+	// bad settings are refused before anything runs
+	owner.must("PUT", "/api/backups/offsite", map[string]any{"kind": "s3", "bucket": "Bad_Bucket", "accessKey": "k", "secretKey": "secret123"}, 400)
+	owner.must("PUT", "/api/backups/offsite", map[string]any{"kind": "ftp"}, 400)
+	// connecting copies every site's backups straight away
+	cfg := map[string]any{"kind": "s3", "endpoint": "https://s3.example.com", "bucket": "my-backups", "accessKey": "AKIA1", "secretKey": "very-secret-1", "path": "own/test"}
+	j := owner.must("PUT", "/api/backups/offsite", cfg, 200)
+	waitJob(t, owner, j["job"].(string))
+	if !fh.saw("offsite.configure") || fh.count("offsite.copy") != 1 {
+		t.Fatalf("configure %v, copies %d", fh.saw("offsite.configure"), fh.count("offsite.copy"))
+	}
+	var st store.State
+	s.store.View(func(x *store.State) { st = *x })
+	if st.Settings.Offsite == nil || st.Settings.Offsite.Bucket != "my-backups" {
+		t.Fatalf("offsite = %+v", st.Settings.Offsite)
+	}
+	raw, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "state.json"))
+	if strings.Contains(string(raw), "very-secret-1") {
+		t.Fatal("the secret key is in the panel's state")
+	}
+	audit, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "audit.log"))
+	if strings.Contains(string(audit), "very-secret-1") {
+		t.Fatal("the secret key is in the activity log")
+	}
+	d := owner.must("GET", "/api/backups/offsite", nil, 200)
+	if sites := d["sites"].([]any); len(sites) != 1 || sites[0].(map[string]any)["lastOffsite"] == nil {
+		t.Fatalf("sites = %v", d["sites"])
+	}
+	// every backup is copied right after it's taken
+	b := owner.must("POST", "/api/sites/"+siteID+"/backups", nil, 200)
+	waitJob(t, owner, b["job"].(string))
+	if fh.count("offsite.copy") != 2 {
+		t.Fatalf("copies after a backup: %d", fh.count("offsite.copy"))
+	}
+
+	// until the kit is downloaded, Doctor asks for it
+	if !hasCheck(s.runDoctor(context.Background()), "recovery-kit") {
+		t.Error("Doctor doesn't ask for the recovery kit")
+	}
+	kit := owner.must("GET", "/api/backups/kit", nil, 200)
+	ks := kit["sites"].([]any)
+	if kit["kind"] != kitKind || len(ks) != 1 || ks[0].(map[string]any)["key"] == "" || len(ks[0].(map[string]any)["databases"].([]any)) != 1 {
+		t.Fatalf("kit = %v", kit)
+	}
+	if hasCheck(s.runDoctor(context.Background()), "recovery-kit") {
+		t.Error("Doctor still asks for the kit after it was downloaded")
+	}
+
+	// only owners get the keys or change where copies go
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("GET", "/api/backups/kit", nil, 403)
+	mem.must("GET", "/api/backups/offsite", nil, 403)
+	mem.must("PUT", "/api/backups/offsite", cfg, 403)
+	mem.must("POST", "/api/backups/recover", map[string]any{}, 403)
+
+	// bringing a site back from a kit
+	old := map[string]any{"id": "recov123abcd", "domain": "old.example.com", "kind": "php", "phpVersion": "8.3",
+		"databases": []string{"old_db"}, "key": "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3y"}
+	owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": "something-else", "version": 1}, "sites": []string{"recov123abcd"}}, 400)
+	clash := map[string]any{"id": "other12345ab", "domain": "shop.example.com", "kind": "static", "key": "x"}
+	owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": kitKind, "version": 1, "sites": []any{clash}}, "sites": []string{"other12345ab"}}, 409)
+	bad := map[string]any{"id": "../../etc", "domain": "x.example.com", "kind": "static", "key": "x"}
+	owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": kitKind, "version": 1, "sites": []any{bad}}, "sites": []string{"../../etc"}}, 400)
+	rj := owner.must("POST", "/api/backups/recover", map[string]any{"kit": map[string]any{"kind": kitKind, "version": 1, "sites": []any{old}}, "sites": []string{"recov123abcd"}}, 200)
+	waitJob(t, owner, rj["job"].(string))
+	s.store.View(func(x *store.State) {
+		site := x.SiteByID("recov123abcd")
+		if site == nil || site.Domain != "old.example.com" || site.PHPVersion != "8.3" {
+			t.Fatalf("recovered site = %+v", site)
+		}
+		if db := x.DatabaseByName("old_db"); db == nil || db.SiteID != "recov123abcd" || db.User != "old_db" {
+			t.Errorf("recovered database = %+v", db)
+		}
+		if x.PlanFor("recov123abcd") == nil {
+			t.Error("no backup plan for the recovered site")
+		}
+	})
+	if !fh.saw("backup.recover") || !fh.saw("pkg.install") {
+		t.Error("recovery didn't install PHP 8.3 and MariaDB, or never restored")
+	}
+	// its key is the one in the kit it came from, so no new kit is needed
+	rb := owner.must("POST", "/api/sites/recov123abcd/backups", nil, 200)
+	waitJob(t, owner, rb["job"].(string))
+	if hasCheck(s.runDoctor(context.Background()), "recovery-kit") {
+		t.Error("Doctor asks for a new kit because of a site that came from one")
+	}
+	// but a new site with a backup isn't in any kit yet
+	ns := owner.must("POST", "/api/sites", map[string]any{"domain": "new.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, ns["job"].(string))
+	if hasCheck(s.runDoctor(context.Background()), "recovery-kit") {
+		t.Error("Doctor asks for the kit before the new site has a backup (and so a key)")
+	}
+	nb := owner.must("POST", "/api/sites/"+ns["siteId"].(string)+"/backups", nil, 200)
+	waitJob(t, owner, nb["job"].(string))
+	if !hasCheck(s.runDoctor(context.Background()), "recovery-kit") {
+		t.Error("Doctor doesn't ask for a new kit once the new site has a backup")
+	}
+
+	// turning it off
+	owner.must("DELETE", "/api/backups/offsite", nil, 200)
+	s.store.View(func(x *store.State) {
+		if x.Settings.Offsite != nil {
+			t.Error("still on")
+		}
+	})
 }
