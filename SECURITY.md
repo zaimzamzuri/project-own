@@ -108,6 +108,7 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - An app listens only on 127.0.0.1. It's reachable only through its own site, with that site's certificate and firewall, never on a port of its own.
 - Generated passwords and tokens are shown once. They're kept only in the app's folder, readable only by root, and never in the panel's state or the activity log.
 - Game servers are the exception to "inside the server only": each publishes its one game port (such as 25565/tcp), which the firewall opens while it exists and closes when it's removed. They let in only invited players by default. Their console commands go to the game as a single argument, never through a shell, and each one is in the activity log. The game's licence (EULA) must be accepted by the person installing it.
+- An app's backups are encrypted by restic with a key of its own, like a site's. They include its folder with its saved passwords, so the backups (and the recovery kit's key for them) deserve the same care as the app.
 - Docker itself runs as root, and the apps run in containers. Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.
 
 **The server**
