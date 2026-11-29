@@ -411,7 +411,7 @@ function totpEnroll(required) {
 // ---------------------------------------------------------------- main layout
 
 const NAV = [
-  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['sep'],
+  ['', 'Dashboard'], ['sites', 'Sites'], ['apps', 'Apps', true], ['databases', 'Databases'], ['backups', 'Backups', true], ['sep'],
   ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['security', 'Security', true], ['doctor', 'Doctor', true], ['sep'],
   ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
 ];
@@ -427,7 +427,7 @@ async function shell(r) {
   const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Project OWN'), nav,
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
-  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView,
+  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, backups: backupsView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
@@ -850,6 +850,139 @@ async function appsView() {
   return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
     err, installed, catalog,
     h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
+}
+
+// ---------------------------------------------------------------- backups
+
+function offsiteWhere(o) {
+  if (!o) return '';
+  return o.kind === 's3' ? `${o.endpoint ? o.endpoint.replace(/^https?:\/\//, '') : 'Amazon S3'} · bucket ${o.bucket}${o.path ? ' / ' + o.path : ''}`
+    : `${o.user}@${o.host}${o.port && o.port !== 22 ? ':' + o.port : ''}:${o.path || '(home folder)'}`;
+}
+
+// offsiteForm connects (or changes) where offsite copies go.
+function offsiteForm(cur, err, server) {
+  const kind = h('select', {}, h('option', { value: 's3' }, 'S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO)'),
+    h('option', { value: 'sftp' }, 'Another server, NAS or PC, over SFTP'));
+  kind.value = (cur && cur.kind) || 's3';
+  const v = (k, d = '') => (cur && cur[k]) || d;
+  const inp = (k, ph, d) => h('input', { type: 'text', value: v(k, d), placeholder: ph || '', autocapitalize: 'off', spellcheck: 'false' });
+  const endpoint = inp('endpoint', 'https://s3.eu-central-003.backblazeb2.com');
+  const region = inp('region', 'us-east-1');
+  const bucket = inp('bucket', 'my-backups');
+  const access = inp('accessKey', '');
+  const secret = h('input', { type: 'password', placeholder: cur && cur.kind === 's3' ? 'Leave empty to keep the saved one' : '', autocomplete: 'off' });
+  const host = inp('host', 'backup.example.com or 192.168.1.20');
+  const port = h('input', { type: 'number', min: 1, max: 65535, value: v('port', 22) });
+  const user = inp('user', 'backup');
+  const path = inp('path', '', `project-own/${server || 'server'}`.toLowerCase().replace(/[^a-z0-9._/-]/g, '-'));
+  const keyBox = h('div');
+  const s3 = h('div', {}, field('Endpoint', endpoint, 'Leave empty for Amazon S3. For others, it\'s on the provider\'s bucket page.'),
+    field('Region', region, 'Optional for most providers.'), field('Bucket', bucket, 'Create it first at the provider. Turning on versioning there protects the copies even if this server is broken into.'),
+    field('Access key', access), field('Secret key', secret, 'Kept only on this server, readable only by root.'));
+  const sftp = h('div', {}, field('Host', host), field('Port', port), field('User', user,
+    'A user on that machine that can write to the folder below.'), keyBox);
+  const show = async () => {
+    s3.hidden = kind.value !== 's3'; sftp.hidden = kind.value !== 'sftp';
+    if (kind.value === 'sftp' && !keyBox.childNodes.length) {
+      try {
+        const k = await api('GET', '/api/backups/offsite/key');
+        keyBox.replaceChildren(h('p', { class: 'small' }, 'Add this server\'s key to ', h('span', { class: 'mono' }, '~/.ssh/authorized_keys'), ' for that user on the other machine:'),
+          h('div', { class: 'row' }, h('span', { class: 'mono small', style: 'word-break:break-all' }, k.publicKey), copyButton(k.publicKey)));
+      } catch (e) { err.show(e); }
+    }
+  };
+  kind.onchange = show; show();
+  return h('form', { onsubmit: async (e) => {
+    e.preventDefault(); err.show(null);
+    const body = kind.value === 's3'
+      ? { kind: 's3', endpoint: endpoint.value.trim(), region: region.value.trim(), bucket: bucket.value.trim(), accessKey: access.value.trim(), secretKey: secret.value.trim(), path: path.value.trim() }
+      : { kind: 'sftp', host: host.value.trim(), port: Number(port.value) || 22, user: user.value.trim(), path: path.value.trim() };
+    try { const r = await api('PUT', '/api/backups/offsite', body); await runJob(r.job, 'Connecting offsite copies'); render(); } catch (e2) { err.show(e2); }
+  } }, field('Where to', kind), s3, sftp, field('Folder', path, 'Each site\'s backups go in a folder of its own inside this one.'),
+  h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, cur ? 'Save and check' : 'Connect')));
+}
+
+async function backupsView() {
+  const d = await api('GET', '/api/backups/offsite');
+  const err = errorBox();
+  const owner = state.me.role === 'owner';
+  const o = d.offsite;
+  const off = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Offsite copies'));
+  if (!o) {
+    off.append(h('p', {}, 'Backups are kept on this server. If the server itself is lost, so are they. Copy them somewhere else as well: they\'re encrypted before they leave, so the place they go can\'t read them.'),
+      owner ? offsiteForm(null, err, d.server) : h('p', { class: 'small muted' }, 'Only an owner can set this up.'));
+  } else {
+    const changing = h('div');
+    off.append(h('p', {}, h('span', { class: 'badge good' }, 'On'), ' ', offsiteWhere(o)),
+      h('p', { class: 'small muted' }, `Connected ${ago(o.connectedAt)}${o.connectedBy ? ' by ' + o.connectedBy : ''}. Each site's backups are copied right after they're taken; what the keep rule removes here is removed there too.`),
+      d.sites.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', {}, 'Last copied'))),
+        h('tbody', {}, d.sites.map((s) => h('tr', {}, h('td', {}, s.domain),
+          h('td', {}, s.offsiteErr ? h('span', { class: 'badge bad', title: s.offsiteErr }, 'Failed') : s.lastOffsite ? ago(s.lastOffsite) : h('span', { class: 'muted' }, 'not yet')),
+        )))) : null,
+      d.sites.some((s) => s.offsiteErr) ? h('div', { class: 'notice bad small' }, d.sites.filter((s) => s.offsiteErr).map((s) => h('div', {}, `${s.domain}: ${s.offsiteErr}`))) : null,
+      h('div', { class: 'actions' },
+        h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/backups/offsite/copy'); await runJob(r.job, 'Copying backups offsite'); render(); } catch (e) { err.show(e); render(); } } }, 'Copy now'),
+        owner ? h('button', { onclick: () => changing.replaceChildren(offsiteForm(o, err, d.server)) }, 'Change') : null,
+        owner ? h('button', { class: 'danger', onclick: async () => {
+          if (!(await confirmBox('Turn offsite copies off?', 'Backups stay on this server. What was already copied stays where it is; delete it there if you no longer want it.', 'Turn off', true))) return;
+          try { await api('DELETE', '/api/backups/offsite'); toast('Offsite copies are off'); render(); } catch (e) { err.show(e); }
+        } }, 'Turn off') : null),
+      changing);
+  }
+
+  const kit = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Recovery kit'),
+    h('p', {}, 'Each site\'s backups are locked with a key that lives on this server. If the server is lost, the offsite copies can only be opened with these keys. Download the recovery kit and keep it somewhere safe, off this server: a password manager is ideal.'),
+    d.kitAt ? h('p', { class: 'small muted' }, `Last downloaded ${ago(d.kitAt)}.`) : null,
+    d.kitMissing ? h('div', { class: 'notice warn small' }, d.kitAt
+      ? `${plural(d.kitMissing, 'site')} ${d.kitMissing === 1 ? 'is' : 'are'} newer than your kit. Download it again.` : 'You haven\'t downloaded the recovery kit yet.') : null,
+    owner ? h('button', { class: 'primary', onclick: async () => {
+      try {
+        const k = await api('GET', '/api/backups/kit');
+        const blob = new Blob([JSON.stringify(k, null, 2) + '\n'], { type: 'application/json' });
+        const a = h('a', { href: URL.createObjectURL(blob), download: `project-own-recovery-kit-${(k.server || 'server').replace(/[^A-Za-z0-9.-]/g, '-')}-${k.created.slice(0, 10)}.json` });
+        document.body.append(a); a.click(); a.remove();
+        toast('Recovery kit downloaded: keep it safe');
+        render();
+      } catch (e) { err.show(e); }
+    } }, 'Download the recovery kit') : h('p', { class: 'small muted' }, 'Only an owner can download it.'));
+
+  const recover = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Bring sites back'),
+    h('p', {}, 'On a new server after losing the old one: connect offsite copies to the same place the old server used, then choose its recovery kit. Each site comes back with its files, databases and passwords.'));
+  if (owner && o) {
+    const list = h('div');
+    const file = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
+      err.show(null); list.replaceChildren();
+      let k;
+      try { k = JSON.parse(await file.files[0].text()); } catch (_) { err.show(new Error('That file isn\'t a recovery kit.')); return; }
+      if (k.kind !== 'project-own-recovery-kit' || !Array.isArray(k.sites)) { err.show(new Error('That file isn\'t a Project OWN recovery kit.')); return; }
+      let there = [];
+      try { there = (await api('GET', '/api/backups/offsite/sites')).ids; } catch (e) { err.show(e); return; }
+      const boxes = k.sites.map((s) => {
+        const ok = there.includes(s.id);
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: s.id });
+        return h('label', { class: 'check' }, box, h('span', {}, s.domain, h('div', { class: 'hint' }, ok
+          ? `${s.kind === 'php' ? 'PHP ' + s.phpVersion : 'Static'}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
+          : 'No copy of this site at the offsite place')));
+      });
+      list.replaceChildren(h('p', { class: 'small muted' }, `Kit from ${k.server || 'a server'}, made ${fmtDate(k.created)}.`), ...boxes,
+        h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+          const sites = boxes.map((b) => b.querySelector('input')).filter((b) => b.checked).map((b) => b.value);
+          try {
+            const r = await api('POST', '/api/backups/recover', { kit: k, sites });
+            const res = await runJob(r.job, 'Bringing sites back');
+            const bad = (res && res.sites || []).filter((s) => s.ok && !s.loads);
+            toast(bad.length ? `Back, but check: ${bad.map((s) => s.domain).join(', ')}` : 'Sites are back');
+            location.hash = '#/sites';
+          } catch (e) { err.show(e); }
+        } }, 'Bring them back')));
+    } });
+    recover.append(field('Recovery kit', file));
+    recover.append(list);
+  } else {
+    recover.append(h('p', { class: 'small muted' }, o ? 'Only an owner can do this.' : 'Set up offsite copies first.'));
+  }
+  return h('div', {}, pageTop('Backups', 'Each site\'s own backups are on its Backups tab. Here: copies off this server, and getting sites back if it\'s lost.'), err, off, kit, recover);
 }
 
 // ---------------------------------------------------------------- security
