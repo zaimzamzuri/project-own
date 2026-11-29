@@ -200,7 +200,27 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 	if id == "" {
 		return "", errors.New("restic didn't report a snapshot")
 	}
+	// Older restic (0.12, on Ubuntu 22.04) reports a short ID; the panel
+	// compares IDs with the full ones from the backup list, so look it up.
+	if len(id) < 64 {
+		if r, err := restic(ctx, a.Site.ID, 5*time.Minute, log, "snapshots", "--json", id); err == nil {
+			var snaps []struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal([]byte(jsonPart(r.Output)), &snaps) == nil && len(snaps) == 1 && snapshotRe.MatchString(snaps[0].ID) {
+				id = snaps[0].ID
+			}
+		}
+	}
 	return id, nil
+}
+
+// jsonPart trims anything restic printed around its JSON.
+func jsonPart(s string) string {
+	if i := strings.IndexAny(s, "[{"); i > 0 {
+		s = s[i:]
+	}
+	return s
 }
 
 func listSnapshots(ctx context.Context, s ols.Site) ([]Snapshot, error) {
