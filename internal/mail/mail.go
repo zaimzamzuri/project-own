@@ -79,6 +79,10 @@ var (
 	hashRe = regexp.MustCompile(`^\{(BLF-CRYPT|SHA512-CRYPT|SHA256-CRYPT|ARGON2ID)\}\$[A-Za-z0-9./$=,+-]{20,200}$`)
 )
 
+// ValidHash says whether Dovecot can check passwords against this hash, in
+// Dovecot's form ({SCHEME}hash).
+func ValidHash(h string) bool { return hashRe.MatchString(h) }
+
 // Address checks an email address and returns it in lower case.
 func Address(s string) (string, error) {
 	s = strings.ToLower(strings.TrimSpace(s))

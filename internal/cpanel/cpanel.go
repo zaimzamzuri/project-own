@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/validate"
 )
 
@@ -23,8 +24,11 @@ type Account struct {
 	Domains    []Domain `json:"domains"`
 	Databases  []string `json:"databases"`
 	DBUsers    []DBUser `json:"dbUsers"`
-	Mailboxes  int      `json:"mailboxes"` // email accounts, which aren't brought over
-	Skipped    []string `json:"skipped,omitempty"`
+	Mailboxes  int      `json:"mailboxes"` // email accounts
+	// Email accounts and forwarders, when the backup has their files.
+	MailAccounts []MailAccount `json:"mailAccounts,omitempty"`
+	Forwards     []Forward     `json:"forwards,omitempty"`
+	Skipped      []string      `json:"skipped,omitempty"`
 }
 
 // Domain becomes a site.
@@ -112,9 +116,10 @@ func PHPVersion(name string) string {
 // "userdata/main", "userdata/<domain>", "mysql.sql", and the names of the
 // database dumps in mysql/.
 type Files struct {
-	Userdata  map[string]string // file name under userdata/ -> contents
-	Grants    string            // mysql.sql
-	Dumps     []string          // database names with a dump in mysql/
+	Userdata  map[string]string    // file name under userdata/ -> contents
+	Grants    string               // mysql.sql
+	Dumps     []string             // database names with a dump in mysql/
+	Mail      map[string]MailFiles // by domain, when the backup has email files
 	Mailboxes int
 }
 
@@ -200,7 +205,119 @@ func Parse(f Files) (*Account, error) {
 		add(sub, "sub", dr, php, al)
 	}
 	a.DBUsers, a.Databases = parseGrants(f.Grants, f.Dumps)
+	if f.Mail != nil {
+		doms := make([]string, 0, len(f.Mail))
+		for d := range f.Mail {
+			doms = append(doms, d)
+		}
+		sort.Strings(doms)
+		for _, d := range doms {
+			accts, fwds := ParseMail(d, f.Mail[d])
+			a.MailAccounts = append(a.MailAccounts, accts...)
+			a.Forwards = append(a.Forwards, fwds...)
+		}
+		a.Mailboxes = len(a.MailAccounts)
+	}
 	return a, nil
+}
+
+// MailFiles are one domain's email files in the backup: homedir/etc/DOMAIN/
+// passwd, shadow and quota, and va/DOMAIN (its forwarders).
+type MailFiles struct {
+	Passwd, Shadow, Quota, VA string
+}
+
+// MailAccount is an email account, with its password hash in Dovecot's
+// form when it can come over.
+type MailAccount struct {
+	Address   string `json:"address"`
+	Hash      string `json:"-"`
+	QuotaMB   int    `json:"quotaMb,omitempty"`
+	NeedsPass bool   `json:"needsPassword,omitempty"` // its hash is of a kind Project OWN doesn't take
+}
+
+// Forward is one of cPanel's forwarders.
+type Forward struct {
+	Address string   `json:"address"`
+	To      []string `json:"to"`
+}
+
+// dovecotHash turns a crypt(3) hash from cPanel's shadow file into Dovecot's
+// form, or "" when it's a kind not taken (such as MD5-CRYPT).
+func dovecotHash(h string) string {
+	var out string
+	switch {
+	case strings.HasPrefix(h, "$6$"):
+		out = "{SHA512-CRYPT}" + h
+	case strings.HasPrefix(h, "$5$"):
+		out = "{SHA256-CRYPT}" + h
+	case strings.HasPrefix(h, "$2y$"), strings.HasPrefix(h, "$2a$"), strings.HasPrefix(h, "$2b$"):
+		out = "{BLF-CRYPT}" + h
+	}
+	if out != "" && mail.ValidHash(out) {
+		return out
+	}
+	return ""
+}
+
+// ParseMail reads a domain's email accounts and forwarders.
+func ParseMail(domain string, m MailFiles) ([]MailAccount, []Forward) {
+	domain = strings.ToLower(domain)
+	if validate.Domain(domain) != nil {
+		return nil, nil
+	}
+	fields := func(text string) map[string][]string {
+		out := map[string][]string{}
+		for _, line := range strings.Split(text, "\n") {
+			f := strings.Split(strings.TrimSpace(line), ":")
+			if len(f) >= 2 && f[0] != "" {
+				out[strings.ToLower(f[0])] = f[1:]
+			}
+		}
+		return out
+	}
+	hashes, quotas := fields(m.Shadow), fields(m.Quota)
+	var accts []MailAccount
+	for _, line := range strings.Split(m.Passwd, "\n") {
+		local, _, _ := strings.Cut(strings.TrimSpace(line), ":")
+		addr, err := mail.Address(local + "@" + domain)
+		if local == "" || err != nil {
+			continue
+		}
+		a := MailAccount{Address: addr}
+		if h := hashes[strings.ToLower(local)]; len(h) > 0 {
+			a.Hash = dovecotHash(h[0])
+		}
+		a.NeedsPass = a.Hash == ""
+		if q := quotas[strings.ToLower(local)]; len(q) > 0 {
+			var bytes int64
+			fmt.Sscan(q[0], &bytes)
+			if bytes > 0 {
+				a.QuotaMB = int((bytes + 1<<20 - 1) >> 20)
+			}
+		}
+		accts = append(accts, a)
+	}
+	// va/DOMAIN: "address: target, target". Catch-alls (*), refusals
+	// (:fail:, :blackhole:), pipes and files aren't brought over.
+	var fwds []Forward
+	for _, line := range strings.Split(m.VA, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), ":")
+		addr, err := mail.Address(strings.TrimSpace(k))
+		if !ok || err != nil || !strings.HasSuffix(addr, "@"+domain) {
+			continue
+		}
+		var to []string
+		for _, t := range strings.Split(v, ",") {
+			if x, err := mail.Address(strings.Trim(strings.TrimSpace(t), `"`)); err == nil && x != addr {
+				to = append(to, x)
+			}
+		}
+		if len(to) > 0 {
+			fwds = append(fwds, Forward{Address: addr, To: to})
+		}
+	}
+	return accts, fwds
 }
 
 // parseGrants reads mysql.sql: each user's password hash and databases.

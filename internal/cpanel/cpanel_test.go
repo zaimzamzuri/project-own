@@ -135,3 +135,37 @@ func TestWordPressDB(t *testing.T) {
 		t.Error("found a database where there's none")
 	}
 }
+
+func TestParseMail(t *testing.T) {
+	sha512 := "$6$rounds=5000$saltsalt$" + strings.Repeat("a", 86)
+	m := MailFiles{
+		Passwd: "info:x:1001:1001::/home/acme/mail/acme.example.com/info:/bin/false\nOld:x:1001:1001::/home/acme/mail/acme.example.com/old:/bin/false\nbad name:x:1::/x:/bin/false\n",
+		Shadow: "info:" + sha512 + ":19000::::::\nold:$1$abcdefgh$" + strings.Repeat("b", 22) + ":19000::::::\n",
+		Quota:  "info:262144000\nold:0\n",
+		VA: "info@acme.example.com: info@acme.example.com\nsales@acme.example.com: info@acme.example.com, \"boss@gmail.com\"\n" +
+			"*: :fail: No such address\nnoreply@acme.example.com: :blackhole:\nbot@acme.example.com: |/home/acme/bot.php\nother@elsewhere.com: x@gmail.com\n",
+	}
+	accts, fwds := ParseMail("Acme.example.com", m)
+	if len(accts) != 2 {
+		t.Fatalf("accounts: %+v", accts)
+	}
+	if accts[0].Address != "info@acme.example.com" || accts[0].Hash != "{SHA512-CRYPT}"+sha512 || accts[0].QuotaMB != 250 || accts[0].NeedsPass {
+		t.Errorf("info: %+v", accts[0])
+	}
+	if accts[1].Address != "old@acme.example.com" || accts[1].Hash != "" || !accts[1].NeedsPass || accts[1].QuotaMB != 0 {
+		t.Errorf("an MD5-CRYPT account needs a new password: %+v", accts[1])
+	}
+	if len(fwds) != 1 || fwds[0].Address != "sales@acme.example.com" || strings.Join(fwds[0].To, ",") != "info@acme.example.com,boss@gmail.com" {
+		t.Errorf("forwarders: %+v (a self-forward, catch-all, refusal, pipe and another domain's are left out)", fwds)
+	}
+	if a, _ := ParseMail("acme.example.com", MailFiles{Passwd: "x:x\n", Shadow: "x:" + sha512 + ":0:root:x\n"}); len(a) != 1 || a[0].Hash != "{SHA512-CRYPT}"+sha512 {
+		t.Errorf("only the hash field is taken: %+v", a)
+	}
+	if a, _ := ParseMail("acme.example.com", MailFiles{Passwd: "x:x\n", Shadow: "x:$6$a:b$c\n"}); len(a) != 1 || a[0].Hash != "" {
+		t.Errorf("a hash with odd characters must not come over: %+v", a)
+	}
+	acct, err := Parse(Files{Userdata: map[string]string{"main": "main_domain: acme.example.com\n"}, Mail: map[string]MailFiles{"acme.example.com": m}})
+	if err != nil || acct.Mailboxes != 2 || len(acct.MailAccounts) != 2 || len(acct.Forwards) != 1 {
+		t.Errorf("Parse: %v %+v", err, acct)
+	}
+}
