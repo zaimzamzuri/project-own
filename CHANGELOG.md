@@ -2,6 +2,31 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.5.0 (2026-11-29)
+
+**Added**
+- **Offsite copies of backups.** Right after each backup, each site's backups are copied to one place off the server:
+  - S3-compatible storage: AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO and others.
+  - Another server, a NAS or a PC over SFTP, signing in with a key the server makes.
+  - They're encrypted before they leave, the secret key stays in a root-only file, and the settings are tried before they're saved.
+  - Doctor warns when copies fail or fall behind. A Copy now button is on the new Backups page.
+- **Recovery kit:** one file with every site's backup key, for owners to keep somewhere safe. Doctor reminds you to download it, and again when sites are newer than your copy.
+- **Bring sites back on a new server:** connect the same offsite place, choose the kit, pick the sites. Each comes back with its files and databases, and its database users get the same passwords, so WordPress and other apps connect straight away. Files are handed to the new server's site users, and each site is checked to load.
+- Backups now keep each database user's password hash (never the password), so restoring onto another server keeps the site's database password working.
+
+**Changed**
+- One backup, restore, clean-up or offsite copy runs at a time for each site, so a copy can never catch a store halfway through a clean-up.
+
+**Fixed**
+- Deleting a site for good from the bin failed if its PHP had run in the last few minutes: PHP keeps running for a while after the last visit, and removing the site's user was refused while it did. Its processes are now ended first. Found by the recovery test, which deletes a site straight after visiting it.
+
+**Tested on** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04, with every earlier suite. The new one plays out losing a server:
+- A site's page reads a database row using its generated password.
+- The site is backed up and copied over SFTP, then deleted with its database, database user, backups and key.
+- Recovering from the kit must show the same row again.
+
+It also tests S3 copies, wrong settings being refused, and that no secret reaches the panel's state or log.
+
 ## v0.4.0 (2026-11-29)
 
 **Added**
