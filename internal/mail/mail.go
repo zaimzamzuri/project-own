@@ -33,6 +33,11 @@ const (
 	DefaultKey  = "/etc/own/mail/default.key"
 	Selector    = "own" // DKIM: own._domainkey.DOMAIN
 	DKIMPort    = 8891
+	// The spam filter: Rspamd checks mail as a milter, and a Sieve script
+	// in Dovecot files what it marks into each mailbox's Junk folder.
+	RspamdPort  = 11332
+	RspamdLocal = "/etc/rspamd/local.d"
+	SpamSieve   = "/etc/dovecot/own-spam.sieve"
 )
 
 // Config is all of the server's email.
@@ -41,10 +46,15 @@ type Config struct {
 	Domains   []Domain  `json:"domains"`
 	Mailboxes []Mailbox `json:"mailboxes"`
 	Aliases   []Alias   `json:"aliases"`
+	// NoSpam leaves the spam filter out even though it's installed: the
+	// panel sets it just before removing the filter, so Dovecot never
+	// points at a Sieve plugin that's gone.
+	NoSpam bool `json:"noSpam,omitempty"`
 
 	// Set by the helper from the installed system, not by the panel.
 	Dovecot24 bool `json:"-"`
 	VmailUID  int  `json:"-"`
+	Spam      bool `json:"-"` // Rspamd and Dovecot's Sieve plugin are installed
 }
 
 // Domain is a domain that has email.
@@ -210,7 +220,7 @@ func (c *Config) Files() map[string]string {
 			fmt.Fprintf(&senders, "%s %s\n", a.Address, strings.Join(owners, ", "))
 		}
 	}
-	return map[string]string{
+	files := map[string]string{
 		PostfixDir + "/domains":   head + domains.String(),
 		PostfixDir + "/mailboxes": head + mailboxes.String(),
 		PostfixDir + "/aliases":   head + aliases.String(),
@@ -224,7 +234,59 @@ func (c *Config) Files() map[string]string {
 		DKIMConf:                  dkimConf,
 		DKIMDropIn:                dkimDropIn,
 	}
+	if c.Spam {
+		for name, text := range rspamdFiles {
+			files[RspamdLocal+"/"+name] = head + text
+		}
+		files[SpamSieve] = spamSieve
+	}
+	return files
 }
+
+// Rspamd's settings, on top of its own defaults. No Redis, so no learning
+// and no greylisting: mail that looks like spam is marked and goes to Junk,
+// and only obvious spam is refused.
+var rspamdFiles = map[string]string{
+	"actions.conf": `reject = 15;
+add_header = 6;
+greylist = null;
+`,
+	// Its web interface would let anyone on the server change its settings
+	// (it trusts 127.0.0.1); the panel doesn't need it.
+	"worker-controller.inc": `enabled = false;
+`,
+	// One process each, not one per processor: about 95 MB in all.
+	"worker-normal.inc": `count = 1;
+`,
+	"worker-proxy.inc": `count = 1;
+`,
+	// Only the server itself counts as local. Rspamd's default also trusts
+	// every private network, which would wave through mail from anything
+	// else on the LAN (or the Docker networks) unchecked.
+	"options.inc": `local_addrs = "127.0.0.0/8, ::1";
+`,
+	// Every message says how it scored; spam is marked "X-Spam: Yes" (any
+	// such header the sender wrote is removed first).
+	"milter_headers.conf": `use = ["x-spam-status", "authentication-results", "spam-header"];
+skip_local = false;
+routines {
+  spam-header {
+    header = "X-Spam";
+    value = "Yes";
+    remove = 1;
+  }
+}
+`,
+}
+
+// Mail Rspamd marks with "X-Spam: Yes" goes to the Junk folder.
+const spamSieve = `# Written by Project OWN. Don't edit: the panel rewrites this file.
+require ["fileinto", "mailbox"];
+if header :is "X-Spam" "Yes" {
+  fileinto :create "Junk";
+  stop;
+}
+`
 
 // Maps are the Postfix lookup tables among Files, to be compiled with
 // postmap (sni with -F, which reads the certificate files into it).
@@ -271,11 +333,23 @@ func (c *Config) PostfixMain() []string {
 		"smtpd_relay_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination",
 		"smtpd_recipient_restrictions = permit_mynetworks, permit_sasl_authenticated, reject_unauth_destination, reject_non_fqdn_recipient, reject_unknown_recipient_domain",
 		"smtpd_sender_restrictions = reject_non_fqdn_sender, reject_unknown_sender_domain",
+		// If a milter is down, mail still flows, unchecked or unsigned.
 		"milter_default_action = accept",
 		"milter_protocol = 6",
-		fmt.Sprintf("smtpd_milters = inet:127.0.0.1:%d", DKIMPort),
-		"non_smtpd_milters = $smtpd_milters",
+		"smtpd_milters = " + c.smtpdMilters(),
+		// Mail the server makes itself is signed, not checked for spam.
+		fmt.Sprintf("non_smtpd_milters = inet:127.0.0.1:%d", DKIMPort),
 	}
+}
+
+// smtpdMilters: Rspamd first (it checks), then OpenDKIM (it signs what's
+// sent from the submission ports).
+func (c *Config) smtpdMilters() string {
+	dkim := fmt.Sprintf("inet:127.0.0.1:%d", DKIMPort)
+	if c.Spam {
+		return fmt.Sprintf("inet:127.0.0.1:%d, %s", RspamdPort, dkim)
+	}
+	return dkim
 }
 
 // PostfixServices are the submission ports (587 with STARTTLS, 465 with
@@ -392,6 +466,14 @@ mailbox_list_index = yes
 		b.WriteString("mail_plugins {\n  quota = yes\n}\nprotocol imap {\n  mail_plugins {\n    imap_quota = yes\n  }\n}\nquota \"User quota\" {\n}\n\n")
 	} else {
 		b.WriteString("mail_plugins = $mail_plugins quota\nprotocol imap {\n  mail_plugins = $mail_plugins imap_quota\n}\nplugin {\n  quota = count:User quota\n  quota_vsizes = yes\n}\n\n")
+	}
+	if c.Spam {
+		// Delivery runs the spam script before anything else.
+		if v24 {
+			fmt.Fprintf(&b, "protocol lmtp {\n  mail_plugins {\n    sieve = yes\n  }\n}\nsieve_script own_spam {\n  type = before\n  path = %s\n}\n\n", SpamSieve)
+		} else {
+			fmt.Fprintf(&b, "protocol lmtp {\n  mail_plugins = $mail_plugins sieve\n}\nplugin {\n  sieve_before = %s\n}\n\n", SpamSieve)
+		}
 	}
 	certSetting := func(indent, cert, key string) string {
 		if v24 {

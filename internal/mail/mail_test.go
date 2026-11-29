@@ -114,3 +114,38 @@ func TestRecords(t *testing.T) {
 		t.Errorf("records: %+v", r)
 	}
 }
+
+func TestSpamFilter(t *testing.T) {
+	for _, v24 := range []bool{false, true} {
+		c := sample()
+		c.Dovecot24 = v24
+		if err := c.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		f := c.Files()
+		if _, ok := f[SpamSieve]; ok || strings.Contains(f[DovecotConf], "sieve") {
+			t.Errorf("v24=%v: Sieve set up without the spam filter", v24)
+		}
+		if m := strings.Join(c.PostfixMain(), "\n"); strings.Contains(m, "11332") {
+			t.Error("Rspamd used without the spam filter")
+		}
+		c.Spam = true
+		f = c.Files()
+		conf := f[DovecotConf]
+		want := "sieve_before = " + SpamSieve
+		if v24 {
+			want = "path = " + SpamSieve
+		}
+		if !strings.Contains(conf, want) || !strings.Contains(conf, "protocol lmtp {") {
+			t.Errorf("v24=%v: the spam script isn't run on delivery:\n%s", v24, conf)
+		}
+		if !strings.Contains(f[SpamSieve], `fileinto :create "Junk"`) || !strings.Contains(f[RspamdLocal+"/worker-controller.inc"], "enabled = false") {
+			t.Errorf("spam files: %v", f[SpamSieve])
+		}
+		m := strings.Join(c.PostfixMain(), "\n") + "\n"
+		// Rspamd checks before OpenDKIM signs; the server's own mail isn't checked
+		if !strings.Contains(m, "smtpd_milters = inet:127.0.0.1:11332, inet:127.0.0.1:8891") || !strings.Contains(m, "non_smtpd_milters = inet:127.0.0.1:8891\n") {
+			t.Errorf("milters:\n%s", m)
+		}
+	}
+}

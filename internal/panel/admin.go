@@ -14,6 +14,7 @@ import (
 
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/store"
 	"github.com/projectownhq/own/internal/validate"
@@ -422,9 +423,10 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 	j := s.startJob("Install "+strings.Join(a.Names, ", "), p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "pkg.install", map[string]any{"names": a.Names})
 		s.audited(r, p, "pkg.install", strings.Join(a.Names, ","), err)
-		if err == nil && slices.Contains(a.Names, "mail") {
+		if err == nil && (slices.Contains(a.Names, "mail") || slices.Contains(a.Names, "spam")) {
 			// Right away: the system's own mail settings would let Linux
-			// accounts sign in to read mail.
+			// accounts sign in to read mail, and the spam filter only
+			// checks mail once Postfix and Dovecot use it.
 			mailMu.Lock()
 			err = s.applyMail(ctx, j)
 			mailMu.Unlock()
@@ -471,6 +473,16 @@ func (s *Server) removePackage(r *http.Request, p *principal) (any, error) {
 		}
 	}
 	j := s.startJob("Remove "+a.Name, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		if a.Name == "spam" {
+			// Mail stops going through the filter before it goes, so
+			// Dovecot never points at a Sieve plugin that's gone.
+			mailMu.Lock()
+			err := s.applyMailWith(ctx, j, func(c *mail.Config) { c.NoSpam = true })
+			mailMu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+		}
 		_, err := s.call(ctx, j, "pkg.remove", map[string]string{"name": a.Name})
 		s.audited(r, p, "pkg.remove", a.Name, err)
 		if err == nil {

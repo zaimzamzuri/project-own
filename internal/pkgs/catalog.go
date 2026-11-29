@@ -63,6 +63,14 @@ var catalog = map[string]*Package{
 		Ports:    []string{"25/tcp", "465/tcp", "587/tcp", "993/tcp"},
 		MemoryMB: 40, DiskMB: 40, // 38 MB idle, measured on Debian 12 (2026-11-30)
 	},
+	"spam": {
+		Name: "spam", Title: "Spam filter (Rspamd)", Group: "mail",
+		Purpose:  "Checks the mail that arrives: spam goes to each mailbox's Junk folder and obvious spam is refused. Rspamd, with Dovecot's Sieve to file it.",
+		Apt:      []string{"rspamd", "dovecot-sieve"},
+		Services: []string{"rspamd"},
+		Requires: []string{"mail"},
+		MemoryMB: 120, DiskMB: 60, MinMemoryMB: 1024,
+	},
 	"mariadb": {
 		Name: "mariadb", Title: "MariaDB", Group: "database",
 		Purpose:  "Database for WordPress, Laravel and most PHP apps. Listens only inside the server.",

@@ -263,6 +263,7 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 	}
 	c.Dovecot24 = dovecot24(ctx)
 	c.VmailUID, _, _ = lookupIDs(mail.VmailUser)
+	c.Spam = !c.NoSpam && haveSpam()
 	for i, d := range c.Domains {
 		key, cert := ols.CertFiles(d.Name)
 		if fileExists(key) && fileExists(cert) {
@@ -326,12 +327,34 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 		undo()
 		return fmt.Errorf("dovecot refused the settings: %s", sysx.Tail(r.Output, 3))
 	}
+	spamChanged := false
+	if c.Spam {
+		// Compiled ahead: Dovecot delivers as vmail, which can't write here.
+		if _, err := os.Stat(strings.TrimSuffix(mail.SpamSieve, ".sieve") + ".svbin"); err != nil || changed[mail.SpamSieve] {
+			if r, err := sysx.Run(ctx, time.Minute, nil, "sievec", mail.SpamSieve); err != nil {
+				undo()
+				return fmt.Errorf("the spam filter's Sieve script was refused: %s", sysx.Tail(r.Output, 3))
+			}
+		}
+		for path := range changed {
+			if strings.HasPrefix(path, mail.RspamdLocal+"/") {
+				spamChanged = true
+			}
+		}
+		if r, err := sysx.Run(ctx, time.Minute, nil, "rspamadm", "configtest"); err != nil {
+			undo()
+			return fmt.Errorf("rspamd refused the settings: %s", sysx.Tail(r.Output, 3))
+		}
+	}
 	if changed[mail.DKIMDropIn] {
 		sysx.Run(ctx, time.Minute, nil, "systemctl", "daemon-reload")
 	}
 	restart := []string{}
 	if changed[mail.DKIMConf] || changed[mail.DKIMDropIn] || changed[mail.DKIMDir+"/keytable"] || changed[mail.DKIMDir+"/signingtable"] {
 		restart = append(restart, "opendkim")
+	}
+	if spamChanged {
+		restart = append(restart, "rspamd")
 	}
 	for _, s := range restart {
 		if r, err := sysx.Run(ctx, time.Minute, nil, "systemctl", "restart", s); err != nil {
@@ -343,9 +366,24 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 			return fmt.Errorf("%s didn't reload: %s", s, sysx.Tail(r.Output, 3))
 		}
 	}
-	log.Printf("Email set up for %s: %s, %s",
-		count(len(c.Domains), "domain", "domains"), count(len(c.Mailboxes), "mailbox", "mailboxes"), count(len(c.Aliases), "forward", "forwards"))
+	spam := ""
+	if c.Spam {
+		spam = ", with the spam filter"
+	}
+	log.Printf("Email set up for %s: %s, %s%s",
+		count(len(c.Domains), "domain", "domains"), count(len(c.Mailboxes), "mailbox", "mailboxes"), count(len(c.Aliases), "forward", "forwards"), spam)
 	return nil
+}
+
+// haveSpam says whether the spam filter's software is installed: Rspamd,
+// and Dovecot's Sieve plugin (and its compiler).
+func haveSpam() bool {
+	for _, f := range []string{"/usr/bin/rspamd", "/usr/bin/rspamadm", "/usr/bin/sievec"} {
+		if _, err := os.Stat(f); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // postmapAll compiles Postfix's lookup tables. The SNI table is compiled

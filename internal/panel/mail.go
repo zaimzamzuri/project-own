@@ -56,8 +56,16 @@ func mailConfig(st *store.State) mail.Config {
 
 // applyMail writes the mail servers' settings from the panel's state.
 func (s *Server) applyMail(ctx context.Context, j *Job) error {
+	return s.applyMailWith(ctx, j, nil)
+}
+
+// applyMailWith is applyMail with a last change to the settings.
+func (s *Server) applyMailWith(ctx context.Context, j *Job, edit func(*mail.Config)) error {
 	var c mail.Config
 	s.store.View(func(st *store.State) { c = mailConfig(st) })
+	if edit != nil {
+		edit(&c)
+	}
 	_, err := s.call(ctx, j, "mail.apply", c)
 	return err
 }
@@ -140,14 +148,15 @@ type mailDomainView struct {
 func (s *Server) getMail(r *http.Request, p *principal) (any, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
-	installed := s.mailInstalled(ctx)
+	si := s.sysInfo(ctx)
+	installed := si.Packages["mail"]
 	usage := map[string]helper.MailboxUsage{}
 	if installed {
 		if resp, err := s.call(ctx, nil, "mail.usage", nil); err == nil {
 			json.Unmarshal(resp.Result, &usage)
 		}
 	}
-	out := map[string]any{"installed": installed}
+	out := map[string]any{"installed": installed, "spam": installed && si.Packages["spam"]}
 	var doms []mailDomainView
 	s.store.View(func(st *store.State) {
 		out["host"] = mailHost(st)
