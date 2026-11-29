@@ -75,6 +75,14 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - The panel writes one line per failed sign-in to the system journal, with the address first and the typed username last, in quotes. A crafted username therefore can't get someone else's address banned.
 - The server itself and Tailscale addresses are never banned.
 
+**The check-up and the malware scan** (optional)
+
+- Lynis and ClamAV come from the system's own package repositories. They run only when someone with admin rights asks, or weekly at night if turned on, one at a time, at low priority.
+- Lynis's full report says a lot about the server, so it's kept readable only by root. The panel shows only the score and the findings.
+- The scan only reports what it finds. It never deletes or changes a file, because a false alarm must not break a site.
+- Site logs aren't scanned: they record attacks that were tried, which would only raise false alarms.
+- A scan needs about 1 GB of memory, so it's refused when less than that is free, and ClamAV isn't offered on servers under 2 GB.
+
 **Remote access**
 
 - Tailscale and Cloudflare Tunnel are optional packages, installed only if you pick them.

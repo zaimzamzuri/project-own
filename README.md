@@ -17,7 +17,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 ## What it does today
 
 - **One-line install** on a fresh server. A setup wizard in the browser creates the owner account and turns on two-factor sign-in. Then you pick a starting set of software, such as WordPress, Laravel, Static or Bare minimum.
-- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), fail2ban, Tailscale, Cloudflare Tunnel and Docker. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
+- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), fail2ban, Lynis, ClamAV, Tailscale, Cloudflare Tunnel and Docker. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
 - **Apps.** Popular open-source apps for a home lab, a family or a small team, in one click:
 
   | App | What it's for |
@@ -60,7 +60,11 @@ Help people host anything, as easily, efficiently and freely as possible.
   - **Cloudflare Tunnel** puts sites online through your own domain without opening any ports.
   - **Share links** give a site a temporary public address with a QR code, with no account needed. They stop after 24 hours.
 - **Firewall.** Everything is blocked except SSH, the panel and the ports your software needs. If a change locks you out, it undoes itself after 90 seconds. It works alongside the firewall rules some cloud images ship (Oracle Cloud's, for one), and says where to open ports in your cloud provider's own firewall.
-- **fail2ban** (optional). Bans addresses that keep guessing passwords on SSH, this panel's sign-in or WordPress login pages. The server itself and your own Tailscale devices are never banned.
+- **Security tools,** each optional:
+  - **fail2ban** bans addresses that keep guessing passwords on SSH, this panel's sign-in or WordPress login pages. The server itself and your own Tailscale devices are never banned.
+  - **A security check-up** with Lynis: a score out of 100, warnings and suggestions, each linked to an explanation.
+  - **A malware scan** with ClamAV, for servers with 2 GB or more: it reads every site's files and lists anything that looks like malware, such as a PHP web shell. Its virus definitions update by themselves.
+  - The check-up and the scan can run every week at night. Doctor and the Dashboard show what they find.
 - **People and access.** Owners, admins and members. A member can manage, deploy to or only view the sites you give them.
 - **API.** Everything the panel does is available over a JSON API, with tokens that can be limited to chosen sites and set to expire.
 - **Doctor.** A check-up of the server, with the fix for each problem: DNS, certificates, disk, memory, services, the tunnel, other firewalls, failed backups, available updates and missing two-factor sign-in. An email check says whether the server can send email that arrives: port 25, reverse DNS and spam blocklists.
@@ -162,11 +166,12 @@ The main routes are:
 |---|---|
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp` and `/share` under a site |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
 | People and tokens | `/api/users`, `/api/tokens` |
-| Server | `/api/packages`, `/api/firewall`, `/api/remote`, `/api/security`, `/api/doctor`, `/api/update`, `/api/audit` |
+| Server | `/api/packages`, `/api/firewall`, `/api/remote`, `/api/doctor`, `/api/update`, `/api/audit` |
+| Security | `GET /api/security`; `POST /api/security/audit` runs the check-up and `POST /api/security/scan` the malware scan (each returns a job); `PUT /api/security/settings` turns weekly checks on or off; `POST /api/security/unban` |
 | Jobs | `/api/jobs/{id}`: long tasks return a job id to follow here |
 
 A token never has more access than the person who made it.
