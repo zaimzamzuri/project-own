@@ -39,7 +39,12 @@ Help people host anything, as easily, efficiently and freely as possible.
   - Each card says how much memory and disk the app needs. The panel warns when the server has too little memory, and won't fill the disk.
   - **Update** moves an app to a newer version from the catalogue, keeping its data and passwords.
   - Removing an app frees the disk its program took, and keeps its data unless you ask otherwise.
-- **Your own app.** A site can also forward to a program you run yourself on a local port, such as a Node.js or Python app, WebSockets included.
+- **Node.js and Python apps.** Express, Next.js, Django, Flask, FastAPI and the like:
+  - Each runs as its site's own Linux user, as a hardened service that can only write to its own folder, and restarts by itself if it stops.
+  - Deploy from Git as usual: build commands such as `npm ci` or `pip install` run as the site's user (Python sites get their own environment), and the app restarts on the new code. If it won't start, the site goes back to the release that worked.
+  - Settings (environment variables) are kept in a root-only file, and the app's log is one click away.
+  - Node.js 22 comes from NodeSource's repository, with its key pinned.
+- **Your own app.** A site can also forward to any program you run yourself on a local port, WebSockets included.
 - **Sites.** Each site gets:
   - its own Linux user and folder
   - its own PHP version, which runs as that user
@@ -75,7 +80,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 
 ## Not done yet
 
-- Running Node.js and Python apps for you (today a site can forward to one you run yourself)
+- More runtimes (Go, Ruby, Java), and choosing a Node.js version per site
 - Backups of apps, and more offsite places (Google Drive, OneDrive)
 - Moving sites in from cPanel
 - One-click WordPress
@@ -166,7 +171,8 @@ The main routes are:
 
 | Area | Routes |
 |---|---|
-| Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp` and `/share` under a site |
+| Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp`, `/share` and `/app` under a site |
+| Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |

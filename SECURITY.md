@@ -92,6 +92,14 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - Tailscale doesn't change the server's own DNS settings.
 - The panel is always reachable from your own Tailscale devices, even when the firewall limits it to certain addresses. You can also limit the panel to Tailscale only, so it can't be reached from the internet at all. The panel refuses that change unless you're connected through Tailscale at the time, so you can't lock yourself out.
 
+**Node.js and Python apps**
+
+- Each app runs as its site's own Linux user, in a systemd service with no capabilities and `NoNewPrivileges`. The system is read-only to it except its own site folder, with a private /tmp and no access to devices or /home.
+- Apps are told to listen on 127.0.0.1. If one listens on every address instead, the firewall still blocks its port; visitors reach it only through its site.
+- The start command runs as the site's user, which a site's managers can already do with build commands. It's kept in a file the site can't change.
+- Settings (environment variables) are often secrets: they're kept in a file only root can read, handed to the app by systemd, and never put in the panel's state or the activity log (only how many there were). Viewing or changing them needs manage access to the site.
+- Node.js comes from NodeSource's repository with its signing key pinned by fingerprint. Python comes from the system's own packages.
+
 **Apps** (optional)
 
 - Only owners and admins can install, update or remove apps.
