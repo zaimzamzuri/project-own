@@ -369,6 +369,15 @@ func (s *Server) mcpTools() []mcpTool {
 		look("list_apps", "List apps",
 			"The apps and game servers installed (and the catalogue of ones that could be), with their state and sites.",
 			noArgs, func(c *mcpCall, _ mcpArgs) (any, error) { return c.get("/api/apps") }),
+		look("mail_status", "Email",
+			"Whether email is installed, the mail server's name, and each domain with email: its mailboxes (with how full they are), forwards and the DNS records it needs.",
+			noArgs, func(c *mcpCall, _ mcpArgs) (any, error) { return c.get("/api/mail") }),
+		look("mail_log", "Mail log",
+			"What the mail servers did with mail to and from a domain (accepted, delivered, bounced, refused, sign-in failures), newest last. Start here when mail doesn't arrive.",
+			object(map[string]any{"domain": map[string]any{"type": "string", "description": "A domain with email (leave out for the whole log, for admins)"}}),
+			func(c *mcpCall, a mcpArgs) (any, error) {
+				return c.get("/api/mail/log?" + url.Values{"domain": {strings.ToLower(a.str("domain"))}}.Encode())
+			}),
 		adminOnly(look("app_logs", "App logs",
 			"The recent output of an installed app or game server.",
 			appArgs, func(c *mcpCall, a mcpArgs) (any, error) {
