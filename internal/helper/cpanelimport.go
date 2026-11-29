@@ -20,6 +20,7 @@ import (
 
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/cpanel"
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
@@ -80,6 +81,40 @@ func init() {
 		// Hashes aren't in DBUser's JSON (they're never shown), so they come
 		// from the backup again here.
 		return cpanelDB(ctx, a.ID, a.DB, a.Users, log)
+	})
+	// The mail password hashes, read from the backup itself when importing:
+	// they never go to the browser, so they aren't in the inspection.
+	register("cpanel.mailhashes", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID string `json:"id"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		base, err := importBase(a.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]string{}
+		for d, m := range cpanelMailFiles(base) {
+			accts, _ := cpanel.ParseMail(d, m)
+			for _, acct := range accts {
+				if acct.Hash != "" {
+					out[acct.Address] = acct.Hash
+				}
+			}
+		}
+		return out, nil
+	})
+	register("cpanel.mail", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
+		var a struct {
+			ID      string `json:"id"`
+			Address string `json:"address"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		return nil, cpanelMail(ctx, a.ID, a.Address, log)
 	})
 	register("cpanel.cleanup", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -182,12 +217,7 @@ func cpanelInspect(ctx context.Context, id string, log *logBuf) (*Inspection, er
 	for _, d := range dumps {
 		files.Dumps = append(files.Dumps, strings.TrimSuffix(filepath.Base(d), ".sql"))
 	}
-	passwd, _ := filepath.Glob(filepath.Join(base, "homedir", "etc", "*", "passwd"))
-	for _, p := range passwd {
-		if b, err := readSmall(p); err == nil {
-			files.Mailboxes += strings.Count(strings.TrimSpace(string(b)), "\n") + 1
-		}
-	}
+	files.Mail = cpanelMailFiles(base)
 	acct, err := cpanel.Parse(files)
 	if err != nil {
 		return nil, err
@@ -364,4 +394,73 @@ func cpanelDB(ctx context.Context, id, db string, users []cpanel.DBUser, log *lo
 // over (it's shown once, for the site's settings).
 func newDBPass() string {
 	return strings.NewReplacer("-", "", "_", "").Replace(auth.RandomString(24))
+}
+
+// cpanelMail copies one mailbox's mail (homedir/mail/DOMAIN/USER, a Maildir
+// like Dovecot's) into its new mailbox. The backup came from another server,
+// so links in it are dropped (they could point at other mailboxes, all of
+// which vmail can read), and the old server's index files go: Dovecot makes
+// its own.
+func cpanelMail(ctx context.Context, id, address string, log *logBuf) error {
+	addr, err := mail.Address(address)
+	if err != nil {
+		return err
+	}
+	base, err := importBase(id)
+	if err != nil {
+		return err
+	}
+	local, domain, _ := strings.Cut(addr, "@")
+	src := filepath.Join(base, "homedir", "mail", domain, local)
+	st, err := os.Lstat(src)
+	if err != nil || !st.IsDir() {
+		log.Printf("%s: no mail in the backup", addr)
+		return nil
+	}
+	if err := noLinks(src); err != nil {
+		return err
+	}
+	home := filepath.Join(mail.VmailRoot, domain, local)
+	dst := filepath.Join(home, "Maildir")
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return err
+	}
+	// The domain's folder may be new too: it's the mail server's, like
+	// the ones Dovecot makes.
+	chownTo(filepath.Join(mail.VmailRoot, domain), mail.VmailUser)
+	if r, err := sysx.Run(ctx, 6*time.Hour, nil, "cp", "-a", "--no-dereference", src+"/.", dst+"/"); err != nil {
+		return fmt.Errorf("couldn't copy the mail of %s: %s", addr, sysx.Tail(r.Output, 2))
+	}
+	sysx.Run(ctx, time.Hour, nil, "find", dst, "-type", "l", "-delete")
+	sysx.Run(ctx, time.Hour, nil, "find", dst, "-type", "f", "(", "-name", "dovecot.index*", "-o", "-name", "dovecot.list.index*", "-o", "-name", "maildirsize", ")", "-delete")
+	if r, err := sysx.Run(ctx, time.Hour, nil, "chown", "-R", "--no-dereference", mail.VmailUser+":"+mail.VmailUser, home); err != nil {
+		return fmt.Errorf("couldn't give the mail of %s to the mail server: %s", addr, sysx.Tail(r.Output, 2))
+	}
+	sysx.Run(ctx, time.Hour, nil, "chmod", "-R", "u+rwX,go-rwx", home)
+	n, _ := filepath.Glob(filepath.Join(dst, "cur", "*"))
+	m, _ := filepath.Glob(filepath.Join(dst, "new", "*"))
+	log.Printf("%s: mail copied (%s in the inbox)", addr, count(len(n)+len(m), "message", "messages"))
+	return nil
+}
+
+// cpanelMailFiles reads each domain's email files from the unpacked
+// backup: homedir/etc/DOMAIN/{passwd,shadow,quota} and va/DOMAIN.
+func cpanelMailFiles(base string) map[string]cpanel.MailFiles {
+	out := map[string]cpanel.MailFiles{}
+	etc, _ := os.ReadDir(filepath.Join(base, "homedir", "etc"))
+	for _, e := range etc {
+		if !e.IsDir() || validate.Domain(e.Name()) != nil {
+			continue
+		}
+		read := func(parts ...string) string {
+			b, _ := readSmall(filepath.Join(append([]string{base}, parts...)...))
+			return string(b)
+		}
+		m := cpanel.MailFiles{Passwd: read("homedir", "etc", e.Name(), "passwd"), Shadow: read("homedir", "etc", e.Name(), "shadow"),
+			Quota: read("homedir", "etc", e.Name(), "quota"), VA: read("va", e.Name())}
+		if strings.TrimSpace(m.Passwd) != "" || strings.TrimSpace(m.VA) != "" {
+			out[e.Name()] = m
+		}
+	}
+	return out
 }
