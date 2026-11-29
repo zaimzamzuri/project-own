@@ -242,6 +242,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/sites/{id}/app/logs", s.h(s.siteAppLogs))
 	m.HandleFunc("GET /api/sites/{id}/app/env", s.h(s.getSiteAppEnv))
 	m.HandleFunc("PUT /api/sites/{id}/app/env", s.h(s.setSiteAppEnv))
+	m.HandleFunc("GET /api/sites/{id}/logs", s.h(s.siteLogs))
 	m.HandleFunc("POST /api/import/cpanel", s.uploadCPanel)
 	m.HandleFunc("POST /api/import/cpanel/{id}/inspect", s.h(s.inspectCPanel))
 	m.HandleFunc("POST /api/import/cpanel/{id}/run", s.h(s.runCPanelImport))
