@@ -2,6 +2,33 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.6.0 (2026-11-29)
+
+**Added**
+- **Node.js and Python apps**, as new kinds of site. Project OWN runs the app for you:
+  - as the site's own Linux user, in a hardened service that can only write to its own folder;
+  - on a port inside the server that the site forwards to, WebSockets included;
+  - restarting it if it stops, and after each deploy.
+- Deploys from Git restart the app on the new code. If the new version won't start, the site goes back to the release that worked.
+- Python sites get their own environment (venv); build commands such as `pip install -r requirements.txt` install into it.
+- Each app's settings (environment variables) are kept in a root-only file. Its log, a restart and a stop are on the site's page.
+- Node.js 22 (LTS) and Python 3 as packages. Node.js comes from NodeSource's repository with its key pinned; it's installed with the first Node.js site if needed.
+- Doctor reports an app that keeps failing.
+- The recovery kit carries each app's start command and settings, so Node.js and Python sites come back on a new server too.
+
+**Changed**
+- Ports 30000 to 39999 are now kept for Node.js and Python apps, so a site for an app you run yourself can't use them (20000 to 29999 were already kept for the app catalogue).
+
+**Tested on** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04. The new suite deploys a Node.js and a Python app from Git and checks:
+- the user they run as, the runtime and the venv;
+- that settings reach the app, but not the panel's state or log;
+- that an app comes back after being killed;
+- that a broken deploy goes back to the release that worked;
+- stopping and starting;
+- that deleting the site removes everything.
+
+A minimal app used about 47 MB (Node.js) and 17 MB (Python).
+
 ## v0.5.0 (2026-11-29)
 
 **Added**
