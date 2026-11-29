@@ -25,7 +25,8 @@ job(){
 }
 
 SECRET=$(jq -r '.users[] | select(.username=="boss") | .totpSecret' /var/lib/own/state.json)
-CSRF=$(post POST /api/login "{\"username\":\"boss\",\"password\":\"correct horse battery\",\"code\":\"$(oathtool --totp -b "$SECRET")\"}" | jq -r .csrf)
+PW="${OWN_TEST_PASSWORD:-correct horse battery}"
+CSRF=$(post POST /api/login "{\"username\":\"boss\",\"password\":\"$PW\",\"code\":\"$(oathtool --totp -b "$SECRET")\"}" | jq -r .csrf)
 check "signed in as the owner" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 SID=$(c $P/api/sites | jq -r '.[] | select(.domain=="blog.example.test") | .id')
 check "found the e2e site" "[ -n \"$SID\" ]"

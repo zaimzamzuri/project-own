@@ -30,7 +30,9 @@ TOKEN=$(cat /var/lib/own/setup-token)
 code=$(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -X POST $P/api/setup/begin -d '{"token":"nope"}')
 check "wrong setup token refused" "[ $code = 403 ]"
 check "setup link accepted" "post POST /api/setup/begin '{\"token\":\"$TOKEN\"}' | jq -e .ok >/dev/null"
-OWNER=$(post POST /api/setup/owner '{"username":"boss","password":"correct horse battery"}')
+# On a server the internet can reach, set OWN_TEST_PASSWORD to something random.
+PW="${OWN_TEST_PASSWORD:-correct horse battery}"
+OWNER=$(post POST /api/setup/owner "{\"username\":\"boss\",\"password\":\"$PW\"}")
 SECRET=$(echo "$OWNER" | jq -r .secret)
 check "owner created with a QR code" "echo '$OWNER' | jq -e '.qr|startswith(\"data:image/png\")' >/dev/null"
 CODE=$(oathtool --totp -b "$SECRET")

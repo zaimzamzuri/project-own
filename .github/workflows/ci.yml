@@ -38,6 +38,10 @@ jobs:
         run: |
           shellcheck install/install.sh
           shellcheck -S warning test/live/*.sh
+      - name: Installer downloads and checks the latest release
+        run: |
+          bash install/install.sh --download-only=/tmp/own-dl
+          /tmp/own-dl/own version
       - name: Panel script syntax
         run: node --check internal/web/static/app.js
 

@@ -41,6 +41,10 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $pre \
             --title "Project OWN ${GITHUB_REF_NAME}"
+      - name: The installer can download this release
+        run: |
+          bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME"
+          /tmp/own-dl/own version | grep -F "${GITHUB_REF_NAME#v}"
 
   pages:
     needs: release

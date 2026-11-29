@@ -90,6 +90,7 @@ Open the link in your browser to finish setting up. It's safe to run the install
 | `--version=VERSION` | Install a specific release, for example `v0.1.0` |
 | `--binary=PATH` | Use a binary you built yourself |
 | `--force` | Install even if another web server or panel is found |
+| `--download-only=DIR` | Only download and check the program, for a server without internet access; then install there with `--binary` |
 
 Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal`.
 

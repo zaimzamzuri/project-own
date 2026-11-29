@@ -2,6 +2,16 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.1.1 (2026-11-29)
+
+**Fixed**
+- **The one-line install failed on every server.** The installer read the system's `/etc/os-release`, whose `VERSION` setting replaced the installer's own, so it asked GitHub for a release called "24.04.5 LTS (Noble Numbat)". It now reads that file in a subshell. Found by the first real install, on an Oracle Cloud server; earlier tests had used a local build of the program.
+
+**Added**
+- `--download-only=DIR`: download and check the program on a machine with internet access, then install it on a server without, using `--binary`.
+- CI and every release now run the installer's real download path, so this can't break silently again.
+- Live tests take the owner password from `OWN_TEST_PASSWORD`, for test servers the internet can reach.
+
 ## v0.1.0 (2026-11-29): first public beta
 
 The core panel: from a fresh Debian or Ubuntu server to live sites.

@@ -14,10 +14,13 @@
 #   --version=VERSION  install a specific release (default: latest)
 #   --port=PORT        panel port (default 8443)
 #   --force            install even if another web server or panel is found
+#   --download-only=DIR  only download and check the program into DIR, for
+#                        servers without internet access; then use --binary
 set -euo pipefail
 
 OWN_REPO="zaimzamzuri/project-own"
-VERSION="latest"
+OWN_VERSION="latest"
+DOWNLOAD_ONLY=""
 BINARY=""
 PORT="8443"
 MINIMAL=0
@@ -27,9 +30,10 @@ for arg in "$@"; do
     --minimal) MINIMAL=1 ;;
     --force) FORCE=1 ;;
     --binary=*) BINARY="${arg#*=}" ;;
-    --version=*) VERSION="${arg#*=}" ;;
+    --version=*) OWN_VERSION="${arg#*=}" ;;
+    --download-only=*) DOWNLOAD_ONLY="${arg#*=}" ;;
     --port=*) PORT="${arg#*=}" ;;
-    -h|--help) sed -n '2,20p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -43,16 +47,42 @@ fail() { printf '\n%sProject OWN can'"'"'t be installed:%s %s\n' "$red" "$reset"
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 STATE_DIR=/var/lib/own
 MARK="$STATE_DIR/.installed"
+case "$OWN_VERSION" in latest|v*) ;; *) OWN_VERSION="v$OWN_VERSION" ;; esac
+
+# fetch_own DIR: download this server's program and the release's checksum
+# list into DIR, and refuse a download that doesn't match its checksum.
+fetch_own() {
+  local dir=$1 base_url want got
+  base_url="https://github.com/$OWN_REPO/releases/latest/download"
+  [ "$OWN_VERSION" = "latest" ] || base_url="https://github.com/$OWN_REPO/releases/download/$OWN_VERSION"
+  curl -fsSL -o "$dir/own" "$base_url/own-linux-$ARCH" || fail "couldn't download Project OWN ($OWN_VERSION, $ARCH)"
+  curl -fsSL -o "$dir/SHA256SUMS" "$base_url/SHA256SUMS" || fail "couldn't download the checksum list"
+  want=$(awk -v f="own-linux-$ARCH" '$2==f {print $1}' "$dir/SHA256SUMS")
+  got=$(sha256sum "$dir/own" | awk '{print $1}')
+  if [ -z "$want" ] || [ "$want" != "$got" ]; then fail "the download didn't match its checksum, so it wasn't installed"; fi
+  chmod 0755 "$dir/own"
+}
+
+if [ -n "$DOWNLOAD_ONLY" ]; then
+  ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+  mkdir -p "$DOWNLOAD_ONLY" && fetch_own "$DOWNLOAD_ONLY"
+  ok "Downloaded and checked: $DOWNLOAD_ONLY/own ($OWN_VERSION, $ARCH). Copy it to the server and run this installer with --binary=PATH."
+  exit 0
+fi
 
 # ---------------------------------------------------------------- checks
 step "Checking this server"
 [ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash"
 [ -r /etc/os-release ] || fail "this doesn't look like Debian or Ubuntu"
+# Read os-release in a subshell: it defines VERSION, NAME and others that
+# would otherwise overwrite this script's own settings.
 # shellcheck source=/dev/null
-. /etc/os-release
-case "${VERSION_CODENAME:-}" in
-  trixie|bookworm|noble|jammy) ok "${PRETTY_NAME}" ;;
-  *) fail "${PRETTY_NAME:-this system} isn't supported yet. Use Debian 12 or 13, or Ubuntu 22.04 or 24.04." ;;
+OS_CODENAME=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
+# shellcheck source=/dev/null
+OS_NAME=$(. /etc/os-release && echo "${PRETTY_NAME:-this system}")
+case "$OS_CODENAME" in
+  trixie|bookworm|noble|jammy) ok "$OS_NAME" ;;
+  *) fail "$OS_NAME isn't supported yet. Use Debian 12 or 13, or Ubuntu 22.04 or 24.04." ;;
 esac
 ARCH=$(dpkg --print-architecture)
 case "$ARCH" in amd64|arm64) ok "Processor: $ARCH" ;; *) fail "the $ARCH processor type isn't supported (amd64 and arm64 are)" ;; esac
@@ -123,13 +153,7 @@ if [ -n "$BINARY" ]; then
   [ -f "$BINARY" ] || fail "$BINARY doesn't exist"
   cp "$BINARY" "$tmp/own"
 else
-  base_url="https://github.com/$OWN_REPO/releases/latest/download"
-  [ "$VERSION" = "latest" ] || base_url="https://github.com/$OWN_REPO/releases/download/$VERSION"
-  curl -fsSL -o "$tmp/own" "$base_url/own-linux-$ARCH" || fail "couldn't download Project OWN"
-  curl -fsSL -o "$tmp/SHA256SUMS" "$base_url/SHA256SUMS" || fail "couldn't download the checksum list"
-  want=$(awk -v f="own-linux-$ARCH" '$2==f {print $1}' "$tmp/SHA256SUMS")
-  got=$(sha256sum "$tmp/own" | awk '{print $1}')
-  if [ -z "$want" ] || [ "$want" != "$got" ]; then fail "the download didn't match its checksum, so it wasn't installed"; fi
+  fetch_own "$tmp"
   ok "Download checked"
 fi
 chmod 0755 "$tmp/own"
