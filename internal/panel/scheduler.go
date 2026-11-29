@@ -62,6 +62,17 @@ func (s *Server) runDueBackups(ctx context.Context) {
 	})
 	for _, site := range todo {
 		s.jobs.busy.Lock()
+		// Check again: a backup someone started by hand may have just run
+		// while this one waited its turn, and the site may have been deleted.
+		still := false
+		s.store.View(func(st *store.State) {
+			x, pl := st.SiteByID(site.ID), st.PlanFor(site.ID)
+			still = x != nil && x.DeletedAt == nil && pl != nil && due(pl, time.Now())
+		})
+		if !still {
+			s.jobs.busy.Unlock()
+			continue
+		}
 		_, err := s.backupNow(ctx, nil, site, "scheduled")
 		s.jobs.busy.Unlock()
 		s.audit.Add(store.Entry{Actor: "system", Via: "schedule", Action: "backup.run", Target: site.Domain, OK: err == nil, Detail: errText(err)})

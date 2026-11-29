@@ -19,6 +19,7 @@ import (
 
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/store"
 )
 
 // fakeHelper stands in for the privileged helper and records every call.
@@ -513,5 +514,54 @@ func TestTailscaleAllowlist(t *testing.T) {
 	}
 	if ipAllowed("203.0.113.9", []string{"tailscale"}) || ipAllowed("100.128.0.1", []string{"tailscale"}) {
 		t.Error("non-Tailscale address allowed")
+	}
+}
+
+func TestScheduledBackupSkipsAfterManualOne(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "sched.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	s.store.Update(func(st *store.State) error {
+		st.Plans = append(st.Plans, &store.BackupPlan{SiteID: id, Schedule: "daily", KeepLast: 14})
+		return nil
+	})
+	count := func() int {
+		fh.mu.Lock()
+		defer fh.mu.Unlock()
+		n := 0
+		for _, c := range fh.calls {
+			if c == "backup.run" {
+				n++
+			}
+		}
+		return n
+	}
+	before := count()
+	// a manual backup holds the lock while the scheduler decides the site is due...
+	s.jobs.busy.Lock()
+	done := make(chan struct{})
+	go func() { s.runDueBackups(context.Background()); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	// ...and finishes, recording its run
+	s.store.Update(func(st *store.State) error {
+		now := time.Now().UTC()
+		st.PlanFor(id).LastRun = &now
+		return nil
+	})
+	s.jobs.busy.Unlock()
+	<-done
+	if got := count() - before; got != 0 {
+		t.Fatalf("scheduler ran %d extra backup(s) right after a manual one", got)
+	}
+	// once it's really due, it runs
+	s.store.Update(func(st *store.State) error {
+		old := time.Now().Add(-25 * time.Hour)
+		st.PlanFor(id).LastRun = &old
+		return nil
+	})
+	s.runDueBackups(context.Background())
+	if got := count() - before; got != 1 {
+		t.Fatalf("due backup ran %d times, want 1", got)
 	}
 }

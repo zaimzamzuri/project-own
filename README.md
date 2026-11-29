@@ -54,7 +54,13 @@ Later still: a desktop app for local development that can share a site over the 
 - Root access (sudo)
 - 1 GB of memory or more
 
-TESTED_SYSTEMS
+**Tested so far:** fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each.
+
+**Not tested yet:**
+
+- **arm64 hardware.** The arm64 program is built and its unit tests pass under emulation on every change, but it hasn't been run on a real arm64 server.
+- **A real 1 GB server.**
+- **Tailscale and Cloudflare Tunnel with real accounts.** They're tested up to signing in: installing, the sign-in link, saving the tunnel token safely. Share links are tested for real; they need no account.
 
 ## Install
 
