@@ -316,6 +316,8 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 		return olsTakeOver(ctx, log)
 	case "mariadb":
 		return mariadbHarden(ctx, log)
+	case "mail":
+		return mailBase(ctx, log)
 	}
 	return nil
 }

@@ -14,7 +14,7 @@ type Package struct {
 	Name     string   `json:"name"`
 	Title    string   `json:"title"`
 	Purpose  string   `json:"purpose"`
-	Group    string   `json:"group"` // web, php, database, cache, backup, security, access
+	Group    string   `json:"group"` // web, php, database, cache, mail, backup, security, access
 	Apt      []string `json:"-"`
 	Optional []string `json:"-"` // installed only if the repository has them
 	// Alt and AltServices stand in for Apt and Services on systems that
@@ -52,6 +52,16 @@ var catalog = map[string]*Package{
 		Services: []string{"lsws"},
 		Ports:    []string{"80/tcp", "443/tcp"},
 		MemoryMB: 60, DiskMB: 120,
+	},
+	"mail": {
+		Name: "mail", Title: "Email", Group: "mail",
+		Purpose:  "Email for your sites' domains: mailboxes, forwards, and signed mail that arrives. Postfix sends and receives, Dovecot keeps the mailboxes, OpenDKIM signs.",
+		Apt:      []string{"postfix", "dovecot-imapd", "dovecot-lmtpd", "opendkim"},
+		Services: []string{"postfix", "dovecot", "opendkim"},
+		// 25: mail from other servers; 465 and 587: mail apps sending;
+		// 993: mail apps reading (IMAP over TLS).
+		Ports:    []string{"25/tcp", "465/tcp", "587/tcp", "993/tcp"},
+		MemoryMB: 40, DiskMB: 40, // 38 MB idle, measured on Debian 12 (2026-11-30)
 	},
 	"mariadb": {
 		Name: "mariadb", Title: "MariaDB", Group: "database",
@@ -171,7 +181,7 @@ func All() []*Package {
 	for _, p := range catalog {
 		out = append(out, p)
 	}
-	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "security": 5, "access": 6, "apps": 7}
+	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "mail": 4, "backup": 5, "security": 6, "access": 7, "apps": 8}
 	sort.Slice(out, func(i, j int) bool {
 		if order[out[i].Group] != order[out[j].Group] {
 			return order[out[i].Group] < order[out[j].Group]

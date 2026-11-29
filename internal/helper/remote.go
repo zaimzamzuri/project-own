@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/projectownhq/own/internal/mail"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -447,6 +448,11 @@ func beforeRemove(ctx context.Context, name string, log *logBuf) error {
 	case "tailscale":
 		if haveTailscale() {
 			sysx.Run(ctx, time.Minute, nil, "tailscale", "logout")
+		}
+	case "mail":
+		// People's mail lives there: turn email off for each domain first.
+		if entries, _ := os.ReadDir(mail.VmailRoot); len(entries) > 0 {
+			return errors.New("there's still mail on this server; turn email off for each domain first")
 		}
 	}
 	return nil
