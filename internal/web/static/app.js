@@ -422,12 +422,12 @@ async function shell(r) {
   const items = NAV.filter((n) => !n[2] || admin).filter((n, i, all) => n[0] !== 'sep' || (all[i + 1] && all[i + 1][0] !== 'sep'));
   const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, items.map((n) => n[0] === 'sep'
     ? h('div', { class: 'sep' })
-    : h('a', { href: '#/' + n[0], class: (r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin'))) ? 'active' : '' }, n[1])));
+    : h('a', { href: '#/' + n[0], class: (r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin' || r.name === 'import'))) ? 'active' : '' }, n[1])));
   const out = h('button', { class: 'link', onclick: async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; render(); } }, 'Sign out');
   const side = h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav,
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
-  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, backups: backupsView,
+  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
@@ -517,7 +517,7 @@ async function sitesView() {
         h('td', { class: 'small' }, s.plan ? `${s.plan.schedule}, last ${ago(s.plan.lastOk)}` : 'off'),
         h('td', {}, h('span', { class: 'badge accent' }, s.level))))));
   return h('div', {}, pageTop('Sites', 'Each site has its own folder, its own PHP and its own backups.',
-    admin ? h('a', { class: 'btn', href: '#/bin' }, 'Bin') : null, admin ? h('a', { class: 'btn primary', href: '#/add-site' }, 'Add a site') : null),
+    admin ? h('a', { class: 'btn', href: '#/bin' }, 'Bin') : null, state.me.role === 'owner' ? h('a', { class: 'btn', href: '#/import' }, 'Import from cPanel') : null, admin ? h('a', { class: 'btn primary', href: '#/add-site' }, 'Add a site') : null),
   h('div', { class: 'card' }, table));
 }
 
@@ -1039,6 +1039,99 @@ async function appsView() {
   return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.'),
     err, installed, catalog,
     h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
+}
+
+// ---------------------------------------------------------------- import from cPanel
+
+// uploadFile sends a file as the request body, reporting progress.
+function uploadFile(path, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', path);
+    x.setRequestHeader('X-CSRF-Token', state.csrf);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      let data = null;
+      try { data = JSON.parse(x.responseText); } catch (_) { /* not JSON */ }
+      if (x.status >= 200 && x.status < 300) resolve(data);
+      else reject(new Error((data && data.error) || `The upload failed (error ${x.status})`));
+    };
+    x.onerror = () => reject(new Error('The upload was cut off; check the connection and try again.'));
+    x.send(file);
+  });
+}
+
+async function importView() {
+  const err = errorBox();
+  const box = h('div', { class: 'card', style: 'max-width:760px' });
+  const file = h('input', { type: 'file', accept: '.tar.gz,.tgz,application/gzip' });
+  const bar = h('div', { class: 'meter', hidden: true }, h('span', { style: 'width:0%' }));
+  const start = () => box.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Bring an account over from cPanel'),
+    h('p', {}, 'Each domain becomes a site with its files, and each database comes over with its users and their passwords, so WordPress and other apps keep working as they are.'),
+    h('ol', { class: 'small' },
+      h('li', {}, 'In cPanel, open Backup and download a full account backup (a .tar.gz file). In WHM it\'s a cpmove file.'),
+      h('li', {}, 'Choose it here. Nothing changes until you\'ve seen what\'s in it.')),
+    field('Account backup', file), bar,
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+      err.show(null);
+      const f = file.files[0];
+      if (!f) { err.show(new Error('Choose the backup file first.')); return; }
+      bar.hidden = false;
+      try {
+        const up = await uploadFile('/api/import/cpanel', f, (p) => { bar.firstChild.style.width = `${Math.round(p * 100)}%`; });
+        const r = await api('POST', `/api/import/cpanel/${up.id}/inspect`);
+        const plan = await runJob(r.job, 'Looking inside the backup');
+        review(up.id, plan);
+      } catch (e) { err.show(e); bar.hidden = true; }
+    } }, 'Upload and look inside')));
+  const review = (id, plan) => {
+    const acct = plan.account;
+    const domBoxes = plan.domains.map((d) => {
+      const cb = h('input', { type: 'checkbox', checked: !d.clash, disabled: !!d.clash, value: d.name });
+      const php = d.phpVersion && d.phpVersion !== d.php ? `PHP ${d.php} (it had ${d.phpVersion}: check the site)` : `PHP ${d.php}`;
+      return h('label', { class: 'check' }, cb, h('span', {}, d.name, h('div', { class: 'hint' },
+        d.clash || `${d.kind === 'main' ? 'Main domain' : d.kind === 'addon' ? 'Addon domain' : 'Subdomain'} · ${php} · from ${d.docRoot}${d.aliases && d.aliases.length ? ' · also ' + d.aliases.join(', ') : ''}`)));
+    });
+    const dbBoxes = acct.databases.map((db) => {
+      const clash = plan.dbClash[db];
+      const cb = h('input', { type: 'checkbox', checked: !clash, disabled: clash, value: db });
+      const users = acct.dbUsers.filter((u) => u.databases.includes(db));
+      const reset = users.filter((u) => u.needsPassword).map((u) => u.name);
+      return h('label', { class: 'check' }, cb, h('span', {}, db, h('div', { class: 'hint' },
+        clash ? 'A database with this name is already here'
+          : `${users.length ? 'Users: ' + users.map((u) => u.name).join(', ') : 'No users'}${plan.dbSites[db] ? ' · used by ' + plan.dbSites[db] : ''}${reset.length ? ' · new password for ' + reset.join(', ') + ' (its old one can\'t come over)' : ''}`)));
+    });
+    box.replaceChildren(h('h2', { style: 'margin-top:0' }, `Account ${acct.user || ''}`),
+      h('h3', {}, 'Domains'), ...(domBoxes.length ? domBoxes : [h('p', { class: 'muted' }, 'None found.')]),
+      h('h3', {}, 'Databases'), ...(dbBoxes.length ? dbBoxes : [h('p', { class: 'muted' }, 'None.')]),
+      acct.mailboxes ? h('div', { class: 'notice warn small' }, `${plural(acct.mailboxes, 'email account')} ${acct.mailboxes === 1 ? 'isn\'t' : 'aren\'t'} brought over: Project OWN doesn't host email yet. Keep them where they are, or move them to an email provider, before pointing the domain's MX records away.`) : null,
+      acct.skipped && acct.skipped.length ? h('div', { class: 'notice small' }, 'Left out: ', acct.skipped.join('; ')) : null,
+      h('div', { class: 'actions' },
+        h('button', { onclick: async () => { try { await api('DELETE', `/api/import/cpanel/${id}`); } catch (_) { /* gone already */ } start(); } }, 'Cancel'),
+        h('button', { class: 'primary', onclick: async () => {
+          err.show(null);
+          const domains = domBoxes.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => c.value);
+          const databases = dbBoxes.map((l) => l.querySelector('input')).filter((c) => c.checked).map((c) => c.value);
+          try {
+            const r = await api('POST', `/api/import/cpanel/${id}/run`, { domains, databases });
+            done(await runJob(r.job, 'Importing'));
+          } catch (e) { err.show(e); }
+        } }, 'Import')));
+  };
+  const done = (res) => {
+    const pw = (res.databases || []).flatMap((d) => (d.users || []).filter((u) => u.password).map((u) => ({ db: d.name, ...u })));
+    box.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Imported'),
+      h('ul', {}, (res.sites || []).map((s) => h('li', {}, s.ok ? h('a', { href: `#/site/${s.siteId}` }, s.domain) : s.domain, s.ok ? ` · PHP ${s.php}` : ` · ${s.error}`))),
+      (res.databases || []).length ? h('p', {}, 'Databases: ', res.databases.map((d) => d.ok ? d.name : `${d.name} (${d.error})`).join(', ')) : null,
+      pw.length ? h('div', {}, h('p', { class: 'small' }, 'These users got new passwords, as their old ones couldn\'t come over. Put each in the site\'s settings (wp-config.php for WordPress). They aren\'t shown again.'),
+        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'User'), h('th', {}, 'Database'), h('th', {}, 'New password'))),
+          h('tbody', {}, pw.map((u) => h('tr', {}, h('td', { class: 'mono' }, u.name), h('td', {}, u.db), h('td', {}, h('span', { class: 'mono' }, u.password), ' ', copyButton(u.password))))))) : null,
+      h('p', { class: 'small' }, 'Next: try each site with this server\'s address in your computer\'s hosts file, or point its DNS here, then get it a free certificate from its page.'),
+      h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '#/sites' }, 'Go to Sites')));
+  };
+  start();
+  return h('div', {}, pageTop('Import from cPanel', 'Move a hosting account over: its sites, files, databases and their passwords.'), err, box);
 }
 
 // ---------------------------------------------------------------- backups
