@@ -38,6 +38,10 @@ Usage:
   sudo own status          show the panel's address and the server's health
   sudo own setup-link      print a new one-time link to finish setup in the browser
   sudo own update [vX.Y.Z] update Project OWN to the latest release (or the one given)
+  sudo own mcp             connect an AI assistant (MCP) through SSH: it can look
+                           at everything and change nothing, unless you add
+                           --allow-changes; --token-file FILE limits it to
+                           that API token's access
   own version              print the version
 
 Run by systemd:
@@ -72,6 +76,8 @@ func main() {
 		err = update(ctx, os.Args[2:])
 	case "status":
 		err = status()
+	case "mcp":
+		err = mcpCommand(ctx, os.Args[2:])
 	case "help", "--help", "-h":
 		usage()
 	default:
