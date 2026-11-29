@@ -110,6 +110,19 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - Database users come over with their password **hash**, read from the backup itself, never from the browser; the hash never leaves the server. Users whose password is in a form MariaDB can't take get a new one, shown once.
 - The upload and its unpacked copy are deleted when the import ends or is cancelled.
 
+**Email** (optional)
+
+- Postfix, Dovecot and OpenDKIM come from the system's own packages, so they get its security updates.
+- Project OWN writes Dovecot's whole settings file, so only mailboxes made in the panel can sign in: never the server's Linux accounts. This happens right when email is installed, before any domain has it.
+- Passwords are stored only as bcrypt hashes, in a file only Dovecot can read. A new mailbox's password is made by the panel and shown once.
+- Sign-in needs TLS (IMAP on 993, sending on 465, or 587 after STARTTLS). Mail apps get the site's own certificate. The table that maps each domain to its certificate holds the private keys once compiled, so it's readable by root only, and each DKIM key by OpenDKIM only.
+- The server relays mail elsewhere only for signed-in people and for software on the server itself. Strangers' attempts to send through it are refused outright.
+- Signed-in people may send only as their own address, or as forwards that deliver to them, so one mailbox can't pretend to be another.
+- fail2ban, when installed, bans addresses that keep guessing mail passwords, with filters of Project OWN's own that understand both Dovecot 2.3 and 2.4.
+- Every change (domains, mailboxes, new passwords, size limits, forwards) is in the activity log. Changing a domain's email needs manage access to its site.
+- Settings are checked by Postfix and Dovecot before they're used; if either refuses them, the previous ones come back and the panel keeps nothing of the change.
+- There's no spam filter yet: mail from other servers is accepted after basic checks (a real sender domain, no relaying).
+
 **AI assistants (MCP)** (optional)
 
 - The MCP server has no powers of its own. Each tool is a call to the panel's API, made with the credentials that connected, so an assistant has exactly that token's (or root's) access, and the same checks apply.

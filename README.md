@@ -78,6 +78,11 @@ Help people host anything, as easily, efficiently and freely as possible.
   - **A security check-up** with Lynis: a score out of 100, warnings and suggestions, each linked to an explanation.
   - **A malware scan** with ClamAV, for servers with 2 GB or more: it reads every site's files and lists anything that looks like malware, such as a PHP web shell. Its virus definitions update by themselves.
   - The check-up and the scan can run every week at night. Doctor and the Dashboard show what they find.
+- **Email** (optional) for your sites' domains, with Postfix, Dovecot and OpenDKIM from the system's own packages:
+  - Mailboxes with size limits, and forwards to addresses here or anywhere. Read and send with any mail app (IMAP on 993, sending on 465 or 587), with the site's own certificate.
+  - Mail is signed with DKIM, and the Email page lists the DNS records each domain needs (MX, SPF, DKIM, DMARC) and checks them. Doctor warns when they're missing.
+  - Only signed-in people can send elsewhere, and only as their own addresses (or forwards that come to them). fail2ban bans addresses that guess mail passwords.
+  - A site's email is in its backups, and can be restored on its own. Restoring the site never touches its mail.
 - **Moving in from cPanel.** Upload a cPanel account backup and choose what to bring over. Each domain becomes a site with its files (keeping its PHP version where Project OWN offers it), and each database comes over with its users and their passwords, so WordPress and similar apps keep working without changing their settings. Email accounts aren't brought over yet; the import says how many there are.
 - **AI assistants (MCP).** Connect Claude, or any AI assistant that speaks the Model Context Protocol, to look after the server with you: "why is my site showing error 500?" It reads the site's logs, runs Doctor and explains the fix. It has the access of what connects it, and every change it makes is in the activity log, marked "via MCP":
   - Through SSH, `own mcp` lets it look at everything but change nothing, unless you add `--allow-changes`. Over HTTPS, it uses an API token, and a token can be read-only.
@@ -96,7 +101,7 @@ Help people host anything, as easily, efficiently and freely as possible.
 - More offsite places (Google Drive, OneDrive)
 - One-click WordPress
 - More game servers (such as Valheim and Terraria)
-- Email hosting
+- For email: a spam filter, webmail, and bringing mailboxes over from cPanel
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases
 
@@ -210,6 +215,7 @@ The main routes are:
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
+| Email | `GET /api/mail` (domains, mailboxes, forwards, DNS records); `POST /api/mail/domains` turns email on for a site, `DELETE /api/mail/domains/{domain}` off (`?deleteMail=1` deletes its mail too); `GET /api/mail/domains/{domain}/dns` checks its DNS; `/api/mail/mailboxes` and `/api/mail/mailboxes/{address}` (add, new password, size limit, delete); `/api/mail/aliases`; `GET /api/mail/log?domain=` |
 | People and tokens | `/api/users`, `/api/tokens` |
 | Server | `/api/packages`, `/api/firewall`, `/api/remote`, `/api/doctor`, `/api/update`, `/api/audit` |
 | Security | `GET /api/security`; `POST /api/security/audit` runs the check-up and `POST /api/security/scan` the malware scan (each returns a job); `PUT /api/security/settings` turns weekly checks on or off; `POST /api/security/unban` |
@@ -255,6 +261,7 @@ Measured on fresh test servers with the WordPress set installed and one site, by
 | Valkey, or Redis where it stands in | 12 to 14 MB |
 | Tailscale, if you install it | 43 MB |
 | Cloudflare Tunnel, only while a tunnel or share link is on | 42 MB |
+| Email (Postfix, Dovecot and OpenDKIM), if you install it | 38 MB idle, more while mail is moving |
 | Docker, once you add an app (dockerd and containerd) | 145 MB, plus about 15 MB per running app |
 
 The panel's goal is 30 MB.
