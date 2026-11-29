@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,26 @@ func TestConfigErrors(t *testing.T) {
 	out := "2026 [WARN] something\n2026 [ERROR] [12] [config:server] bad thing\n[ERROR] LiteSpeed Web Server is running!\n"
 	if got := configErrors(out); got != "[ERROR] [12] [config:server] bad thing" {
 		t.Errorf("configErrors = %q", got)
+	}
+}
+
+func TestDearmor(t *testing.T) {
+	armored, err := os.ReadFile("testdata/docker.asc") // Docker's published repository key
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := dearmor(armored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fpr, err := primaryFingerprint(bin)
+	if err != nil || fpr != "9DC858229FC7DD38854AE2D88D81803C0EBFCD88" {
+		t.Fatalf("fingerprint = %q, %v", fpr, err)
+	}
+	if same, _ := dearmor(bin); string(same) != string(bin) {
+		t.Error("binary key changed by dearmor")
+	}
+	if _, err := dearmor([]byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nnot base64!!\n-----END PGP PUBLIC KEY BLOCK-----\n")); err == nil {
+		t.Error("broken armor accepted")
 	}
 }

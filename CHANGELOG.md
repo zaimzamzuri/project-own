@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.2.1 (2026-11-29)
+
+Found by upgrading the real Oracle Cloud server with the one-line installer.
+
+**Fixed**
+- **Upgrading by re-running the installer left the old helper running.** The new panel then asked it for actions it didn't have, so new features failed until a restart. The installer now restarts the helper too. (Updating from the panel or with `own update` was already fine.)
+- **Installing packages failed if automatic updates held the package lock,** which is common on a freshly started cloud server. Project OWN and the installer now wait for it, for up to 10 minutes.
+
+**Changed**
+- Doctor and the dashboard group sites whose domain doesn't point here yet into one item. They only suggest a free certificate once the domain points here, since the certificate needs that first. Before, each new site showed two warnings.
+- Package signing keys can now be ASCII-armored as well as binary (needed for Docker's repository).
+
 ## v0.2.0 (2026-11-29)
 
 **Added**

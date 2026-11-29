@@ -161,30 +161,33 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		serverIPs[ip] = true
 	}
 	resolver := &net.Resolver{}
+	var waiting []string // sites whose domain doesn't point anywhere yet
 	for _, site := range sites {
 		lctx, lcancel := context.WithTimeout(ctx, 5*time.Second)
 		addrs, err := resolver.LookupHost(lctx, site.Domain)
 		lcancel()
+		pointsHere := false
 		switch {
 		case err != nil || len(addrs) == 0:
-			add(Check{ID: "dns-" + site.ID, Level: "warn", Title: site.Domain + " doesn't point anywhere yet",
-				Fix: "At your domain's DNS, add an A record for " + site.Domain + " with this server's public IP address."})
+			waiting = append(waiting, site.Domain)
 		default:
-			match := false
 			for _, a := range addrs {
 				if serverIPs[a] {
-					match = true
+					pointsHere = true
 				}
 			}
-			if !match {
+			if !pointsHere {
 				add(Check{ID: "dns-" + site.ID, Level: "warn", Title: site.Domain + " points to another address",
 					Detail: "It points to " + addrs[0] + ".",
 					Fix:    "If you use a proxy, a tunnel or your router forwards to this server, that's fine. Otherwise update the A record."})
 			}
 		}
-		if site.SSL == "selfsigned" {
-			add(Check{ID: "ssl-" + site.ID, Level: "warn", Title: site.Domain + " uses a temporary certificate",
-				Fix: "Browsers show a warning until a free Let's Encrypt certificate replaces it, once DNS points here."})
+		// A free certificate needs the domain to point here first, so it's
+		// only worth mentioning once DNS is right.
+		if site.SSL == "selfsigned" && pointsHere {
+			add(Check{ID: "ssl-" + site.ID, Level: "warn", Title: site.Domain + " is ready for a free certificate",
+				Detail: "Until then, browsers show a warning.",
+				Fix:    "Open the site and click Get a free certificate."})
 		}
 		if pl := plans[site.ID]; pl != nil && pl.Schedule != "off" {
 			iv := interval(pl.Schedule)
@@ -200,6 +203,16 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 					Detail: "Last good backup: " + pl.LastOK.Format("2 Jan 2006 15:04"), Fix: "Open the site's Backups and run one now."})
 			}
 		}
+	}
+	switch len(waiting) {
+	case 0:
+	case 1:
+		add(Check{ID: "dns-waiting", Level: "warn", Title: waiting[0] + " doesn't point at this server yet",
+			Fix: "At your domain's DNS, add an A record for " + waiting[0] + " with this server's public IP address. It can then get a free certificate."})
+	default:
+		add(Check{ID: "dns-waiting", Level: "warn", Title: fmt.Sprintf("%d sites don't point at this server yet", len(waiting)),
+			Detail: strings.Join(waiting, ", "),
+			Fix:    "At each domain's DNS, add an A record with this server's public IP address. Each can then get a free certificate."})
 	}
 	return out
 }

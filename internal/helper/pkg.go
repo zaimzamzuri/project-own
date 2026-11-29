@@ -45,6 +45,13 @@ var aptRepos = map[string]aptRepo{
 		Keyring: "/etc/apt/keyrings/own-tailscale.gpg",
 		List:    "/etc/apt/sources.list.d/own-tailscale.list",
 	},
+	"docker": {
+		Title:   "Docker",
+		Keys:    map[string]string{"https://download.docker.com/linux/{distro}/gpg": "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"},
+		Source:  "https://download.docker.com/linux/{distro} {codename} stable",
+		Keyring: "/etc/apt/keyrings/own-docker.gpg",
+		List:    "/etc/apt/sources.list.d/own-docker.list",
+	},
 	"cloudflare": {
 		Title:   "Cloudflare",
 		Keys:    map[string]string{"https://pkg.cloudflare.com/cloudflare-public-v2.gpg": "CC94B39C77AE7342A68B89628A682D308D4E5E73"},
@@ -114,6 +121,9 @@ func ensureRepo(ctx context.Context, name string, log *logBuf) (bool, error) {
 		if err != nil || resp.StatusCode != 200 {
 			return false, fmt.Errorf("couldn't download %s's signing key (HTTP %d)", repo.Title, resp.StatusCode)
 		}
+		if body, err = dearmor(body); err != nil {
+			return false, fmt.Errorf("%s's signing key couldn't be read: %w", repo.Title, err)
+		}
 		got, err := primaryFingerprint(body)
 		if err != nil {
 			return false, fmt.Errorf("%s's signing key couldn't be read: %w", repo.Title, err)
@@ -132,9 +142,27 @@ func ensureRepo(ctx context.Context, name string, log *logBuf) (bool, error) {
 	return true, writeFileAtomic(repo.List, []byte(want), 0o644)
 }
 
+// aptGet runs apt-get, waiting (up to 10 minutes) while something else holds
+// the package lock, such as automatic security updates on a fresh server.
+func aptGet(ctx context.Context, timeout time.Duration, log *logBuf, args ...string) (sysx.Result, error) {
+	full := append([]string{"-o", "DPkg::Lock::Timeout=600"}, args...)
+	deadline := time.Now().Add(10 * time.Minute)
+	for {
+		r, err := sysx.Run(ctx, timeout, nil, "apt-get", full...)
+		locked := err != nil && (strings.Contains(r.Output, "Could not get lock") || strings.Contains(r.Output, "Unable to lock"))
+		if !locked || time.Now().After(deadline) || ctx.Err() != nil {
+			return r, err
+		}
+		if log != nil {
+			log.Printf("Waiting for another package install to finish (often automatic security updates)")
+		}
+		time.Sleep(10 * time.Second)
+	}
+}
+
 func aptUpdate(ctx context.Context, log *logBuf) error {
 	log.Printf("Refreshing the package lists")
-	r, err := sysx.Run(ctx, 5*time.Minute, nil, "apt-get", "update", "-q")
+	r, err := aptGet(ctx, 5*time.Minute, log, "update", "-q")
 	log.Raw(r.Output)
 	return err
 }
@@ -195,7 +223,7 @@ func installPackages(ctx context.Context, names []string, log *logBuf) error {
 	}
 	log.Printf("Installing %s", strings.Join(all, ", "))
 	args := append([]string{"install", "-y", "-q", "--no-install-recommends", "-o", "Dpkg::Options::=--force-confold"}, apt...)
-	r, err := sysx.Run(ctx, 20*time.Minute, nil, "apt-get", args...)
+	r, err := aptGet(ctx, 20*time.Minute, log, args...)
 	log.Raw(r.Output)
 	if err != nil {
 		return err
@@ -235,7 +263,7 @@ func removePackage(ctx context.Context, name string, log *logBuf) error {
 	}
 	log.Printf("Removing %s", p.Title)
 	args := append([]string{"remove", "-y", "-q"}, names...)
-	r, err := sysx.Run(ctx, 10*time.Minute, nil, "apt-get", args...)
+	r, err := aptGet(ctx, 10*time.Minute, log, args...)
 	log.Raw(r.Output)
 	return err
 }

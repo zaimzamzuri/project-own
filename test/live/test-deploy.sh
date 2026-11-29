@@ -21,6 +21,7 @@ job(){
     sleep 1
   done
   c "$P/api/jobs/$id" | jq -r '.log' | grep -v '^    ' | tail -2 | sed 's/^/     | /'
+  [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // "")'
   [ "$st" = "done" ]
 }
 web(){ curl -fsS -H 'Host: blog.example.test' "http://127.0.0.1$1"; }

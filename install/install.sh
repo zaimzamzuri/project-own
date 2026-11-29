@@ -117,11 +117,20 @@ fi
 
 # ---------------------------------------------------------------- packages
 step "Installing the basics"
-apt-get update -q >/dev/null || fail "couldn't refresh the package lists; check the internet connection"
+# Wait (up to 10 minutes) if automatic updates hold the package lock, as
+# they often do on a freshly started cloud server.
+apt_wait() {
+  for _ in $(seq 1 60); do
+    out=$(apt-get -o DPkg::Lock::Timeout=600 "$@" 2>&1) && return 0
+    case "$out" in *"Could not get lock"*|*"Unable to lock"*) sleep 10 ;; *) echo "$out" | tail -3 >&2; return 1 ;; esac
+  done
+  return 1
+}
+apt_wait update -q || fail "couldn't refresh the package lists; check the internet connection"
 base="ca-certificates curl nftables"
 [ "$MINIMAL" -eq 1 ] || base="$base unattended-upgrades"
 # shellcheck disable=SC2086
-apt-get install -y -q --no-install-recommends $base >/dev/null || fail "couldn't install: $base"
+apt_wait install -y -q --no-install-recommends $base || fail "couldn't install: $base"
 ok "$base"
 if [ "$MINIMAL" -eq 0 ]; then
   cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
@@ -222,7 +231,9 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now own-helper.service >/dev/null 2>&1
+systemctl enable own-helper.service >/dev/null 2>&1
+# Restart, not just start: on an upgrade the old helper is still running.
+systemctl restart own-helper.service
 systemctl enable own-panel.service >/dev/null 2>&1
 systemctl restart own-panel.service
 for _ in $(seq 1 30); do

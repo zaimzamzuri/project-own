@@ -23,6 +23,7 @@ job(){
     sleep 1
   done
   c "$P/api/jobs/$id" | jq -r '.log' | grep -v '^    ' | tail -3 | sed 's/^/     | /'
+  [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // "")'
   [ "$st" = "done" ]
 }
 banned_in(){ fail2ban-client status "$1" 2>/dev/null | grep 'Banned IP list' | grep -qw "$2"; }

@@ -207,7 +207,7 @@ func ensureGit(ctx context.Context, log *logBuf) error {
 	if err := aptUpdate(ctx, log); err != nil {
 		return err
 	}
-	r, err := sysx.Run(ctx, 10*time.Minute, nil, "apt-get", "install", "-y", "-q", "--no-install-recommends", "git", "openssh-client")
+	r, err := aptGet(ctx, 10*time.Minute, log, "install", "-y", "-q", "--no-install-recommends", "git", "openssh-client")
 	if err != nil {
 		log.Raw(sysx.Tail(r.Output, 5))
 		return errors.New("couldn't install git")

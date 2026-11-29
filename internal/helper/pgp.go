@@ -2,8 +2,10 @@ package helper
 
 import (
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -77,4 +79,35 @@ func nextPacket(b []byte) (tag int, body, rest []byte, err error) {
 		return 0, nil, nil, errors.New("packet runs past the end")
 	}
 	return tag, b[hdr : hdr+n], b[hdr+n:], nil
+}
+
+// dearmor turns an ASCII-armored key ("-----BEGIN PGP PUBLIC KEY BLOCK-----")
+// into the binary form apt reads; binary input comes back unchanged.
+func dearmor(b []byte) ([]byte, error) {
+	text := strings.TrimSpace(string(b))
+	if !strings.HasPrefix(text, "-----BEGIN PGP PUBLIC KEY BLOCK-----") {
+		return b, nil
+	}
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	var body strings.Builder
+	inBody := false
+	for _, line := range lines[1:] {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "-----END"):
+			out, err := base64.StdEncoding.DecodeString(body.String())
+			if err != nil {
+				return nil, fmt.Errorf("bad armored key: %w", err)
+			}
+			return out, nil
+		case !inBody:
+			if line == "" { // headers end at the first blank line
+				inBody = true
+			}
+		case strings.HasPrefix(line, "="): // the checksum line
+		default:
+			body.WriteString(line)
+		}
+	}
+	return nil, errors.New("armored key has no end line")
 }

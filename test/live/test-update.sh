@@ -22,6 +22,17 @@ for _ in 1 2; do
   sleep $(( 31 - $(date +%s) % 30 ))
 done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
+
+# Re-running the installer is how people upgrade by hand: both the panel and
+# the helper must come back on the new program (not keep running the old one).
+if [ -n "${OWN_TEST_INSTALLER:-}" ] && [ -n "${OWN_TEST_BINARY:-}" ]; then
+  hpid=$(systemctl show -p MainPID --value own-helper); ppid=$(systemctl show -p MainPID --value own-panel)
+  bash "$OWN_TEST_INSTALLER" --binary="$OWN_TEST_BINARY" >/dev/null 2>&1
+  check "re-running the installer restarted the helper" "[ \"\$(systemctl show -p MainPID --value own-helper)\" != '$hpid' ]"
+  check "and the panel" "[ \"\$(systemctl show -p MainPID --value own-panel)\" != '$ppid' ]"
+  check "neither runs a deleted old program" "! readlink /proc/\$(systemctl show -p MainPID --value own-helper)/exe | grep -q deleted && ! readlink /proc/\$(systemctl show -p MainPID --value own-panel)/exe | grep -q deleted"
+  check "still signed in" "c $P/api/me | jq -e '.username==\"boss\"' >/dev/null"
+fi
 check "nothing asked GitHub before anyone clicked" "c $P/api/update | jq -e '.latest == null' >/dev/null"
 U=$(post POST /api/update/check '{}')
 LATEST=$(echo "$U" | jq -r .latest.tag)
