@@ -23,7 +23,9 @@ import (
 
 	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/cpanel"
 	"github.com/projectownhq/own/internal/helper"
+	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/store"
 )
 
@@ -102,6 +104,14 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = []helper.Snapshot{}
 	case "appbackup.restore":
 		res = map[string]string{"safetySnapshot": "fedcba9876543210"}
+	case "cpanel.inspect":
+		res = helper.Inspection{DBSites: map[string]string{"acme_wp": "acme.example.com"}, Account: &cpanel.Account{User: "acme", MainDomain: "acme.example.com", Mailboxes: 2,
+			Domains: []cpanel.Domain{{Name: "acme.example.com", Aliases: []string{"www.acme.example.com"}, DocRoot: "public_html", Kind: "main", PHPVersion: "8.1"},
+				{Name: "old.example.com", DocRoot: "old", Kind: "addon", PHPVersion: "5.6"}},
+			Databases: []string{"acme_wp", "acme_shop"},
+			DBUsers:   []cpanel.DBUser{{Name: "acme_wp", Databases: []string{"acme_wp"}}, {Name: "acme_shop", Databases: []string{"acme_shop"}, NeedsPass: true}}}}
+	case "cpanel.db":
+		res = []helper.ImportedUser{{Name: "acme_wp"}}
 	case "offsite.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
 	case "offsite.list":
@@ -1397,4 +1407,75 @@ func TestAppBackups(t *testing.T) {
 	if !fh.saw("appbackup.recover") {
 		t.Error("the app's backup was never restored")
 	}
+}
+
+func TestCPanelImport(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	upload := func(c *client, body string) (int, map[string]any) {
+		req, _ := http.NewRequest("POST", ts.URL+"/api/import/cpanel", strings.NewReader(body))
+		req.Header.Set(csrfHeader, c.csrf)
+		resp, err := c.hc.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	code, up := upload(owner, "pretend this is a .tar.gz")
+	if code != 200 || up["id"] == nil {
+		t.Fatalf("upload: %d %v", code, up)
+	}
+	id := up["id"].(string)
+	if b, err := os.ReadFile(filepath.Join(s.cfg.DataDir, "uploads", id+".tar.gz")); err != nil || string(b) != "pretend this is a .tar.gz" {
+		t.Fatalf("saved upload: %q %v", b, err)
+	}
+	owner.must("POST", "/api/import/cpanel/"+id+"/run", map[string]any{"domains": []string{"acme.example.com"}}, 409) // not looked at yet
+	plan := waitJob(t, owner, owner.must("POST", "/api/import/cpanel/"+id+"/inspect", nil, 200)["job"].(string))["result"].(map[string]any)
+	doms := plan["domains"].([]any)
+	if len(doms) != 2 || doms[0].(map[string]any)["php"] != "8.1" || doms[1].(map[string]any)["php"] != pkgs.DefaultPHP {
+		t.Fatalf("plan domains %v (an old PHP 5.6 site gets the default)", doms)
+	}
+	j := waitJob(t, owner, owner.must("POST", "/api/import/cpanel/"+id+"/run", map[string]any{"domains": []string{"acme.example.com"}, "databases": []string{"acme_wp"}}, 200)["job"].(string))
+	if j["status"] != "done" {
+		t.Fatalf("import: %v", j)
+	}
+	var site *store.Site
+	var db *store.Database
+	s.store.View(func(st *store.State) {
+		if x := st.SiteByDomain("acme.example.com"); x != nil {
+			c := *x
+			site = &c
+		}
+		if x := st.DatabaseByName("acme_wp"); x != nil {
+			c := *x
+			db = &c
+		}
+	})
+	if site == nil || site.PHPVersion != "8.1" || site.Kind != "php" || len(site.Aliases) != 1 {
+		t.Fatalf("site = %+v", site)
+	}
+	if db == nil || db.SiteID != site.ID || db.User != "acme_wp" {
+		t.Errorf("the database should belong to the site whose wp-config.php names it: %+v", db)
+	}
+	if !fh.saw("cpanel.files") || !fh.saw("cpanel.db") || !fh.saw("cpanel.cleanup") {
+		t.Error("files, database or clean-up never reached the helper")
+	}
+	// only owners
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	if code, _ := upload(mem, "x"); code != 403 {
+		t.Errorf("a member could upload a backup: %d", code)
+	}
+	// the upload isn't wrapped like other changes, so check the CSRF token
+	// is still needed
+	csrf := owner.csrf
+	owner.csrf = ""
+	if code, _ := upload(owner, "x"); code != 403 {
+		t.Errorf("an upload without the CSRF token was taken: %d", code)
+	}
+	owner.csrf = csrf
 }
