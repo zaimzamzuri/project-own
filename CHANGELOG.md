@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.2.2 (2026-11-29)
+
+**Fixed**
+- The word "null" showed up in some cards, such as next to "Deploy now". It happened wherever a card left out a part the viewer can't use. The panel now skips empty parts everywhere, instead of relying on each card to do it. Found while taking screenshots for the website.
+
 ## v0.2.1 (2026-11-29)
 
 Found by upgrading the real Oracle Cloud server with the one-line installer.

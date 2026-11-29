@@ -5,6 +5,16 @@
 
 const state = { me: null, csrf: '', status: null };
 
+// The DOM's append() and replaceChildren() print null as the text "null".
+// This interface builds pages from "condition ? element : null" everywhere,
+// so both skip empty parts, the same way h() does.
+for (const m of ['append', 'replaceChildren']) {
+  const builtin = Element.prototype[m];
+  Element.prototype[m] = function (...kids) {
+    return builtin.apply(this, kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+  };
+}
+
 // ---------------------------------------------------------------- helpers
 
 // busyWhile disables buttons while an async handler runs, so a slow action
