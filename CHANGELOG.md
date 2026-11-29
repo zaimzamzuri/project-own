@@ -2,6 +2,31 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.3.0 (2026-11-29)
+
+**Added**
+- **Apps.** A catalogue of popular open-source apps, each installed with one click:
+  - Immich, Nextcloud, OnlyOffice, code-server, Vaultwarden, Jellyfin, Forgejo, n8n, Paperless-ngx and Uptime Kuma.
+  - Each app gets its own site, so it has its own address, certificate and place in the firewall. The app itself listens only inside the server.
+  - Apps run with Docker Compose at pinned versions. Docker is installed from its own repository the first time, with its signing key pinned.
+  - Generated passwords and tokens are shown once, then kept only in a root-only file.
+  - Each card shows the memory and disk the app needs, measured. The panel warns before installing an app the server has too little memory for, and refuses one that would leave less than 1 GB of disk free.
+  - **Update** moves an app to the catalogue's newer version, keeping its data and passwords, and deletes the old version's files. Doctor lists apps with updates and apps that stopped.
+  - Remove an app and keep its data, or delete everything. Either way its program files (up to 5 GB) are deleted.
+- **Sites for your own apps.** A site can forward to a program you run on a local port, such as a Node.js or Python app, WebSockets included.
+- The website has screenshots, a diagram of how the parts fit together and a memory chart.
+
+**Fixed**
+- The release workflow now waits for the website to update, and retries once. Once, after v0.2.2, GitHub couldn't yet see the website's files, and the site kept serving the previous installer until the next change.
+
+**Found by testing before release**
+- Uptime Kuma 2 first asks which database to use, on a page that answers every address. That hid it from the WebSocket test; it now uses its built-in database from the start.
+- Removed apps left their images behind: 23 GB after trying all ten. Removing or updating an app now deletes images nothing else uses.
+- The disk sizes on the cards were guesses, up to six times too small. They're now measured, and installs check free disk.
+- Servers report less memory than they're sold with, so a real 2 GB server would have been called too small for 2 GB apps.
+
+**Tested on** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04: the apps suite on each (Docker from its own repository, WebSockets, update, removal). All ten apps were installed, reached through their sites and removed on Ubuntu 24.04, with their memory measured.
+
 ## v0.2.2 (2026-11-29)
 
 **Fixed**
