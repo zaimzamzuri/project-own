@@ -52,6 +52,15 @@ var aptRepos = map[string]aptRepo{
 		Keyring: "/etc/apt/keyrings/own-docker.gpg",
 		List:    "/etc/apt/sources.list.d/own-docker.list",
 	},
+	// Node.js 22 (LTS). The systems' own Node.js is too old on some of them
+	// (Ubuntu 22.04 has Node 12).
+	"nodesource": {
+		Title:   "NodeSource",
+		Keys:    map[string]string{"https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key": "6F71F525282841EEDAF851B42F59B5F99B1BE0B4"},
+		Source:  "https://deb.nodesource.com/node_22.x nodistro main",
+		Keyring: "/etc/apt/keyrings/own-nodesource.gpg",
+		List:    "/etc/apt/sources.list.d/own-nodesource.list",
+	},
 	"cloudflare": {
 		Title:   "Cloudflare",
 		Keys:    map[string]string{"https://pkg.cloudflare.com/cloudflare-public-v2.gpg": "CC94B39C77AE7342A68B89628A682D308D4E5E73"},

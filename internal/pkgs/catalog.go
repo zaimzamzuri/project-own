@@ -91,6 +91,19 @@ var catalog = map[string]*Package{
 		Services: []string{"fail2ban"},
 		MemoryMB: 40, DiskMB: 15,
 	},
+	"nodejs": {
+		Name: "nodejs", Title: "Node.js 22", Group: "runtimes",
+		Purpose:  "Runs Node.js apps: Express, Next.js, Nuxt, NestJS and the like. Each app runs as its site's own user. Comes with npm.",
+		Apt:      []string{"nodejs"},
+		Repo:     "nodesource",
+		MemoryMB: 0, DiskMB: 200,
+	},
+	"python": {
+		Name: "python", Title: "Python 3", Group: "runtimes",
+		Purpose:  "Runs Python apps: Django, Flask, FastAPI and the like. Each site gets its own environment (venv) for its packages.",
+		Apt:      []string{"python3", "python3-venv", "python3-pip"},
+		MemoryMB: 0, DiskMB: 80,
+	},
 	"rclone": {
 		Name: "rclone", Title: "rclone (offsite copies)", Group: "backup",
 		Purpose:  "Copies backups off this server, to S3-compatible storage or to another machine over SFTP. Installed by itself when you set up offsite copies.",

@@ -74,6 +74,18 @@ func TestDearmor(t *testing.T) {
 	if same, _ := dearmor(bin); string(same) != string(bin) {
 		t.Error("binary key changed by dearmor")
 	}
+	// NodeSource's published key matches the fingerprint pinned for it
+	ns, err := os.ReadFile("testdata/nodesource.asc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bin, err = dearmor(ns); err != nil {
+		t.Fatal(err)
+	}
+	want := aptRepos["nodesource"].Keys["https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key"]
+	if fpr, err := primaryFingerprint(bin); err != nil || fpr != want {
+		t.Fatalf("NodeSource fingerprint = %q, %v; pinned %q", fpr, err, want)
+	}
 	if _, err := dearmor([]byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nnot base64!!\n-----END PGP PUBLIC KEY BLOCK-----\n")); err == nil {
 		t.Error("broken armor accepted")
 	}
