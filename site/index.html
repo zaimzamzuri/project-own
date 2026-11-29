@@ -292,7 +292,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
       <div class="card"><div class="ic"><svg class="i"><use href="#i-git"/></svg></div><h3>Deploy from Git</h3><p>Connect GitHub, GitLab or Gitea. Deploy on every push, build as the site's user, switch with no downtime, roll back in one click.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-restore"/></svg></div><h3>Backups with easy restore</h3><p>Encrypted snapshots on a schedule. A restore takes a safety copy first and undoes itself if the site breaks.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-wifi"/></svg></div><h3>Reach it from anywhere</h3><p>Tailscale for your devices, Cloudflare Tunnel for public sites from home, and share links with a QR code for your phone.</p></div>
-      <div class="card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><h3>Security built in</h3><p>A firewall that can't lock you out, fail2ban against password guessing, two-factor sign-in and an activity log.</p></div>
+      <div class="card"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><h3>Security built in</h3><p>A firewall that can't lock you out, fail2ban against password guessing, a security check-up with a score, a malware scan, two-factor sign-in and an activity log.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-upload"/></svg></div><h3>SFTP for site files</h3><p>Upload with FileZilla or WinSCP. Each site gets its own sign-in, files only, with no shell.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Teams and an API</h3><p>Owners, admins and members with access to chosen sites. Everything the panel does is in a JSON API.</p></div>
       <div class="card"><div class="ic"><svg class="i"><use href="#i-pulse"/></svg></div><h3>Doctor and updates</h3><p>A check-up with the fix for each problem, an email-sending check, and one-click updates of the panel itself.</p></div>
@@ -325,10 +325,12 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
     <h2>A look inside</h2>
     <p class="sub">Plain words, one step at a time. Light and dark mode follow your device.</p>
     <div class="gallery">
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/apps.webp" width="1280" height="800" loading="lazy" alt="The Apps page: Uptime Kuma, Vaultwarden and Forgejo running, each at its own address, and the catalogue below"></div><figcaption>Apps: three running at their own addresses, more one click away.</figcaption></figure>
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/doctor.webp" width="1280" height="800" loading="lazy" alt="The Doctor page: a security warning and sites waiting for DNS, each with its fix, then checks that passed"></div><figcaption>Doctor: what needs a look, and how to fix it.</figcaption></figure>
       <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/packages.webp" width="1280" height="800" loading="lazy" alt="The Packages page: cards for each piece of software with its memory and disk use"></div><figcaption>Pick only what you need; each card shows its measured memory.</figcaption></figure>
       <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/site.webp" width="1280" height="800" loading="lazy" alt="A site's page: deploy from Git, upload files over SFTP, and a share link with a QR code"></div><figcaption>A site: deploy from Git, upload over SFTP, share with a QR code.</figcaption></figure>
       <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/remote.webp" width="1280" height="800" loading="lazy" alt="The Remote access page with Tailscale and Cloudflare Tunnel"></div><figcaption>Remote access for a server at home: no router settings.</figcaption></figure>
-      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/security.webp" width="1280" height="800" loading="lazy" alt="The Security page: fail2ban watching SSH, panel and WordPress logins"></div><figcaption>Security: password guessers are banned automatically.</figcaption></figure>
+      <figure><div class="shot"><div class="bar"><span></span><span></span><span></span></div><img src="img/security.webp" width="1280" height="800" loading="lazy" alt="The Security page: fail2ban, a security check-up scoring 67 of 100 with one warning, and a malware scan that found nothing"></div><figcaption>Security: banned password guessers, a check-up score and a malware scan.</figcaption></figure>
     </div>
   </div>
 </section>
@@ -369,7 +371,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wr
         <li>Install, setup wizard and two-factor sign-in</li>
         <li>PHP and static sites, databases, certificates, SFTP</li>
         <li>Deploys from Git, backups and restore</li>
-        <li>Firewall, fail2ban, people and API, updates</li>
+        <li>Firewall, fail2ban, security check-up and malware scan, people and API, updates</li>
         <li>Share links; Tailscale and Cloudflare Tunnel (tested up to signing in to those services)</li>
         <li>Ten one-click apps, with updates; sites for your own apps</li>
       </ul></div>
