@@ -95,6 +95,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		add(Check{ID: "reboot", Level: "warn", Title: "A restart is needed to finish security updates",
 			Fix: "Restart the server at a quiet time."})
 	}
+	for _, c := range s.appChecks(ctx) {
+		add(c)
+	}
 	if si.Packages["cloudflared"] {
 		if tu, err := s.tunnelStatus(ctx); err == nil && tu.Configured {
 			if tu.Connected {

@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/store"
@@ -66,6 +67,10 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.shares = append(f.shares, sh)
 		f.mu.Unlock()
 		res = sh
+	case "app.status":
+		res = helper.AppStatus{Running: true, Services: []string{"web: running"}}
+	case "app.logs":
+		res = map[string]string{"logs": "started"}
 	case "deploy.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own deploy"}
 	case "deploy.run":
@@ -798,4 +803,143 @@ func TestDeployAPIAndWebhook(t *testing.T) {
 	ci.auth = tok["token"].(string)
 	ci.must("POST", "/api/sites/"+id+"/deploy", nil, 200)
 	ci.must("PUT", "/api/sites/"+id+"/deploy", map[string]any{"repo": "git@github.com:me/x.git"}, 403)
+}
+
+func TestApps(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	cat := owner.must("GET", "/api/apps", nil, 200)
+	byName := map[string]map[string]any{}
+	for _, x := range cat["catalog"].([]any) {
+		m := x.(map[string]any)
+		byName[m["name"].(string)] = m
+	}
+	// the fake server has 1 GB: Immich doesn't fit, Uptime Kuma does
+	if byName["immich"]["fits"] != false || byName["uptime-kuma"]["fits"] != true {
+		t.Fatalf("fit = %v / %v", byName["immich"]["fits"], byName["uptime-kuma"]["fits"])
+	}
+	owner.must("POST", "/api/apps", map[string]any{"name": "immich", "domain": "photos.example.com"}, 409)
+	owner.must("POST", "/api/apps", map[string]any{"name": "nope", "domain": "x.example.com"}, 400)
+	owner.must("POST", "/api/apps", map[string]any{"name": "vaultwarden", "domain": "not a domain"}, 400)
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "vaultwarden", "domain": "https://Vault.Example.com/"}, 200)
+	j := waitJob(t, owner, out["job"].(string))
+	res := j["result"].(map[string]any)
+	if res["url"] != "https://vault.example.com" {
+		t.Fatalf("result = %v", res)
+	}
+	login := res["login"].([]any)
+	if len(login) != 1 || len(login[0].(map[string]any)["value"].(string)) < 20 {
+		t.Fatalf("login = %v", login)
+	}
+	var site *store.Site
+	var app *store.App
+	s.store.View(func(st *store.State) {
+		app = st.Apps[0]
+		site = st.SiteByID(app.SiteID)
+	})
+	if site == nil || site.Kind != "proxy" || site.ProxyPort != app.Port || app.Port < 20000 || site.AppID != app.ID {
+		t.Fatalf("site %+v app %+v", site, app)
+	}
+	// its site can't be deleted on its own
+	owner.must("DELETE", "/api/sites/"+site.ID, nil, 409)
+	// the same domain can't be used twice
+	owner.must("POST", "/api/apps", map[string]any{"name": "uptime-kuma", "domain": "vault.example.com"}, 409)
+	list := owner.must("GET", "/api/apps", nil, 200)
+	if inst := list["installed"].([]any); len(inst) != 1 || inst[0].(map[string]any)["status"].(map[string]any)["running"] != true {
+		t.Fatalf("installed = %v", list["installed"])
+	}
+	owner.must("GET", "/api/apps/"+app.ID+"/logs", nil, 200)
+	// updates: it was installed at the catalogue's version, so there's none yet
+	if app.Version == "" || list["installed"].([]any)[0].(map[string]any)["updateAvailable"] != false {
+		t.Fatalf("version %q, installed %v", app.Version, list["installed"])
+	}
+	s.store.Update(func(st *store.State) error { st.Apps[0].Version = "0.0.1"; return nil })
+	list = owner.must("GET", "/api/apps", nil, 200)
+	if inst := list["installed"].([]any)[0].(map[string]any); inst["updateAvailable"] != true || inst["version"] != "0.0.1" {
+		t.Fatalf("after a catalogue change: %v", inst)
+	}
+	if !hasCheck(s.runDoctor(context.Background()), "apps-update") {
+		t.Error("Doctor doesn't mention the app update")
+	}
+	up := owner.must("POST", "/api/apps/"+app.ID+"/update", nil, 200)
+	waitJob(t, owner, up["job"].(string))
+	s.store.View(func(st *store.State) {
+		if st.Apps[0].Version != app.Version {
+			t.Errorf("after the update it runs %q", st.Apps[0].Version)
+		}
+	})
+	if !fh.saw("app.update") || hasCheck(s.runDoctor(context.Background()), "apps-update") {
+		t.Error("the update didn't reach the helper, or Doctor still lists it")
+	}
+	rm := owner.must("DELETE", "/api/apps/"+app.ID+"?deleteData=1", nil, 200)
+	waitJob(t, owner, rm["job"].(string))
+	s.store.View(func(st *store.State) {
+		if len(st.Apps) != 0 || st.SiteByID(site.ID) != nil {
+			t.Error("app or its site left behind")
+		}
+	})
+	if !fh.saw("app.remove") {
+		t.Error("helper never asked to remove the app")
+	}
+	// a manual proxy site for your own app
+	owner.must("POST", "/api/sites", map[string]any{"domain": "node.example.com", "kind": "proxy", "proxyPort": 22000}, 400)
+	ps := owner.must("POST", "/api/sites", map[string]any{"domain": "node.example.com", "kind": "proxy", "proxyPort": 3000}, 200)
+	waitJob(t, owner, ps["job"].(string))
+	// members can't touch apps
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("GET", "/api/apps", nil, 403)
+	mem.must("POST", "/api/apps", map[string]any{"name": "uptime-kuma", "domain": "k.example.com"}, 403)
+}
+
+func TestReserveApp(t *testing.T) {
+	s, _, _, _ := setup(t)
+	p1, release1, err := s.reserveApp("a.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a second install started before the first is saved gets another port
+	p2, release2, err := s.reserveApp("b.example.com")
+	if err != nil || p2 == p1 {
+		t.Fatalf("second port %d (first %d), err %v", p2, p1, err)
+	}
+	// and can't take a domain that's still being installed
+	if _, _, err := s.reserveApp("a.example.com"); err == nil {
+		t.Fatal("the same domain was reserved twice")
+	}
+	release1()
+	release2()
+	if _, release, err := s.reserveApp("a.example.com"); err != nil {
+		t.Fatalf("not released: %v", err)
+	} else {
+		release()
+	}
+}
+
+func hasCheck(checks []Check, id string) bool {
+	for _, c := range checks {
+		if c.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAppFit(t *testing.T) {
+	a := &apps.App{Title: "Big", MinMemoryMB: 2048, DiskMB: 3000}
+	for _, c := range []struct {
+		si           helper.SystemInfo
+		memory, disk bool
+	}{
+		{helper.SystemInfo{MemTotalMB: 4096, DiskTotalMB: 50000, DiskFreeMB: 20000}, false, false},
+		{helper.SystemInfo{MemTotalMB: 1024, DiskTotalMB: 50000, DiskFreeMB: 20000}, true, false},
+		{helper.SystemInfo{MemTotalMB: 4096, DiskTotalMB: 50000, DiskFreeMB: 3500}, false, true}, // 3000 + 1024 spare
+		{helper.SystemInfo{}, false, false}, // unknown: don't block
+	} {
+		memory, disk := tooSmall(a, c.si)
+		if (memory != "") != c.memory || (disk != "") != c.disk {
+			t.Errorf("%+v: memory %q, disk %q", c.si, memory, disk)
+		}
+	}
 }

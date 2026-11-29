@@ -60,6 +60,8 @@ type Server struct {
 	updates  updateCache
 	setupMu  sync.Mutex
 	setups   map[string]time.Time // setup cookie hash -> expiry
+	appMu    sync.Mutex
+	appsBusy map[int]string // port -> domain of app installs still running
 }
 
 // New opens the state and builds the HTTP handler.
