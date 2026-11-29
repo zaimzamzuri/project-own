@@ -1,0 +1,116 @@
+package mail
+
+import (
+	"strings"
+	"testing"
+)
+
+const bcrypt = "{BLF-CRYPT}$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+
+func sample() *Config {
+	return &Config{
+		Hostname: "Example.com",
+		Domains:  []Domain{{Name: "example.com"}, {Name: "shop.example.net"}},
+		Mailboxes: []Mailbox{
+			{Address: "Alice@Example.com", Hash: bcrypt, QuotaMB: 500},
+			{Address: "bob@example.com", Hash: "{SHA512-CRYPT}$6$rounds=5000$saltsalt$" + strings.Repeat("a", 86)},
+		},
+		Aliases: []Alias{{Address: "info@example.com", To: []string{"alice@example.com", "Someone@Gmail.com"}}},
+	}
+}
+
+func TestValidate(t *testing.T) {
+	c := sample()
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Mailboxes[0].Address != "alice@example.com" || c.Aliases[0].To[1] != "someone@gmail.com" {
+		t.Errorf("addresses should be lower case: %+v", c)
+	}
+	bad := map[string]func(c *Config){
+		"an address with a colon":       func(c *Config) { c.Mailboxes[0].Address = "a:b@example.com" },
+		"a hash that could add a field": func(c *Config) { c.Mailboxes[0].Hash = bcrypt + ":0:0" },
+		"a plain-text password":         func(c *Config) { c.Mailboxes[0].Hash = "{PLAIN}secret-password-here-123" },
+		"a new line":                    func(c *Config) { c.Mailboxes[0].Address = "alice@example.com\nroot@example.com" },
+		"a domain without email":        func(c *Config) { c.Mailboxes[0].Address = "alice@other.org" },
+		"a mailbox twice":               func(c *Config) { c.Mailboxes[1].Address = "ALICE@example.com" },
+		"a forward over a mailbox":      func(c *Config) { c.Aliases[0].Address = "bob@example.com" },
+		"a forward to nowhere":          func(c *Config) { c.Aliases[0].To = nil },
+		"a bad forward target":          func(c *Config) { c.Aliases[0].To = []string{"not an address"} },
+		"a bad host name":               func(c *Config) { c.Hostname = "a b" },
+		"a domain twice":                func(c *Config) { c.Domains = append(c.Domains, Domain{Name: "example.com"}) },
+		"dots in a row":                 func(c *Config) { c.Mailboxes[0].Address = "a..b@example.com" },
+	}
+	for name, change := range bad {
+		c := sample()
+		change(c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	for _, v24 := range []bool{false, true} {
+		c := sample()
+		c.Dovecot24, c.VmailUID = v24, 998
+		if err := c.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		c.Domains[0].Cert, c.Domains[0].Key = "/etc/own/ssl/example.com/fullchain.pem", "/etc/own/ssl/example.com/key.pem"
+		f := c.Files()
+		users := f[UsersFile]
+		quota := "userdb_quota_rule=*:storage=500M"
+		if v24 {
+			quota = "userdb_quota_storage_size=500M"
+		}
+		if !strings.Contains(users, "alice@example.com:"+bcrypt+"::::::"+quota+"\n") || strings.Count(users, "\n") != 2 {
+			t.Errorf("v24=%v users file:\n%s", v24, users)
+		}
+		conf := f[DovecotConf]
+		if v24 != strings.Contains(conf, "dovecot_config_version = 2.4.0") || v24 != strings.Contains(conf, "passwd_file_path") {
+			t.Errorf("v24=%v: wrong settings language:\n%s", v24, conf)
+		}
+		for _, want := range []string{"first_valid_uid = 998", "local_name example.com {", "local_name shop.example.net {", "/etc/own/ssl/example.com/fullchain.pem", "ssl = required"} {
+			if !strings.Contains(conf, want) {
+				t.Errorf("v24=%v dovecot.conf lacks %q", v24, want)
+			}
+		}
+		if !strings.Contains(f[PostfixDir+"/sni"], "shop.example.net "+DefaultKey+" "+DefaultCert) {
+			t.Errorf("a domain without its own certificate should use the default one:\n%s", f[PostfixDir+"/sni"])
+		}
+		// a forward's own mailboxes may send as it; outside addresses can't
+		if s := f[PostfixDir+"/senders"]; !strings.Contains(s, "info@example.com alice@example.com\n") || strings.Contains(s, "gmail") {
+			t.Errorf("senders:\n%s", s)
+		}
+		if !strings.Contains(f[PostfixDir+"/aliases"], "info@example.com alice@example.com, someone@gmail.com") {
+			t.Errorf("aliases:\n%s", f[PostfixDir+"/aliases"])
+		}
+		if !strings.Contains(f[DKIMDir+"/signingtable"], "*@example.com own._domainkey.example.com") ||
+			!strings.Contains(f[DKIMDir+"/keytable"], "own._domainkey.example.com example.com:own:/etc/opendkim/keys/example.com/own.private") {
+			t.Errorf("DKIM tables:\n%s\n%s", f[DKIMDir+"/signingtable"], f[DKIMDir+"/keytable"])
+		}
+	}
+}
+
+func TestPostfixSettings(t *testing.T) {
+	main := strings.Join(sample().PostfixMain(), "\n")
+	if !strings.Contains(main, "reject_unauth_destination") || strings.Contains(main, "defer_unauth_destination") {
+		t.Error("relaying must be refused outright")
+	}
+	_, params := PostfixServices()
+	p := strings.Join(params, "\n")
+	for _, want := range []string{"submission/inet/smtpd_sender_restrictions=reject_sender_login_mismatch", "submissions/inet/smtpd_tls_wrappermode=yes", "submission/inet/smtpd_tls_security_level=encrypt"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("submission lacks %s", want)
+		}
+	}
+}
+
+func TestRecords(t *testing.T) {
+	r := Records("example.com", "MIIBIjAN", "203.0.113.7")
+	if len(r) != 4 || r[0].Value != "10 example.com" || r[1].Value != "v=spf1 ip4:203.0.113.7 a mx ~all" ||
+		r[2].Name != "own._domainkey.example.com" || !strings.HasSuffix(r[2].Value, "p=MIIBIjAN") || r[3].Name != "_dmarc.example.com" {
+		t.Errorf("records: %+v", r)
+	}
+}
