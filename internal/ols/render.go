@@ -130,6 +130,9 @@ var funcs = template.FuncMap{
 	"key":     func(d string) string { k, _ := CertFiles(d); return k },
 	"cert":    func(d string) string { _, c := CertFiles(d); return c },
 	"php":     PHPBinary,
+	// The version is in the socket name so that after a switch, no request
+	// can reach a PHP process of the old version that is still shutting down.
+	"phpv":    validate.PHPPackageVersion,
 	"acme":    func() string { return ACMERoot + "/" },
 	"default": func() string { return DefaultDir + "/" },
 }
@@ -342,7 +345,7 @@ rewrite {
 {{if eq .Kind "php"}}
 extprocessor own_{{.ID}} {
   type                    lsapi
-  address                 uds://tmp/lshttpd/own_{{.ID}}.sock
+  address                 uds://tmp/lshttpd/own_{{.ID}}_php{{phpv .PHPVersion}}.sock
   maxConns                10
   env                     PHP_LSAPI_CHILDREN=10
   env                     LSAPI_AVOID_FORK=200M

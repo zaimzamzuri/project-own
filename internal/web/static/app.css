@@ -111,11 +111,15 @@ input.code { font-size: 1.4rem; letter-spacing: .3em; text-align: center; max-wi
 .stepnote { font-size: .82rem; color: var(--muted); margin-bottom: .2rem; }
 
 /* modal and log */
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
-.modal { background: var(--surface); border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto; padding: 1.3rem 1.4rem; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+.modal { background: var(--surface); border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto; padding: 1.3rem 1.4rem; border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .log { background: #0d1117; color: #d1d7e0; font: 12.5px/1.5 ui-monospace, Consolas, monospace; border-radius: 8px; padding: .7rem .8rem; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 details summary { cursor: pointer; color: var(--muted); margin: .4rem 0; }
 .toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: .6rem 1rem; border-radius: 10px; z-index: 60; box-shadow: var(--shadow); }
 .qr { display: block; width: 200px; height: 200px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; margin: .6rem 0; }
 .spinner { display: inline-block; width: 1em; height: 1em; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* a button whose action is still running */
+button.busy { cursor: progress; }
+button.busy::before { content: ''; display: inline-block; width: .9em; height: .9em; margin-right: .45em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }

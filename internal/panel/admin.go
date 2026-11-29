@@ -383,7 +383,11 @@ func (s *Server) listPackages(r *http.Request, p *principal) (any, error) {
 			used += pk.MemoryMB
 		}
 	}
-	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "memTotalMb": si.MemTotalMB,
+	partial := si.Partial
+	if partial == nil {
+		partial = map[string]bool{}
+	}
+	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "memTotalMb": si.MemTotalMB,
 		"memAvailMb": si.MemAvailMB, "diskFreeMb": si.DiskFreeMB, "estimatedMb": used}, nil
 }
 
@@ -405,10 +409,24 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 		s.audited(r, p, "pkg.install", strings.Join(a.Names, ","), err)
 		if err == nil {
 			s.refreshFirewall(ctx, j)
+			j.logf("Installed and ready: %s", titles(a.Names))
 		}
 		return nil, err
 	})
 	return map[string]string{"job": j.ID}, nil
+}
+
+// titles turns package names into the names people see, such as "PHP 8.3".
+func titles(names []string) string {
+	var out []string
+	for _, n := range names {
+		if p, err := pkgs.Get(n); err == nil {
+			out = append(out, p.Title)
+		} else {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func (s *Server) removePackage(r *http.Request, p *principal) (any, error) {
@@ -421,15 +439,48 @@ func (s *Server) removePackage(r *http.Request, p *principal) (any, error) {
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
 	}
-	if a.Name == "openlitespeed" && len(s.liveSites()) > 0 {
-		return nil, errf(http.StatusConflict, "sites still use the web server; delete them first")
+	if why := s.stillNeeded(a.Name); why != "" {
+		return nil, errf(http.StatusConflict, why)
 	}
 	j := s.startJob("Remove "+a.Name, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "pkg.remove", map[string]string{"name": a.Name})
 		s.audited(r, p, "pkg.remove", a.Name, err)
+		if err == nil {
+			j.logf("Removed: %s", titles([]string{a.Name}))
+		}
 		return nil, err
 	})
 	return map[string]string{"job": j.ID}, nil
+}
+
+// stillNeeded says why a package can't be removed yet, or "" if it can.
+// Sites in the bin count too, so bringing one back still works.
+func (s *Server) stillNeeded(name string) string {
+	var why string
+	s.store.View(func(st *store.State) {
+		switch {
+		case name == "openlitespeed" && len(st.Sites) > 0:
+			why = "sites still use the web server; delete them first (including any in the bin)"
+		case name == "mariadb" && len(st.Databases) > 0:
+			why = "databases still exist; delete them first"
+		case name == "restic":
+			for _, pl := range st.Plans {
+				if pl.Schedule != "" && pl.Schedule != "off" {
+					why = "sites still have backup schedules; turn them off first"
+					return
+				}
+			}
+		case strings.HasPrefix(name, "php"):
+			v := strings.TrimPrefix(name, "php")
+			for _, x := range st.Sites {
+				if x.Kind == "php" && x.PHPVersion == v {
+					why = fmt.Sprintf("%s uses PHP %s; switch it to another version first", x.Domain, v)
+					return
+				}
+			}
+		}
+	})
+	return why
 }
 
 func (s *Server) listPresets(r *http.Request, p *principal) (any, error) {

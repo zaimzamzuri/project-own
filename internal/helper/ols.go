@@ -82,6 +82,11 @@ func olsInstalled() bool {
 
 // olsTakeOver replaces the example setup with Project OWN's generated one.
 func olsTakeOver(ctx context.Context, log *logBuf) error {
+	// Already ours (a reinstall or repair): keep the sites the panel set up.
+	if b, err := os.ReadFile(filepath.Join(ols.ServerRoot, "conf", "httpd_config.conf")); err == nil && strings.HasPrefix(string(b), marker) {
+		log.Printf("OpenLiteSpeed already uses Project OWN's configuration; sites left as they are")
+		return nil
+	}
 	host, _ := os.Hostname()
 	if host == "" || strings.ContainsAny(host, " {}") {
 		host = "own"

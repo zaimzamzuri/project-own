@@ -225,6 +225,21 @@ func TestSitesPermissionsAndTokens(t *testing.T) {
 	mem.must("GET", "/api/users", nil, 403)
 	mem.must("GET", "/api/packages", nil, 403)
 	mem.must("POST", "/api/sites", map[string]any{"domain": "x.example.com"}, 403)
+	// refused changes are logged, refused reads are not
+	denied := map[string]bool{}
+	for _, e := range s.audit.Recent(100) {
+		if e.Action == "denied" && e.Actor == "viewer" {
+			denied[e.Target] = true
+		}
+	}
+	for _, want := range []string{"PATCH /api/sites/" + siteID, "DELETE /api/sites/" + siteID, "POST /api/sites"} {
+		if !denied[want] {
+			t.Errorf("refused %s wasn't logged (logged: %v)", want, denied)
+		}
+	}
+	if denied["GET /api/users"] {
+		t.Error("a refused read was logged")
+	}
 	// a token can't exceed its owner
 	mem.must("POST", "/api/tokens", map[string]any{"name": "too much", "sites": map[string]string{siteID: "manage"}}, 403)
 	tok := mem.must("POST", "/api/tokens", map[string]any{"name": "status page", "sites": map[string]string{siteID: "view"}, "expiresDays": 30}, 200)
@@ -309,5 +324,31 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	if !got429 {
 		t.Error("repeated wrong passwords were never slowed down")
+	}
+}
+
+func TestPackagesStillNeeded(t *testing.T) {
+	_, fh, _, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "shop.example.com", "kind": "php", "phpVersion": "8.4", "database": true}, 200)
+	waitJob(t, owner, out["job"].(string))
+	for name, want := range map[string]string{
+		"php8.4":        "shop.example.com uses PHP 8.4",
+		"mariadb":       "databases still exist",
+		"openlitespeed": "sites still use the web server",
+		"restic":        "backup schedules",
+	} {
+		code, body := owner.do("POST", "/api/packages/remove", map[string]string{"name": name})
+		if code != 409 || !strings.Contains(fmt.Sprint(body["error"]), want) {
+			t.Errorf("removing %s: got %d %v, want 409 mentioning %q", name, code, body["error"], want)
+		}
+	}
+	if fh.saw("pkg.remove") {
+		t.Error("the helper was asked to remove a package that is still needed")
+	}
+	// a PHP version no site uses can go
+	out = owner.must("POST", "/api/packages/remove", map[string]string{"name": "php8.2"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	if !fh.saw("pkg.remove") {
+		t.Error("an unused PHP version wasn't removed")
 	}
 }

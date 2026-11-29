@@ -72,6 +72,13 @@ func (s *Server) h(fn func(r *http.Request, p *principal) (any, error)) http.Han
 		}
 		res, err := fn(r, p)
 		if err != nil {
+			// A refused change goes in the activity log: it can be the first
+			// sign of a leaked token. Refused reads are left out, since the
+			// UI asks for some pages that not everyone may see.
+			var ae *apiError
+			if r.Method != http.MethodGet && errors.As(err, &ae) && ae.status == http.StatusForbidden {
+				s.audited(r, p, "denied", r.Method+" "+r.URL.Path, err)
+			}
 			writeErr(w, err)
 			return
 		}
@@ -111,6 +118,9 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 }
 
 func clientIP(r *http.Request) string {
+	if r.RemoteAddr == "" || r.RemoteAddr == "@" { // the root-only CLI socket
+		return "this server"
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

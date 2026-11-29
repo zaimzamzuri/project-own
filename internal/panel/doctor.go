@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/projectownhq/own/internal/helper"
@@ -70,11 +72,18 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 				Fix: "Swap gives a safety margin when memory runs out. The installer adds it; on WSL or containers it may be unavailable."})
 		}
 	}
+	var running []string
 	for svc, state := range si.Services {
 		if state != "active" {
 			add(Check{ID: "service-" + svc, Level: "bad", Title: svc + " isn't running", Detail: "state: " + state,
 				Fix: "Run `sudo systemctl restart " + svc + "`; if it stops again, check `journalctl -u " + svc + "`."})
+		} else {
+			running = append(running, svc)
 		}
+	}
+	if len(running) > 0 {
+		sort.Strings(running)
+		add(Check{ID: "services", Level: "ok", Title: "Services running", Detail: strings.Join(running, ", ")})
 	}
 	if si.RebootNeeded {
 		add(Check{ID: "reboot", Level: "warn", Title: "A restart is needed to finish security updates",

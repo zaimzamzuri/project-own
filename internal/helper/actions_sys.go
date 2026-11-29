@@ -34,6 +34,7 @@ type SystemInfo struct {
 	Load1        float64           `json:"load1"`
 	IPs          []string          `json:"ips"`
 	Packages     map[string]bool   `json:"packages"`
+	Partial      map[string]bool   `json:"partial,omitempty"` // main part there, the rest missing
 	Services     map[string]string `json:"services"`
 	Virt         string            `json:"virt"`
 	RebootNeeded bool              `json:"rebootNeeded"`
@@ -110,6 +111,13 @@ func ReadSystemInfo(ctx context.Context) SystemInfo {
 	}
 	for _, p := range pkgs.All() {
 		si.Packages[p.Name] = packageInstalled(ctx, p)
+		// For example OpenLiteSpeed brings a basic PHP without curl or intl.
+		if !si.Packages[p.Name] && len(p.Apt) > 1 && installed(ctx, p.Apt[0]) {
+			if si.Partial == nil {
+				si.Partial = map[string]bool{}
+			}
+			si.Partial[p.Name] = true
+		}
 		if si.Packages[p.Name] {
 			for _, s := range p.Services {
 				r, _ := sysx.Run(ctx, 10*time.Second, nil, "systemctl", "is-active", s)

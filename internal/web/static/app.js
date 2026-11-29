@@ -7,12 +7,25 @@ const state = { me: null, csrf: '', status: null };
 
 // ---------------------------------------------------------------- helpers
 
+// busyWhile disables buttons while an async handler runs, so a slow action
+// shows a spinner and can't be started twice by a second click.
+function busyWhile(buttons, result) {
+  if (!result || typeof result.then !== 'function') return;
+  const list = buttons.filter((b) => !b.disabled);
+  list.forEach((b) => { b.disabled = true; b.classList.add('busy'); });
+  result.finally(() => list.forEach((b) => { b.disabled = false; b.classList.remove('busy'); })).catch(() => {});
+}
+
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
-    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    if (k === 'onclick' && tag === 'button' && typeof v === 'function') el.addEventListener('click', (e) => { if (!el.disabled) busyWhile([el], v(e)); });
+    else if (k === 'onsubmit' && tag === 'form' && typeof v === 'function') el.addEventListener('submit', (e) => busyWhile([...el.querySelectorAll('button[type=submit], button:not([type])')], v(e)));
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
+    // The panel's Content-Security-Policy blocks style attributes; the CSSOM is allowed.
+    else if (k === 'style') el.style.cssText = v;
     else if (k === 'value') el.value = v;
     else if (k === 'checked') el.checked = !!v;
     else if (k === 'disabled') el.disabled = !!v;
@@ -47,12 +60,17 @@ function toast(text) {
   setTimeout(() => t.remove(), 3500);
 }
 
-function modal(content, { onClose } = {}) {
+// modal opens a dialog. canClose (optional) can stop Escape or a click
+// outside from closing it, such as while a job is still running.
+function modal(content, { onClose, canClose } = {}) {
   const root = document.getElementById('modal-root');
   const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, content);
   const overlay = h('div', { class: 'overlay' }, box);
-  const close = () => { overlay.remove(); if (onClose) onClose(); };
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  const dismiss = () => { if (!canClose || canClose()) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') dismiss(); };
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); if (onClose) onClose(); };
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) dismiss(); });
+  document.addEventListener('keydown', onKey);
   root.append(overlay);
   const first = box.querySelector('input, button.primary, button');
   if (first) first.focus();
@@ -62,7 +80,7 @@ function modal(content, { onClose } = {}) {
 function confirmBox(title, text, okLabel = 'Yes', danger = false) {
   return new Promise((resolve) => {
     let close;
-    const done = (v) => { close(); resolve(v); };
+    const done = (v) => { resolve(v); close(); };
     close = modal([
       h('h2', {}, title), h('p', {}, text),
       h('div', { class: 'actions' },
@@ -81,6 +99,7 @@ function runJob(jobId, title) {
     const closeBtn = h('button', { class: 'primary', disabled: true }, 'Close');
     let finished = null;
     const close = modal([h('h2', {}, title), status, details, h('div', { class: 'actions' }, closeBtn)], {
+      canClose: () => finished !== null,
       onClose: () => finished ? (finished.ok ? resolve(finished.result) : reject(new Error(finished.error))) : null,
     });
     closeBtn.onclick = () => close();
@@ -105,6 +124,17 @@ function runJob(jobId, title) {
   });
 }
 
+// describePorts turns ["443/tcp","443/udp","80/tcp","25565/tcp"] into plain words.
+function describePorts(ports) {
+  const list = ports || [];
+  const parts = ['SSH', 'this panel'];
+  const web = list.includes('80/tcp') || list.includes('443/tcp');
+  if (web) parts.push('the web ports (80 and 443)');
+  const other = list.filter((p) => !['80/tcp', '443/tcp', '443/udp'].includes(p));
+  if (other.length) parts.push(other.join(', '));
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+}
+
 function lastLine(s) {
   const lines = (s || '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('    '));
   return lines.length ? lines[lines.length - 1] : '';
@@ -126,6 +156,16 @@ const ago = (s) => {
   if (min < 48 * 60) return `${Math.round(min / 60)} h ago`;
   return `${Math.round(min / 1440)} days ago`;
 };
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+// phpReady: can a site run on this PHP version? A basic PHP (such as the one
+// OpenLiteSpeed brings) counts; the Packages page offers the missing parts.
+function phpReady(pk, v) {
+  return !!(pk && (pk.installed[`php${v}`] || (pk.partial && pk.partial[`php${v}`])));
+}
 
 function meter(used, total, label) {
   const pct = total > 0 ? Math.min(100, Math.round(100 * used / total)) : 0;
@@ -292,8 +332,7 @@ function firewallStep() {
     try {
       const r = await api('POST', '/api/setup/finish', {});
       await api('POST', '/api/firewall/confirm', {});
-      body.replaceChildren(h('div', { class: 'notice good' }, 'The firewall is on. Open to the internet: SSH, the panel',
-        r.firewall.ports && r.firewall.ports.length ? `, and ${r.firewall.ports.join(', ')}` : '', '.'));
+      body.replaceChildren(h('div', { class: 'notice good' }, 'The firewall is on. Open to the internet: ', describePorts(r.firewall.ports), '.'));
       state.me.setupDone = true;
       btn.textContent = 'Go to the dashboard';
       btn.disabled = false;
@@ -366,7 +405,9 @@ const NAV = [
 
 async function shell(r) {
   const admin = state.me.role === 'owner' || state.me.role === 'admin';
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, NAV.filter((n) => !n[2] || admin).map((n) => n[0] === 'sep'
+  // Drop admin-only links, then any divider left with nothing after it.
+  const items = NAV.filter((n) => !n[2] || admin).filter((n, i, all) => n[0] !== 'sep' || (all[i + 1] && all[i + 1][0] !== 'sep'));
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, items.map((n) => n[0] === 'sep'
     ? h('div', { class: 'sep' })
     : h('a', { href: '#/' + n[0], class: (r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin'))) ? 'active' : '' }, n[1])));
   const out = h('button', { class: 'link', onclick: async () => { await api('POST', '/api/logout', {}).catch(() => {}); state.me = null; render(); } }, 'Sign out');
@@ -427,7 +468,7 @@ async function sitesView() {
 
 async function addSiteWizard() {
   const [pk] = await Promise.all([api('GET', '/api/packages').catch(() => ({ installed: {} }))]);
-  const phpVersions = ['8.5', '8.4', '8.3', '8.2', '8.1'].filter((v) => pk.installed[`php${v}`] || v === '8.3' && pk.installed.openlitespeed);
+  const phpVersions = ['8.5', '8.4', '8.3', '8.2', '8.1'].filter((v) => phpReady(pk, v));
   const data = { domain: '', www: true, kind: 'php', phpVersion: phpVersions[0] || '8.4', database: true };
   const box = h('div', { class: 'card', style: 'max-width:680px' });
   const err = errorBox();
@@ -457,13 +498,15 @@ async function addSiteWizard() {
           ], data.kind, (v) => { data.kind = v; }), nav(true)));
     } else if (step === 3) {
       const sel = h('select', {}, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === data.phpVersion ? 'selected' : null },
-        `PHP ${v}${pk.installed[`php${v}`] || (v === '8.3' && pk.installed.openlitespeed) ? '' : ' (will need installing first)'}`)));
+        `PHP ${v}${phpVersions.includes(v) ? '' : ' (not installed)'}`)));
       const db = h('input', { type: 'checkbox', checked: data.database });
       box.replaceChildren(stepsBar(3, total), h('h1', {}, 'PHP and database'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); data.phpVersion = sel.value; data.database = db.checked; step = 4; draw(); } },
+        h('form', { onsubmit: (e) => { e.preventDefault();
+          if (!phpVersions.includes(sel.value)) { err.show(new Error(`PHP ${sel.value} isn't installed yet. Pick another version, or install it from Packages first.`)); return; }
+          data.phpVersion = sel.value; data.database = db.checked; step = 4; draw(); } },
           field('PHP version', sel, 'The newest is usually best. Each site can have its own version.'),
           h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this site', h('div', { class: 'hint' }, 'WordPress and Laravel need one. Its password is shown once at the end.'))),
-          nav(true)));
+          err, nav(true)));
     } else {
       const rows = [['Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', data.kind === 'php' ? `PHP ${data.phpVersion}` : 'Static'],
         ['Database', data.kind === 'php' && data.database ? 'Yes, created for you' : 'No'], ['Backups', 'Daily, keeping the last 14']];
@@ -485,16 +528,17 @@ async function addSiteWizard() {
 
 function showSiteCreated(domain, id, res) {
   const db = res && res.database;
-  modal([h('h2', {}, `${domain} is ready`),
+  // Secrets are shown once: only the button closes this, not a stray click.
+  const close = modal([h('h2', {}, `${domain} is ready`),
     h('p', {}, 'Upload your files to its public folder, or install an app. Then point the domain\'s DNS at this server.'),
     db ? h('div', {}, h('h3', {}, 'Database details'), h('p', { class: 'small' }, 'Save these now. The password won\'t be shown again.'),
       h('table', {}, h('tbody', {}, [['Database', db.name], ['User', db.user], ['Password', db.password], ['Host', db.host]].map(([k, v]) =>
         h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', k === 'Password' ? copyButton(v) : null)))))) : null,
-    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { document.getElementById('modal-root').replaceChildren(); location.hash = `#/site/${id}`; } }, 'Open the site'))]);
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); location.hash = `#/site/${id}`; } }, 'Open the site'))], { canClose: () => !db });
 }
 
 async function siteView(id) {
-  const [site, bk] = await Promise.all([api('GET', `/api/sites/${id}`), api('GET', `/api/sites/${id}/backups`).catch((e) => ({ error: e.message }))]);
+  const site = await api('GET', `/api/sites/${id}`);
   const manage = site.level === 'manage', deploy = manage || site.level === 'deploy';
   const err = errorBox();
   const info = h('div', { class: 'card' }, h('table', {}, h('tbody', {},
@@ -510,24 +554,31 @@ async function siteView(id) {
       } }, 'Get a free certificate')) : null,
       site.certErr ? h('div', { class: 'small', style: 'color:var(--bad);margin-top:.3rem' }, 'Last try: ', site.certErr) : null)),
     h('tr', {}, h('th', {}, 'Databases'), h('td', {}, site.databases.length ? site.databases.join(', ') : 'None')))));
+  // Only admins can read the package list; others just see the versions.
+  const pk = manage && site.kind === 'php' ? await api('GET', '/api/packages').catch(() => null) : null;
+  const phpLabel = (v) => `PHP ${v}` + (pk && !phpReady(pk, v) ? ' (not installed)' : '');
   const phpBox = manage && site.kind === 'php' ? (() => {
-    const sel = h('select', { style: 'max-width:12rem' }, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === site.phpVersion ? 'selected' : null }, `PHP ${v}`)));
+    const sel = h('select', { style: 'max-width:16rem' }, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === site.phpVersion ? 'selected' : null }, phpLabel(v))));
     return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'PHP version'), h('div', { class: 'row' }, sel,
       h('button', { onclick: async () => { try { await api('PATCH', `/api/sites/${id}`, { phpVersion: sel.value }); toast(`Now on PHP ${sel.value}`); render(); } catch (e) { err.show(e); } } }, 'Switch')));
   })() : null;
 
   const backups = h('div', { class: 'card' }, h('div', { class: 'spread' }, h('h2', { style: 'margin-top:0' }, 'Backups'),
     deploy ? h('button', { onclick: async () => { try { const r = await api('POST', `/api/sites/${id}/backups`, {}); await runJob(r.job, `Backing up ${site.domain}`); render(); } catch (e) { err.show(e); } } }, 'Back up now') : null));
-  if (bk.error) backups.append(h('div', { class: 'notice warn' }, bk.error));
-  else {
-    if (bk.plan) backups.append(h('p', { class: 'muted small' }, `Schedule: ${bk.plan.schedule}, keeping the last ${bk.plan.keepLast}. Last good backup: ${ago(bk.plan.lastOk)}.`));
-    if (!bk.backups.length) backups.append(h('div', { class: 'empty' }, 'No backups yet.'));
-    else backups.append(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Kind'), h('th', {}, ''))),
+  // Listing backups asks restic, which can take a few seconds: show the page first.
+  const bkBody = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Loading backups...'));
+  backups.append(bkBody);
+  api('GET', `/api/sites/${id}/backups`).then((bk) => {
+    const parts = [];
+    if (bk.plan) parts.push(h('p', { class: 'muted small' }, `Schedule: ${bk.plan.schedule}, keeping the last ${bk.plan.keepLast}. Last good backup: ${ago(bk.plan.lastOk)}.`));
+    if (!bk.backups.length) parts.push(h('div', { class: 'empty' }, 'No backups yet.'));
+    else parts.push(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Kind'), h('th', {}, ''))),
       h('tbody', {}, bk.backups.slice(0, 30).map((b) => h('tr', {}, h('td', {}, fmtDate(b.time)),
         h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'before a restore' : b.kind)),
         h('td', {}, manage ? h('button', { class: 'link', onclick: () => restoreDialog(site, b) }, 'Restore') : null))))));
-    if (manage) backups.append(planEditor(site, bk.plan, err));
-  }
+    if (manage) parts.push(planEditor(site, bk.plan, err));
+    bkBody.replaceChildren(...parts);
+  }).catch((e) => bkBody.replaceChildren(h('div', { class: 'notice warn' }, e.message)));
   const danger = manage ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Delete this site'),
     h('p', { class: 'muted' }, 'It goes to the bin for 7 days first, so you can still bring it back.'),
     h('button', { class: 'danger', onclick: async () => {
@@ -549,7 +600,7 @@ function restoreDialog(site, b) {
   const err = errorBox();
   const close = modal([h('h2', {}, 'Restore from ' + fmtDate(b.time)),
     h('p', {}, 'Before anything changes, a safety snapshot is taken. If the site doesn\'t load afterwards, it\'s put back automatically.'),
-    choiceCards([{ value: 'all', title: 'Everything', text: 'Files and databases.', recommended: true }, { value: 'files', title: 'Files only' }, { value: 'database', title: 'Databases only' }], what, (v) => { what = v; }),
+    choiceCards([{ value: 'all', title: 'Everything', text: 'Files and databases.', recommended: true }, { value: 'files', title: 'Files only', text: 'The site\'s folder. Databases stay as they are now.' }, { value: 'database', title: 'Databases only', text: 'Databases. Files stay as they are now.' }], what, (v) => { what = v; }),
     err, h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'),
       h('button', { class: 'primary', onclick: async () => {
         try {
@@ -576,10 +627,10 @@ async function binView() {
 async function databasesView() {
   const [dbs, sites] = await Promise.all([api('GET', '/api/databases'), api('GET', '/api/sites')]);
   const err = errorBox();
-  const showCreds = (r) => modal([h('h2', {}, 'Database details'), h('p', { class: 'small' }, r.note),
+  const showCreds = (r) => { const close = modal([h('h2', {}, 'Database details'), h('p', { class: 'small' }, r.note),
     h('table', {}, h('tbody', {}, [['Database', r.name], ['User', r.user], ['Password', r.password], ['Host', r.host || 'localhost']].filter(([, v]) => v).map(([k, v]) =>
       h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', k === 'Password' ? copyButton(v) : null))))),
-    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { document.getElementById('modal-root').replaceChildren(); render(); } }, 'Done'))]);
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))], { canClose: () => false }); };
   const manageable = sites.filter((s) => s.level === 'manage');
   const name = h('input', { type: 'text', placeholder: 'shop_db' });
   const siteSel = h('select', {}, h('option', { value: '' }, '(not tied to a site)'), manageable.map((s) => h('option', { value: s.id }, s.domain)));
@@ -605,11 +656,14 @@ async function packagesView() {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
       const inst = !!pk.installed[p.name];
-      return h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'spread' }, h('strong', {}, p.title), inst ? h('span', { class: 'badge good' }, 'Installed') : null),
+      const basic = !inst && !!(pk.partial && pk.partial[p.name]);
+      return h('div', { class: 'card', style: 'margin:0' }, h('div', { class: 'spread' }, h('strong', {}, p.title),
+        inst ? h('span', { class: 'badge good' }, 'Installed') : basic ? h('span', { class: 'badge warn' }, 'Basic') : null),
         h('p', { class: 'small' }, p.purpose),
+        basic ? h('p', { class: 'small' }, 'A basic version is already here (it came with another package). Installing adds the missing parts.') : null,
         h('p', { class: 'small muted' }, p.memoryMb ? `About ${fmtMB(p.memoryMb)} of memory` : 'Little memory when idle', `, ${fmtMB(p.diskMb)} of disk`, p.ports && p.ports.length ? `. Opens ${p.ports.join(', ')}` : '', '.'),
         inst ? h('button', { onclick: async () => { if (await confirmBox(`Remove ${p.title}?`, 'Sites or apps that use it will stop working.', 'Remove', true)) { try { const r = await api('POST', '/api/packages/remove', { name: p.name }); await runJob(r.job, `Removing ${p.title}`); render(); } catch (e) { toast(e.message); } } } }, 'Remove')
-          : h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/packages/install', { names: [p.name] }); await runJob(r.job, `Installing ${p.title}`); render(); } catch (e) { toast(e.message); } } }, 'Install'));
+          : h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/packages/install', { names: [p.name] }); await runJob(r.job, `Installing ${p.title}`); render(); } catch (e) { toast(e.message); } } }, basic ? 'Install the rest' : 'Install'));
     })));
   });
   const used = pk.memTotalMb - pk.memAvailMb;
@@ -632,7 +686,8 @@ async function firewallView() {
   return h('div', {}, pageTop('Firewall', 'Everything from the internet is blocked except what\'s listed here.'),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Open now'),
       h('div', { class: 'row' }, h('span', { class: 'badge good' }, `SSH (${(fw.status.sshPorts || [22]).join(', ')})`), h('span', { class: 'badge good' }, `Panel (${planned.panelPort})`),
-        (planned.ports || []).map((p) => h('span', { class: 'badge good' }, p))),
+        (planned.ports || []).some((p) => ['80/tcp', '443/tcp', '443/udp'].includes(p)) ? h('span', { class: 'badge good' }, 'Web (80, 443)') : null,
+        (planned.ports || []).filter((p) => !['80/tcp', '443/tcp', '443/udp'].includes(p)).map((p) => h('span', { class: 'badge good' }, p))),
       fw.status.active ? null : h('div', { class: 'notice bad' }, 'The firewall isn\'t active.')),
     h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); save.disabled = true; err.show(null);
@@ -660,14 +715,30 @@ async function doctorView() {
       h('span', { class: `badge ${c.level === 'ok' ? 'good' : c.level}` }, c.level === 'ok' ? 'OK' : c.level === 'warn' ? 'Check' : 'Fix')))));
 }
 
+// What each logged action means, in plain words. Unknown ones show as they are.
+const actionNames = {
+  'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
+  'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', login: 'Signed in',
+  'pkg.install': 'Installed', 'pkg.remove': 'Removed',
+  'setup.begin': 'Started setup', 'setup.finish': 'Finished setup', 'setup.owner': 'Created the owner account', 'setup.preset': 'Picked a starting set',
+  'site.create': 'Added a site', 'site.delete': 'Moved a site to the bin', 'site.purge': 'Deleted a site for good',
+  'site.restore': 'Brought a site back from the bin', 'site.update': 'Changed a site',
+  'ssl.issue': 'Got a certificate', 'ssl.renew': 'Renewed a certificate',
+  'token.create': 'Made an API token', 'token.delete': 'Deleted an API token',
+  'user.create': 'Added a person', 'user.delete': 'Removed a person', 'user.password': 'Changed a password',
+  'user.totp': 'Set up two-factor sign-in', 'user.update': 'Changed a person',
+};
+
 async function activityView() {
   const items = await api('GET', '/api/audit');
   return h('div', {}, pageTop('Activity', 'Who did what, and when. This log is only ever added to.'),
     h('div', { class: 'card' }, items.length === 0 ? h('div', { class: 'empty' }, 'Nothing yet.') : h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Who'), h('th', {}, 'What'), h('th', {}, ''))),
       h('tbody', {}, items.map((e) => h('tr', {}, h('td', { class: 'small' }, fmtDate(e.time)), h('td', {}, e.actor, h('div', { class: 'small muted' }, e.via, e.ip ? ` · ${e.ip}` : '')),
-        h('td', {}, e.action, e.target ? h('div', { class: 'small muted' }, e.target) : null),
-        h('td', {}, e.ok ? h('span', { class: 'badge good' }, 'OK') : h('span', { class: 'badge bad', title: e.detail || '' }, 'Failed'))))))));
+        h('td', {}, actionNames[e.action] || e.action, e.target ? h('div', { class: 'small muted' }, e.target) : null,
+          !e.ok && e.detail ? h('div', { class: 'small', style: 'color:var(--bad)' }, e.detail) : null),
+        h('td', {}, e.ok ? h('span', { class: 'badge good' }, 'OK') : h('span', { class: 'badge bad' }, e.action === 'denied' ? 'Refused' : 'Failed'))))))));
 }
 
 // ---------------------------------------------------------------- people and tokens
@@ -675,7 +746,7 @@ async function activityView() {
 function levelPicker(sites, current) {
   const sel = {};
   const rows = sites.map((s) => {
-    const select = h('select', { style: 'max-width:9rem' }, ['none', 'view', 'deploy', 'manage'].map((l) => h('option', { value: l, selected: (current[s.id] || 'none') === l ? 'selected' : null }, l === 'none' ? 'No access' : l)));
+    const select = h('select', { style: 'max-width:9rem' }, ['none', 'view', 'deploy', 'manage'].map((l) => h('option', { value: l, selected: (current[s.id] || 'none') === l ? 'selected' : null }, l === 'none' ? 'No access' : l[0].toUpperCase() + l.slice(1))));
     sel[s.id] = select;
     return h('tr', {}, h('td', {}, s.domain), h('td', {}, select));
   });
@@ -714,7 +785,7 @@ async function peopleView() {
   return h('div', {}, pageTop('People', 'Everyone has their own sign-in. Members only see the sites you give them.', h('button', { class: 'primary', onclick: () => userDialog(null) }, 'Add a person')),
     err, h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Two-factor'), h('th', {}, ''))),
       h('tbody', {}, users.map((u) => h('tr', {}, h('td', {}, u.username, u.disabled ? h('span', { class: 'badge bad', style: 'margin-left:.4rem' }, 'disabled') : null),
-        h('td', {}, u.role, u.role === 'member' ? h('div', { class: 'small muted' }, `${Object.keys(u.sites || {}).length} site(s)`) : null),
+        h('td', {}, u.role, u.role === 'member' ? h('div', { class: 'small muted' }, plural(Object.keys(u.sites || {}).length, 'site')) : null),
         h('td', {}, u.totpEnabled ? h('span', { class: 'badge good' }, 'On') : h('span', { class: 'badge warn' }, 'Off')),
         h('td', {}, h('button', { class: 'link', onclick: () => userDialog(u) }, 'Edit'),
           u.id !== state.me.id ? h('button', { class: 'link', onclick: async () => { try { await api('PATCH', `/api/users/${u.id}`, { disabled: !u.disabled }); render(); } catch (e) { err.show(e); } } }, u.disabled ? 'Enable' : 'Disable') : null,
@@ -736,8 +807,8 @@ async function tokensView() {
       const body = { name: name.value, expiresDays: +days.value };
       if (scope.value === 'some') body.sites = levels.value();
       const r = await api('POST', '/api/tokens', body);
-      modal([h('h2', {}, 'Your new token'), h('p', {}, r.note), h('div', { class: 'secret' }, r.token), h('div', { class: 'actions' }, copyButton(r.token),
-        h('button', { class: 'primary', onclick: () => { document.getElementById('modal-root').replaceChildren(); render(); } }, 'Done'))]);
+      const close = modal([h('h2', {}, 'Your new token'), h('p', {}, r.note), h('div', { class: 'secret' }, r.token), h('div', { class: 'actions' }, copyButton(r.token),
+        h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))], { canClose: () => false });
     } catch (e2) { err.show(e2); }
   } }, field('Name', name, 'What it\'s for, so you recognise it later.'), field('Access', scope, 'A token never has more access than you.'), levelBox, field('Expires after', days), err,
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Make token'))));
@@ -745,7 +816,7 @@ async function tokensView() {
     h('div', { class: 'card' }, tokens.length === 0 ? h('div', { class: 'empty' }, 'No tokens yet.') : h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Access'), h('th', {}, 'Last used'), h('th', {}, ''))),
       h('tbody', {}, tokens.map((t) => h('tr', {}, h('td', {}, t.name, h('div', { class: 'small muted' }, t.user)),
-        h('td', { class: 'small' }, t.sites ? `${Object.keys(t.sites).length} site(s)` : 'Same as its owner', t.expiresAt ? h('div', { class: 'muted' }, 'expires ' + fmtDate(t.expiresAt)) : null),
+        h('td', { class: 'small' }, t.sites ? plural(Object.keys(t.sites).length, 'site') : 'Same as its owner', t.expiresAt ? h('div', { class: 'muted' }, 'expires ' + fmtDate(t.expiresAt)) : null),
         h('td', { class: 'small' }, ago(t.lastUsed)),
         h('td', {}, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => { if (await confirmBox(`Revoke ${t.name}?`, 'Anything using it stops working at once.', 'Revoke', true)) { try { await api('DELETE', `/api/tokens/${t.id}`); render(); } catch (e) { err.show(e); } } } }, 'Revoke'))))))));
 }
