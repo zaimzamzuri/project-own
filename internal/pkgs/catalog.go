@@ -73,6 +73,14 @@ var catalog = map[string]*Package{
 		Alt: []string{"redis-server"}, AltServices: []string{"redis-server"}, AltTitle: "Redis",
 		MemoryMB: 15, DiskMB: 10,
 	},
+	"docker": {
+		Name: "docker", Title: "Docker", Group: "apps",
+		Purpose:  "Runs apps from the app catalogue, such as Immich, Nextcloud and code-server. Installed by itself when you add the first app.",
+		Apt:      []string{"docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin"},
+		Repo:     "docker",
+		Services: []string{"docker"},
+		MemoryMB: 150, DiskMB: 450,
+	},
 	"fail2ban": {
 		Name: "fail2ban", Title: "fail2ban", Group: "security",
 		Purpose:  "Bans addresses that keep guessing passwords: SSH, this panel's sign-in and WordPress login pages. The server itself and your own Tailscale devices are never banned.",
@@ -128,7 +136,7 @@ func All() []*Package {
 	for _, p := range catalog {
 		out = append(out, p)
 	}
-	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "security": 5, "access": 6}
+	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "security": 5, "access": 6, "apps": 7}
 	sort.Slice(out, func(i, j int) bool {
 		if order[out[i].Group] != order[out[j].Group] {
 			return order[out[i].Group] < order[out[j].Group]
