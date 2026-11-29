@@ -143,17 +143,21 @@ func init() {
 // scheduled). Safety snapshots, taken before restores, follow their own rule:
 // kept for 7 days, and never counted against the regular ones.
 func applyRetention(ctx context.Context, siteID string, keepLast int, log *logBuf) error {
-	site := "site=" + siteID
-	if _, err := restic(ctx, siteID, 30*time.Minute, log, "forget",
-		"--tag", site+",kind=manual", "--tag", site+",kind=scheduled",
+	return retention(ctx, siteID, "site="+siteID, keepLast, log)
+}
+
+// retention is applyRetention for any store: tag is site=ID or app=ID.
+func retention(ctx context.Context, repoID, tag string, keepLast int, log *logBuf) error {
+	if _, err := restic(ctx, repoID, 30*time.Minute, log, "forget",
+		"--tag", tag+",kind=manual", "--tag", tag+",kind=scheduled",
 		"--keep-last", fmt.Sprint(keepLast)); err != nil {
 		return err
 	}
-	if _, err := restic(ctx, siteID, 30*time.Minute, log, "forget",
-		"--tag", site+",kind=safety", "--keep-within", "7d"); err != nil {
+	if _, err := restic(ctx, repoID, 30*time.Minute, log, "forget",
+		"--tag", tag+",kind=safety", "--keep-within", "7d"); err != nil {
 		return err
 	}
-	if _, err := restic(ctx, siteID, time.Hour, log, "prune"); err != nil {
+	if _, err := restic(ctx, repoID, time.Hour, log, "prune"); err != nil {
 		return err
 	}
 	log.Printf("Kept the newest %d backups; safety snapshots are kept for 7 days", keepLast)
@@ -235,8 +239,13 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 		log.Raw(sysx.Tail(r.Output, 5))
 		return "", fmt.Errorf("backup failed: %w", err)
 	}
+	return snapshotFromBackup(ctx, a.Site.ID, r.Output, log)
+}
+
+// snapshotFromBackup reads the new snapshot's ID from `restic backup --json`.
+func snapshotFromBackup(ctx context.Context, repoID, output string, log *logBuf) (string, error) {
 	var id string
-	for _, line := range strings.Split(r.Output, "\n") {
+	for _, line := range strings.Split(output, "\n") {
 		var m struct {
 			MessageType  string `json:"message_type"`
 			SnapshotID   string `json:"snapshot_id"`
@@ -255,7 +264,7 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 	// Older restic (0.12, on Ubuntu 22.04) reports a short ID; the panel
 	// compares IDs with the full ones from the backup list, so look it up.
 	if len(id) < 64 {
-		if r, err := restic(ctx, a.Site.ID, 5*time.Minute, log, "snapshots", "--json", id); err == nil {
+		if r, err := restic(ctx, repoID, 5*time.Minute, log, "snapshots", "--json", id); err == nil {
 			var snaps []struct {
 				ID string `json:"id"`
 			}
@@ -279,10 +288,15 @@ func listSnapshots(ctx context.Context, s ols.Site) ([]Snapshot, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(filepath.Join(repoPath(s.ID), "config")); err != nil {
+	return taggedSnapshots(ctx, s.ID, "site="+s.ID)
+}
+
+// taggedSnapshots lists a store's snapshots with a tag, newest first.
+func taggedSnapshots(ctx context.Context, repoID, tag string) ([]Snapshot, error) {
+	if _, err := os.Stat(filepath.Join(repoPath(repoID), "config")); err != nil {
 		return []Snapshot{}, nil
 	}
-	r, err := restic(ctx, s.ID, 5*time.Minute, &logBuf{}, "snapshots", "--json", "--tag", "site="+s.ID)
+	r, err := restic(ctx, repoID, 5*time.Minute, &logBuf{}, "snapshots", "--json", "--tag", tag)
 	if err != nil {
 		return nil, err
 	}
