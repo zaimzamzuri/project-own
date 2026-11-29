@@ -95,7 +95,7 @@ func runAudit(ctx context.Context, log *logBuf) (*Audit, error) {
 	if a == nil {
 		return nil, errors.New("the check-up finished but wrote no report")
 	}
-	log.Printf("Score %d of 100: %d warnings, %d suggestions", a.Score, len(a.Warnings), len(a.Suggestions))
+	log.Printf("Score %d of 100: %s, %s", a.Score, count(len(a.Warnings), "warning", "warnings"), count(len(a.Suggestions), "suggestion", "suggestions"))
 	return a, nil
 }
 
@@ -212,9 +212,9 @@ func runMalwareScan(ctx context.Context, log *logBuf) (*MalwareScan, error) {
 		return nil, err
 	}
 	if len(res.Found) == 0 {
-		log.Printf("Scanned %d files: nothing found", res.Files)
+		log.Printf("Scanned %s: nothing found", count(res.Files, "file", "files"))
 	} else {
-		log.Printf("Scanned %d files: %d look like malware", res.Files, len(res.Found))
+		log.Printf("Scanned %s: %s", count(res.Files, "file", "files"), count(len(res.Found), "looks like malware", "look like malware"))
 	}
 	return res, nil
 }
@@ -247,4 +247,12 @@ func lastMalwareScan() *MalwareScan {
 		return nil
 	}
 	return &res
+}
+
+// count writes a number with its words: "1 warning", "3 warnings".
+func count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }
