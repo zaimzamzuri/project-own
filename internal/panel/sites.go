@@ -315,6 +315,7 @@ func (s *Server) deleteSite(r *http.Request, p *principal) (any, error) {
 		s.call(ctx, nil, "ols.apply", s.olsConfig(s.liveSites()))
 		return nil, err
 	}
+	s.call(ctx, nil, "share.stop", map[string]string{"site": site.ID}) // a share link would only show an error now
 	var res struct {
 		Trash string `json:"trash"`
 	}

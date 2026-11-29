@@ -2,6 +2,8 @@ package panel
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -35,18 +37,93 @@ type session struct {
 	pending2FA bool // signed in, but must set up two-factor before anything else
 }
 
+// sessionStore keeps sign-ins in memory and in a file, so restarting the
+// panel (for example during an upgrade) doesn't sign everyone out. The file
+// holds only hashes of the cookies, so reading it doesn't let anyone sign in.
 type sessionStore struct {
-	mu sync.Mutex
-	m  map[string]*session // key: hash of the cookie value
+	mu    sync.Mutex
+	m     map[string]*session // key: hash of the cookie value
+	path  string              // "" keeps sessions in memory only
+	dirty bool                // "last seen" times changed since the last save
 }
 
-func newSessionStore() *sessionStore { return &sessionStore{m: map[string]*session{}} }
+type sessionRecord struct {
+	Key        string    `json:"key"`
+	UserID     string    `json:"userId"`
+	CSRF       string    `json:"csrf"`
+	IP         string    `json:"ip"`
+	Created    time.Time `json:"created"`
+	Seen       time.Time `json:"seen"`
+	Pending2FA bool      `json:"pending2fa,omitempty"`
+}
+
+func newSessionStore(path string) *sessionStore {
+	ss := &sessionStore{m: map[string]*session{}, path: path}
+	if path == "" {
+		return ss
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ss
+	}
+	var recs []sessionRecord
+	if json.Unmarshal(b, &recs) != nil {
+		return ss
+	}
+	for _, r := range recs {
+		s := &session{userID: r.UserID, csrf: r.CSRF, ip: r.IP, created: r.Created, seen: r.Seen, pending2FA: r.Pending2FA}
+		if r.Key != "" && !s.expired(time.Now()) {
+			ss.m[r.Key] = s
+		}
+	}
+	return ss
+}
+
+func (s *session) expired(now time.Time) bool {
+	return now.Sub(s.seen) > sessionIdle || now.Sub(s.created) > sessionMax
+}
+
+// saveLocked writes the sessions to disk; the caller holds ss.mu.
+func (ss *sessionStore) saveLocked() {
+	ss.dirty = false
+	if ss.path == "" {
+		return
+	}
+	now := time.Now()
+	recs := []sessionRecord{}
+	for k, s := range ss.m {
+		if s.expired(now) {
+			delete(ss.m, k)
+			continue
+		}
+		recs = append(recs, sessionRecord{Key: k, UserID: s.userID, CSRF: s.csrf, IP: s.ip, Created: s.created, Seen: s.seen, Pending2FA: s.pending2FA})
+	}
+	b, _ := json.Marshal(recs)
+	tmp := ss.path + ".new"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		log.Printf("couldn't save sessions: %v", err)
+		return
+	}
+	if err := os.Rename(tmp, ss.path); err != nil {
+		log.Printf("couldn't save sessions: %v", err)
+	}
+}
+
+// flush saves "last seen" times; the panel calls it every minute and on exit.
+func (ss *sessionStore) flush() {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if ss.dirty {
+		ss.saveLocked()
+	}
+}
 
 func (ss *sessionStore) create(userID, ip string, pending bool) (cookie string, sess *session) {
 	cookie = auth.RandomString(32)
 	sess = &session{userID: userID, csrf: auth.RandomString(24), ip: ip, created: time.Now(), seen: time.Now(), pending2FA: pending}
 	ss.mu.Lock()
 	ss.m[auth.HashSecret(cookie)] = sess
+	ss.saveLocked()
 	ss.mu.Unlock()
 	return cookie, sess
 }
@@ -60,17 +137,30 @@ func (ss *sessionStore) get(cookie string) *session {
 		return nil
 	}
 	now := time.Now()
-	if now.Sub(s.seen) > sessionIdle || now.Sub(s.created) > sessionMax {
+	if s.expired(now) {
 		delete(ss.m, k)
+		ss.saveLocked()
 		return nil
 	}
 	s.seen = now
+	ss.dirty = true
 	return s
+}
+
+// clearPending lifts the "set up two-factor first" limit on a session.
+func (ss *sessionStore) clearPending(cookie string) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	if s, ok := ss.m[auth.HashSecret(cookie)]; ok {
+		s.pending2FA = false
+		ss.saveLocked()
+	}
 }
 
 func (ss *sessionStore) drop(cookie string) {
 	ss.mu.Lock()
 	delete(ss.m, auth.HashSecret(cookie))
+	ss.saveLocked()
 	ss.mu.Unlock()
 }
 
@@ -83,6 +173,7 @@ func (ss *sessionStore) dropUser(userID string) {
 			delete(ss.m, k)
 		}
 	}
+	ss.saveLocked()
 }
 
 func setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
@@ -524,11 +615,7 @@ func (s *Server) totpVerify(r *http.Request, p *principal) (any, error) {
 	}
 	// lift the "set up two-factor first" limit on this session
 	if c, err := r.Cookie(sessionCookie); err == nil {
-		if sess := s.sessions.get(c.Value); sess != nil {
-			s.sessions.mu.Lock()
-			sess.pending2FA = false
-			s.sessions.mu.Unlock()
-		}
+		s.sessions.clearPending(c.Value)
 	}
 	return nil, nil
 }

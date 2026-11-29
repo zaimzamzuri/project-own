@@ -190,6 +190,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/sites/{id}/backups", s.h(s.runBackup))
 	m.HandleFunc("POST /api/sites/{id}/restore", s.h(s.restoreBackup))
 	m.HandleFunc("PUT /api/sites/{id}/backup-plan", s.h(s.setBackupPlan))
+	m.HandleFunc("GET /api/sites/{id}/share", s.h(s.getShare))
+	m.HandleFunc("POST /api/sites/{id}/share", s.h(s.startShare))
+	m.HandleFunc("DELETE /api/sites/{id}/share", s.h(s.stopShare))
 
 	// people and access
 	m.HandleFunc("GET /api/users", s.h(s.listUsers))
@@ -208,6 +211,12 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/firewall", s.h(s.getFirewall))
 	m.HandleFunc("PUT /api/firewall", s.h(s.setFirewall))
 	m.HandleFunc("POST /api/firewall/confirm", s.h(s.confirmFirewall))
+	m.HandleFunc("GET /api/remote", s.h(s.getRemote))
+	m.HandleFunc("POST /api/remote/tailscale", s.h(s.tailscaleConnect))
+	m.HandleFunc("POST /api/remote/tailscale/logout", s.h(s.tailscaleLogout))
+	m.HandleFunc("PUT /api/remote/panel-access", s.h(s.setPanelAccess))
+	m.HandleFunc("PUT /api/remote/tunnel", s.h(s.setTunnel))
+	m.HandleFunc("DELETE /api/remote/tunnel", s.h(s.removeTunnel))
 	m.HandleFunc("GET /api/doctor", s.h(s.doctor))
 	m.HandleFunc("GET /api/audit", s.h(s.listAudit))
 	m.HandleFunc("GET /api/jobs/{id}", s.h(s.getJob))

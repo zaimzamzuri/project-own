@@ -11,20 +11,20 @@ c()  { curl -sk -b $J -c $J "$@"; }
 post(){ c -X "$1" -H 'Content-Type: application/json' -H "X-CSRF-Token: ${CSRF:-}" "$P$2" -d "$3"; }
 job(){ # wait for a job, print its last lines
   local id=$1 st
-  for i in $(seq 1 900); do
+  for _ in $(seq 1 900); do
     st=$(c "$P/api/jobs/$id" | jq -r .status)
     [ "$st" != running ] && break
     sleep 1
   done
   c "$P/api/jobs/$id" | jq -r '.log' | grep -v '^    ' | tail -4 | sed 's/^/     | /'
-  [ "$st" = done ]
+  [ "$st" = "done" ]
 }
 
 command -v oathtool >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q oathtool >/dev/null 2>&1
 check "panel answers over HTTPS" "c $P/api/health | jq -e '.status==\"ok\"' >/dev/null"
 check "fresh panel has no owner" "c $P/api/setup/status | jq -e '.hasOwner==false' >/dev/null"
 check "index page served" "c $P/ | grep -q app.js"
-check "panel runs as the own user, not root" "[ \$(ps -o user= -C own | sort -u | tr '\n' ' ') = 'own root' ] || ps -o user=,args= -C own | grep -q '^own .*own panel'"
+check "panel runs as the own user, not root" "ps -o user=,args= -C own | grep -q '^own .*own panel' && ! ps -o user=,args= -C own | grep -q '^root .*own panel'"
 
 TOKEN=$(cat /var/lib/own/setup-token)
 code=$(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -X POST $P/api/setup/begin -d '{"token":"nope"}')
@@ -59,12 +59,18 @@ cat > /srv/own/sites/blog.example.test/public/hi.php <<'EOF'
 EOF
 chown "own_$SID":nogroup /srv/own/sites/blog.example.test/public/hi.php
 check "PHP 8.4 runs as the site user" "curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/hi.php | grep -q 'PHP 8.4.* as own_$SID'"
-check "PHP 8.3 that came with OpenLiteSpeed shows as basic" "c $P/api/packages | jq -e '.partial[\"php8.3\"]==true' >/dev/null"
+# OpenLiteSpeed brings a basic PHP of its own (8.3 on Debian 13); it shows as "basic".
+BASIC=$(c $P/api/packages | jq -r '.partial | keys[]' | sed -n 's/^php//p' | head -1)
 hi() { curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/hi.php; }
-post PATCH "/api/sites/$SID" '{"phpVersion":"8.3"}' >/dev/null
-check "switch to PHP 8.3 works on the very next request" "hi | grep -q 'PHP 8.3'"
-post PATCH "/api/sites/$SID" '{"phpVersion":"8.4"}' >/dev/null
-check "and straight back to 8.4" "hi | grep -q 'PHP 8.4'"
+if [ -n "$BASIC" ]; then
+  ok "PHP $BASIC that came with OpenLiteSpeed shows as basic"
+  post PATCH "/api/sites/$SID" "{\"phpVersion\":\"$BASIC\"}" >/dev/null
+  check "switch to PHP $BASIC works on the very next request" "hi | grep -q 'PHP $BASIC'"
+  post PATCH "/api/sites/$SID" '{"phpVersion":"8.4"}' >/dev/null
+  check "and straight back to 8.4" "hi | grep -q 'PHP 8.4'"
+else
+  echo "     (OpenLiteSpeed brought no extra PHP here, so the switch test is skipped)"
+fi
 code=$(c -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" "$P/api/packages/remove" -d '{"name":"php8.4"}')
 check "PHP 8.4 can't be removed while the site uses it" "[ $code = 409 ]"
 

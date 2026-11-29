@@ -7,7 +7,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -29,7 +32,7 @@ func HashPassword(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := idKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	b64 := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
@@ -60,9 +63,25 @@ func CheckPassword(hash, password string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	got := argon2.IDKey([]byte(password), salt, t, mem, p, uint32(len(want)))
+	got := idKey([]byte(password), salt, t, mem, p, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
+
+// idKey runs Argon2id, then hands its working memory (about 19 MiB) back to
+// the system shortly after. Without that, the Go runtime keeps it around and
+// the panel stays 40 MB bigger than it needs to be after anyone signs in.
+func idKey(password, salt []byte, t, mem uint32, threads uint8, keyLen uint32) []byte {
+	key := argon2.IDKey(password, salt, t, mem, threads, keyLen)
+	if releasePending.CompareAndSwap(false, true) {
+		time.AfterFunc(2*time.Second, func() {
+			releasePending.Store(false)
+			debug.FreeOSMemory()
+		})
+	}
+	return key
+}
+
+var releasePending atomic.Bool
 
 // RandomString returns n random bytes encoded as URL-safe base64.
 func RandomString(n int) string {

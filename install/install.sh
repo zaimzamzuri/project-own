@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Project OWN installer.
 #
-#   curl -fsSL https://projectown.dev/install | sudo bash
-#   curl -fsSL https://projectown.dev/install | sudo bash -s -- --minimal
+#   curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
+#   curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal
 #
 # It checks this server, installs only what the panel itself needs, sets up
 # the panel and its helper as services, and prints a one-time setup link.
@@ -16,7 +16,7 @@
 #   --force            install even if another web server or panel is found
 set -euo pipefail
 
-OWN_REPO="projectownhq/own"
+OWN_REPO="zaimzamzuri/project-own"
 VERSION="latest"
 BINARY=""
 PORT="8443"
@@ -46,8 +46,9 @@ MARK="$STATE_DIR/.installed"
 
 # ---------------------------------------------------------------- checks
 step "Checking this server"
-[ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://projectown.dev/install | sudo bash"
+[ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash"
 [ -r /etc/os-release ] || fail "this doesn't look like Debian or Ubuntu"
+# shellcheck source=/dev/null
 . /etc/os-release
 case "${VERSION_CODENAME:-}" in
   trixie|bookworm|noble|jammy) ok "${PRETTY_NAME}" ;;
@@ -128,7 +129,7 @@ else
   curl -fsSL -o "$tmp/SHA256SUMS" "$base_url/SHA256SUMS" || fail "couldn't download the checksum list"
   want=$(awk -v f="own-linux-$ARCH" '$2==f {print $1}' "$tmp/SHA256SUMS")
   got=$(sha256sum "$tmp/own" | awk '{print $1}')
-  [ -n "$want" ] && [ "$want" = "$got" ] || fail "the download didn't match its checksum, so it wasn't installed"
+  if [ -z "$want" ] || [ "$want" != "$got" ]; then fail "the download didn't match its checksum, so it wasn't installed"; fi
   ok "Download checked"
 fi
 chmod 0755 "$tmp/own"
@@ -200,7 +201,7 @@ systemctl daemon-reload
 systemctl enable --now own-helper.service >/dev/null 2>&1
 systemctl enable own-panel.service >/dev/null 2>&1
 systemctl restart own-panel.service
-for i in $(seq 1 30); do
+for _ in $(seq 1 30); do
   [ -S /run/own/helper.sock ] && ss -Hltn "sport = :$PORT" | grep -q . && break
   sleep 0.5
 done

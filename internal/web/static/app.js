@@ -399,7 +399,7 @@ function totpEnroll(required) {
 
 const NAV = [
   ['', 'Dashboard'], ['sites', 'Sites'], ['databases', 'Databases'], ['sep'],
-  ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['doctor', 'Doctor', true], ['sep'],
+  ['packages', 'Packages', true], ['firewall', 'Firewall', true], ['remote', 'Remote access', true], ['doctor', 'Doctor', true], ['sep'],
   ['people', 'People', true], ['tokens', 'API tokens'], ['activity', 'Activity', true], ['account', 'Your account'],
 ];
 
@@ -415,7 +415,7 @@ async function shell(r) {
     h('div', { class: 'sep' }), h('div', { class: 'small muted', style: 'padding:.3rem .65rem' }, state.me.username, ' · ', state.me.role, h('br'), out));
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView,
-    packages: packagesView, firewall: firewallView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
+    packages: packagesView, firewall: firewallView, remote: remoteView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
   return h('div', { class: 'shell' }, side, main);
@@ -585,7 +585,7 @@ async function siteView(id) {
       if (!(await confirmBox(`Delete ${site.domain}?`, 'The site stops answering now. Its files and databases are kept in the bin for 7 days.', 'Move to bin', true))) return;
       try { const r = await api('DELETE', `/api/sites/${id}`); toast(r.message); location.hash = '#/sites'; } catch (e) { err.show(e); }
     } }, 'Move to bin')) : null;
-  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox, backups, danger);
+  return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox, shareCard(site, manage), backups, danger);
 }
 
 function planEditor(site, plan, err) {
@@ -651,7 +651,7 @@ async function databasesView() {
 
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
-  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups' };
+  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', access: 'Remote access' };
   const cards = Object.entries(groups).map(([g, title]) => {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
@@ -661,6 +661,7 @@ async function packagesView() {
         inst ? h('span', { class: 'badge good' }, 'Installed') : basic ? h('span', { class: 'badge warn' }, 'Basic') : null),
         h('p', { class: 'small' }, p.purpose),
         basic ? h('p', { class: 'small' }, 'A basic version is already here (it came with another package). Installing adds the missing parts.') : null,
+        inst && pk.usingAlt && pk.usingAlt[p.name] ? h('p', { class: 'small' }, `This system doesn't package ${p.title} yet, so ${pk.usingAlt[p.name]} is installed instead. It works the same way for your apps.`) : null,
         h('p', { class: 'small muted' }, p.memoryMb ? `About ${fmtMB(p.memoryMb)} of memory` : 'Little memory when idle', `, ${fmtMB(p.diskMb)} of disk`, p.ports && p.ports.length ? `. Opens ${p.ports.join(', ')}` : '', '.'),
         inst ? h('button', { onclick: async () => { if (await confirmBox(`Remove ${p.title}?`, 'Sites or apps that use it will stop working.', 'Remove', true)) { try { const r = await api('POST', '/api/packages/remove', { name: p.name }); await runJob(r.job, `Removing ${p.title}`); render(); } catch (e) { toast(e.message); } } } }, 'Remove')
           : h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/packages/install', { names: [p.name] }); await runJob(r.job, `Installing ${p.title}`); render(); } catch (e) { toast(e.message); } } }, basic ? 'Install the rest' : 'Install'));
@@ -698,9 +699,193 @@ async function firewallView() {
       } catch (e2) { err.show(e2); save.disabled = false; }
     } }, h('h2', { style: 'margin-top:0' }, 'Change'),
     field('Extra ports to open', extra, 'For game servers or other apps, for example 25565/tcp. Web ports open by themselves when the web server is installed.'),
-    field('Only allow the panel from these addresses', from, 'IP addresses or ranges, comma separated. Your current address must be in the list.'),
+    field('Only allow the panel from these addresses', from, 'IP addresses or ranges, comma separated. Your current address must be in the list. Your devices on Tailscale can always reach it.'),
     h('p', { class: 'small muted' }, 'If the panel can\'t be reached after a change, the old rules return by themselves after 90 seconds.'),
     err, h('div', { class: 'actions' }, save)));
+}
+
+// ---------------------------------------------------------------- remote access
+
+// applyPanelAccess changes who can reach the panel, then confirms the change
+// from this page (if the page can't reach the panel any more, the old rules
+// come back by themselves after 90 seconds).
+async function applyPanelAccess(tailscaleOnly) {
+  await api('PUT', '/api/remote/panel-access', { tailscaleOnly });
+  await api('POST', '/api/firewall/confirm', {});
+}
+
+function tailscaleConnect() {
+  let how = 'link';
+  const err = errorBox();
+  const key = h('input', { type: 'password', placeholder: 'tskey-auth-...', autocomplete: 'off' });
+  const server = h('input', { type: 'text', placeholder: 'https://headscale.example.com' });
+  const keyBox = h('div', { hidden: true }, field('Auth key', key, 'Make one in the Tailscale admin console, under Settings, then Keys.'));
+  const body = h('div', {});
+  let polling = false;
+  const go = h('button', { class: 'primary', type: 'submit' }, 'Connect');
+  const close = modal([h('h2', {}, 'Connect to Tailscale'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.show(null);
+      try {
+        const rv = await api('POST', '/api/remote/tailscale', { authKey: how === 'key' ? key.value : '', loginServer: server.value.trim() });
+        if (rv.tailscale.state === 'Running') { close(); toast('Connected to Tailscale'); render(); return; }
+        if (rv.tailscale.authUrl) {
+          go.hidden = true;
+          body.replaceChildren(h('p', {}, 'Open this link and sign in. On a phone, scan the code with the camera.'),
+            h('img', { class: 'qr', src: rv.authQr, alt: 'QR code for the Tailscale sign-in link' }),
+            h('p', {}, h('a', { href: rv.tailscale.authUrl, target: '_blank', rel: 'noopener noreferrer' }, rv.tailscale.authUrl)),
+            h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Waiting for you to sign in...'));
+          polling = true;
+          const poll = async () => {
+            if (!polling) return;
+            try {
+              const now = await api('GET', '/api/remote');
+              if (now.tailscale.state === 'Running') { polling = false; close(); toast('Connected to Tailscale'); render(); return; }
+            } catch (_) { /* try again */ }
+            setTimeout(poll, 3000);
+          };
+          setTimeout(poll, 3000);
+        }
+      } catch (e2) { err.show(e2); }
+    } },
+    choiceCards([{ value: 'link', title: 'Sign in with a link', text: 'Sign in with your Tailscale account in the browser or on your phone.', recommended: true },
+      { value: 'key', title: 'Use an auth key', text: 'For servers you set up for others, or many at once.' }], how, (v) => { how = v; keyBox.hidden = v !== 'key'; }),
+    keyBox,
+    h('details', {}, h('summary', {}, 'Use your own control server (Headscale)'),
+      field('Control server address', server, 'Leave empty to use Tailscale\'s own. Headscale is a free control server you can host yourself.')),
+    body, err, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'), go)),
+  ], { onClose: () => { polling = false; } });
+}
+
+async function remoteView() {
+  const [rv, pk] = await Promise.all([api('GET', '/api/remote'), api('GET', '/api/packages')]);
+  const err = errorBox();
+  const ts = rv.tailscale, tu = rv.tunnel;
+  const install = (name, title) => h('button', { class: 'primary', onclick: async () => {
+    try { const r = await api('POST', '/api/packages/install', { names: [name] }); await runJob(r.job, `Installing ${title}`); render(); } catch (e) { err.show(e); }
+  } }, `Install ${title}`);
+  const cost = (name) => {
+    const p = pk.packages.find((x) => x.name === name);
+    return p ? (p.memoryMb ? `About ${fmtMB(p.memoryMb)} of memory, ${fmtMB(p.diskMb)} of disk.` : `Uses memory only while it runs. ${fmtMB(p.diskMb)} of disk.`) : '';
+  };
+
+  // Tailscale: private access for your own devices
+  const tsCard = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Your devices, from anywhere (Tailscale)'));
+  if (!ts.installed) {
+    tsCard.append(h('p', {}, 'Tailscale joins this server, your laptop and your phone in a private network. You can open the panel and your sites from anywhere, and nothing is opened to the internet. Good for a server at home or in an office.'),
+      h('p', { class: 'small muted' }, 'Free for personal use; you sign in with Google, Microsoft, GitHub or an email address. ', cost('tailscale')),
+      install('tailscale', 'Tailscale'));
+  } else if (ts.state === 'Running') {
+    tsCard.append(h('p', {}, h('span', { class: 'badge good' }, 'Connected'), ' as ', h('strong', {}, ts.name || (ts.ips || [])[0] || 'this server'), ts.tailnet ? ` in ${ts.tailnet}` : ''));
+    if (rv.panelUrl) {
+      tsCard.append(h('div', { class: 'row', style: 'align-items:flex-start;gap:1.2rem' },
+        h('img', { class: 'qr', src: rv.panelQr, alt: 'QR code for the panel\'s Tailscale address' }),
+        h('div', { style: 'flex:1;min-width:14rem' }, h('p', {}, 'Open the panel from any of your devices that have Tailscale:'),
+          h('p', {}, h('span', { class: 'mono' }, rv.panelUrl), ' ', copyButton(rv.panelUrl)),
+          h('p', { class: 'small muted' }, 'On a phone, scan the code with the camera. Your sites answer on this address too.'))));
+    }
+    if (rv.tailscaleOnly) {
+      tsCard.append(h('div', { class: 'notice good' }, 'The panel only accepts connections through Tailscale, so it can\'t be reached from the internet.'),
+        h('button', { onclick: async () => {
+          try { await applyPanelAccess(false); toast('The panel can be reached from anywhere again'); render(); } catch (e) { err.show(e); }
+        } }, 'Allow the panel from anywhere again'));
+    } else {
+      tsCard.append(h('h3', {}, 'Hide the panel from the internet'),
+        h('p', { class: 'small' }, 'Then only your own devices with Tailscale can open the panel. Your sites stay public as they are.'),
+        rv.viaTailscale ? h('button', { onclick: async () => {
+          if (!(await confirmBox('Only allow the panel through Tailscale?', 'You\'ll need Tailscale on any device you use to manage this server. If something goes wrong, the old rules come back by themselves after 90 seconds.', 'Hide the panel'))) return;
+          try { await applyPanelAccess(true); toast('The panel is now hidden from the internet'); render(); } catch (e) { err.show(e); }
+        } }, 'Only allow the panel through Tailscale')
+          : h('p', { class: 'small muted' }, 'To turn this on, first open the panel through its Tailscale address above, so you can\'t lock yourself out.'));
+    }
+    tsCard.append(h('div', { class: 'actions' }, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+      if (!(await confirmBox('Disconnect from Tailscale?', 'Your devices won\'t reach this server through Tailscale until you connect again.', 'Disconnect', true))) return;
+      try { await api('POST', '/api/remote/tailscale/logout', {}); toast('Disconnected'); render(); } catch (e) { err.show(e); }
+    } }, 'Disconnect')));
+  } else {
+    tsCard.append(h('p', {}, h('span', { class: 'badge warn' }, 'Not connected'), ' Sign in to add this server to your Tailscale network.'),
+      (ts.problems || []).length ? h('p', { class: 'small muted' }, ts.problems.join(' ')) : null,
+      h('button', { class: 'primary', onclick: () => tailscaleConnect() }, 'Connect'));
+  }
+
+  // Cloudflare Tunnel: public sites without opening ports
+  const cfCard = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Sites online without opening ports (Cloudflare Tunnel)'));
+  if (!tu.installed) {
+    cfCard.append(h('p', {}, 'Put your sites on the internet from a home PC or an office network: no router settings, no fixed IP address. Visitors reach Cloudflare, which passes them through a connection this server opens itself.'),
+      h('p', { class: 'small muted' }, 'Share links need no account. Your own domain needs a free Cloudflare account. ', cost('cloudflared')),
+      install('cloudflared', 'Cloudflare Tunnel'));
+  } else {
+    cfCard.append(h('h3', {}, 'Share links'),
+      h('p', { class: 'small' }, 'A temporary public address for one site, to show someone your work. Make one from the site\'s page. Links stop after 24 hours.'),
+      rv.shares.length ? h('table', {}, h('tbody', {}, rv.shares.map((s) => h('tr', {}, h('td', {}, h('a', { href: `#/site/${s.siteId}` }, s.domain)),
+        h('td', {}, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', class: 'mono' }, s.url.replace('https://', ''))),
+        h('td', {}, copyButton(s.url), ' ', h('button', { class: 'link', onclick: async () => { try { await api('DELETE', `/api/sites/${s.siteId}/share`); render(); } catch (e) { err.show(e); } } }, 'Stop'))))))
+        : h('p', { class: 'muted small' }, 'No share links right now.'));
+
+    cfCard.append(h('h3', {}, 'Your own domain'));
+    if (tu.configured) {
+      cfCard.append(h('p', {}, tu.connected ? h('span', { class: 'badge good' }, 'Connected') : tu.running ? h('span', { class: 'badge warn' }, 'Connecting') : h('span', { class: 'badge bad' }, 'Not running'),
+        ' ', h('span', { class: 'small muted' }, `Tunnel ${tu.tunnelId}`)),
+        !tu.connected && tu.log ? h('details', {}, h('summary', {}, 'Why isn\'t it connected?'), h('div', { class: 'log' }, tu.log),
+          h('p', { class: 'small' }, 'Check that the token is right and the tunnel still exists in Cloudflare.')) : null,
+        h('p', { class: 'small' }, 'In Cloudflare, add a public hostname to the tunnel for each site (Cloudflare may call it a published application route):'),
+        rv.sites.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Hostname'), h('th', {}, 'Service'), h('th', {}, 'URL'))),
+          h('tbody', {}, rv.sites.map((d) => h('tr', {}, h('td', { class: 'mono' }, d), h('td', {}, 'HTTP'), h('td', { class: 'mono' }, 'localhost:80')))))
+          : h('p', { class: 'muted small' }, 'Add a site first.'),
+        h('p', { class: 'small muted' }, 'Cloudflare gives visitors a certificate, so these sites don\'t need one from Let\'s Encrypt.'),
+        h('div', { class: 'actions' }, h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => {
+          if (!(await confirmBox('Turn off the tunnel?', 'Sites served through it stop answering until you set it up again.', 'Turn off', true))) return;
+          try { await api('DELETE', '/api/remote/tunnel'); toast('Tunnel turned off'); render(); } catch (e) { err.show(e); }
+        } }, 'Turn off the tunnel')));
+    } else {
+      const token = h('textarea', { rows: 3, placeholder: 'Paste the install command or just the token', autocomplete: 'off', spellcheck: 'false' });
+      cfCard.append(h('ol', { class: 'small' },
+        h('li', {}, 'Your domain must use Cloudflare for its DNS (free). Sign in at ', h('a', { href: 'https://dash.cloudflare.com', target: '_blank', rel: 'noopener noreferrer' }, 'dash.cloudflare.com'), '.'),
+        h('li', {}, 'Open Zero Trust, then Networks, then Tunnels, and create a tunnel of type Cloudflared. Give it any name.'),
+        h('li', {}, 'Cloudflare shows an install command with a long token at the end. Copy it and paste it below.'),
+        h('li', {}, 'Then add a public hostname for each site: the site\'s domain, service HTTP, URL localhost:80.')),
+        h('form', { onsubmit: async (e) => {
+          e.preventDefault(); err.show(null);
+          try {
+            const r = await api('PUT', '/api/remote/tunnel', { token: token.value });
+            toast(r.tunnel.connected ? 'Tunnel connected' : 'Tunnel saved; still connecting'); render();
+          } catch (e2) { err.show(e2); }
+        } }, field('Tunnel token', token, 'It\'s kept in a file only the system can read, never in the activity log.'),
+        h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Connect the tunnel'))));
+    }
+  }
+  return h('div', {}, pageTop('Remote access', 'Reach this server from anywhere, even at home behind a router, without opening ports.'), err, tsCard, cfCard);
+}
+
+// shareCard shows a site's temporary public link, loading after the page.
+function shareCard(site, manage) {
+  const admin = state.me.role === 'owner' || state.me.role === 'admin';
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Share link'));
+  const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));
+  card.append(body);
+  const err = errorBox();
+  const draw = (sh) => {
+    if (!sh.available) {
+      if (!admin) { card.remove(); return; }
+      body.replaceChildren(h('p', { class: 'small' }, 'To make a temporary public link to this site, install Cloudflare Tunnel on the ', h('a', { href: '#/remote' }, 'Remote access'), ' page.'));
+      return;
+    }
+    if (sh.url) {
+      body.replaceChildren(h('div', { class: 'row', style: 'align-items:flex-start;gap:1.2rem' },
+        h('img', { class: 'qr', src: sh.qr, alt: 'QR code for the share link' }),
+        h('div', { style: 'flex:1;min-width:14rem' },
+          h('p', {}, h('a', { href: sh.url, target: '_blank', rel: 'noopener noreferrer', class: 'mono' }, sh.url), ' ', copyButton(sh.url)),
+          h('p', { class: 'small muted' }, 'Anyone with this link can open the site until you stop sharing, or for 24 hours. On a phone, scan the code.'),
+          manage ? h('button', { onclick: async () => { try { draw(await api('DELETE', `/api/sites/${site.id}/share`)); toast('Stopped sharing'); } catch (e) { err.show(e); } } }, 'Stop sharing') : null)), err);
+      return;
+    }
+    if (!manage) { card.remove(); return; }
+    body.replaceChildren(h('p', { class: 'small' }, 'Make a temporary public address for this site, to show someone, even if this server is at home behind a router. No account needed.'),
+      h('p', { class: 'small muted' }, 'Apps that send visitors to their own address, such as WordPress, may jump to the real domain instead.'),
+      h('button', { class: 'primary', onclick: async () => { err.show(null); try { draw(await api('POST', `/api/sites/${site.id}/share`, {})); } catch (e) { err.show(e); } } }, 'Make a share link'), err);
+  };
+  api('GET', `/api/sites/${site.id}/share`).then(draw).catch(() => card.remove());
+  return card;
 }
 
 // ---------------------------------------------------------------- doctor and activity
@@ -719,7 +904,10 @@ async function doctorView() {
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', login: 'Signed in',
+  'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
+  'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
+  'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',
   'pkg.install': 'Installed', 'pkg.remove': 'Removed',
   'setup.begin': 'Started setup', 'setup.finish': 'Finished setup', 'setup.owner': 'Created the owner account', 'setup.preset': 'Picked a starting set',
   'site.create': 'Added a site', 'site.delete': 'Moved a site to the bin', 'site.purge': 'Deleted a site for good',

@@ -89,6 +89,17 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		add(Check{ID: "reboot", Level: "warn", Title: "A restart is needed to finish security updates",
 			Fix: "Restart the server at a quiet time."})
 	}
+	if si.Packages["cloudflared"] {
+		if tu, err := s.tunnelStatus(ctx); err == nil && tu.Configured {
+			if tu.Connected {
+				add(Check{ID: "tunnel", Level: "ok", Title: "Cloudflare Tunnel connected"})
+			} else {
+				add(Check{ID: "tunnel", Level: "warn", Title: "The Cloudflare Tunnel isn't connected",
+					Detail: "Sites served through it can't be reached.",
+					Fix:    "Open Remote access to see why. Check that the tunnel still exists in Cloudflare and the token is right."})
+			}
+		}
+	}
 	var setupDone bool
 	var sites []*store.Site
 	var plans map[string]*store.BackupPlan

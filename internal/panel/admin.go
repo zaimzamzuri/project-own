@@ -387,7 +387,11 @@ func (s *Server) listPackages(r *http.Request, p *principal) (any, error) {
 	if partial == nil {
 		partial = map[string]bool{}
 	}
-	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "memTotalMb": si.MemTotalMB,
+	usingAlt := si.UsingAlt
+	if usingAlt == nil {
+		usingAlt = map[string]string{}
+	}
+	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "usingAlt": usingAlt, "memTotalMb": si.MemTotalMB,
 		"memAvailMb": si.MemAvailMB, "diskFreeMb": si.DiskFreeMB, "estimatedMb": used}, nil
 }
 
@@ -441,6 +445,11 @@ func (s *Server) removePackage(r *http.Request, p *principal) (any, error) {
 	}
 	if why := s.stillNeeded(a.Name); why != "" {
 		return nil, errf(http.StatusConflict, why)
+	}
+	if a.Name == "tailscale" {
+		if why := s.tailscaleNeeded(r); why != "" {
+			return nil, errf(http.StatusConflict, why)
+		}
 	}
 	j := s.startJob("Remove "+a.Name, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "pkg.remove", map[string]string{"name": a.Name})

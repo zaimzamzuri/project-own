@@ -34,7 +34,8 @@ type SystemInfo struct {
 	Load1        float64           `json:"load1"`
 	IPs          []string          `json:"ips"`
 	Packages     map[string]bool   `json:"packages"`
-	Partial      map[string]bool   `json:"partial,omitempty"` // main part there, the rest missing
+	Partial      map[string]bool   `json:"partial,omitempty"`  // main part there, the rest missing
+	UsingAlt     map[string]string `json:"usingAlt,omitempty"` // package -> the stand-in installed, e.g. valkey -> Redis
 	Services     map[string]string `json:"services"`
 	Virt         string            `json:"virt"`
 	RebootNeeded bool              `json:"rebootNeeded"`
@@ -118,8 +119,16 @@ func ReadSystemInfo(ctx context.Context) SystemInfo {
 			}
 			si.Partial[p.Name] = true
 		}
+		services := p.Services
+		if len(p.Alt) > 0 && !allInstalled(ctx, p.Apt) && allInstalled(ctx, p.Alt) {
+			services = p.AltServices
+			if si.UsingAlt == nil {
+				si.UsingAlt = map[string]string{}
+			}
+			si.UsingAlt[p.Name] = p.AltTitle
+		}
 		if si.Packages[p.Name] {
-			for _, s := range p.Services {
+			for _, s := range services {
 				r, _ := sysx.Run(ctx, 10*time.Second, nil, "systemctl", "is-active", s)
 				si.Services[s] = strings.TrimSpace(r.Output)
 			}

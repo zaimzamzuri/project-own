@@ -1,0 +1,52 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build and publish a release. Tags with a dash
+# (v0.2.0-rc.1) are marked as pre-releases, which the installer skips.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=$version" -o dist/own-linux-$arch ./cmd/own
+          done
+          cp install/install.sh dist/install.sh
+          cd dist && sha256sum own-linux-amd64 own-linux-arm64 install.sh > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $pre \
+            --title "Project OWN ${GITHUB_REF_NAME}"
+
+  pages:
+    needs: release
+    if: ${{ !github.event.repository.private && !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

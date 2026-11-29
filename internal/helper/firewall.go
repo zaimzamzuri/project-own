@@ -31,7 +31,7 @@ const (
 type FirewallRules struct {
 	Ports      []string `json:"ports"`      // "80/tcp", "443/udp", "25565/tcp"
 	PanelPort  int      `json:"panelPort"`  // 8443
-	PanelFrom  []string `json:"panelFrom"`  // empty: anyone; else IPs or CIDRs
+	PanelFrom  []string `json:"panelFrom"`  // empty: anyone; else IPs, CIDRs or "tailscale"
 	AutoRevert bool     `json:"autoRevert"` // undo in 90 s unless confirmed
 }
 
@@ -137,6 +137,8 @@ table inet ` + fwTable + ` {
 {{- end}}
 {{- if .PanelOpen}}
     tcp dport {{.PanelPort}} accept comment "panel"
+{{- else}}
+    iifname "tailscale0" tcp dport {{.PanelPort}} accept comment "panel over Tailscale (your own devices)"
 {{- end}}
   }
 }
@@ -153,6 +155,9 @@ func RenderFirewall(r FirewallRules, ssh []int) ([]byte, error) {
 	}
 	var v4, v6 []string
 	for _, f := range r.PanelFrom {
+		if f == "tailscale" { // covered by the tailscale0 rule
+			continue
+		}
 		if ip := net.ParseIP(f); ip != nil {
 			if ip.To4() != nil {
 				v4 = append(v4, ip.String())

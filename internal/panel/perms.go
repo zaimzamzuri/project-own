@@ -56,10 +56,32 @@ func ipAllowed(ip string, allow []string) bool {
 		return false
 	}
 	for _, a := range allow {
+		if a == "tailscale" && isTailscaleIP(addr) {
+			return true
+		}
 		if x := net.ParseIP(a); x != nil && x.Equal(addr) {
 			return true
 		}
 		if _, n, err := net.ParseCIDR(a); err == nil && n.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// Tailscale gives devices addresses in these ranges.
+var tailscaleNets = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"} {
+		_, n, _ := net.ParseCIDR(c)
+		out = append(out, n)
+	}
+	return out
+}()
+
+func isTailscaleIP(ip net.IP) bool {
+	for _, n := range tailscaleNets {
+		if n.Contains(ip) {
 			return true
 		}
 	}

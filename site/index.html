@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project OWN</title>
+<meta name="description" content="A free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites, in one line.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f4; --text: #1b1f24; --muted: #5d6673;
+  --border: #dde1e6; --accent: #0f766e; --accent-text: #ffffff; --accent-soft: #e3f4f2;
+  --warn: #9a6700; --warn-soft: #fff4d6; --code-bg: #0d1117; --code-text: #e6edf3;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --surface: #191d22; --surface-2: #20252b; --text: #e8eaed; --muted: #9aa3ad;
+    --border: #2d333a; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
+    --warn: #e3b341; --warn-soft: #33290f; --code-bg: #0b0e12; --code-text: #e6edf3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #191d22; --surface-2: #20252b; --text: #e8eaed; --muted: #9aa3ad;
+  --border: #2d333a; --accent: #2dbfaf; --accent-text: #06201d; --accent-soft: #123532;
+  --warn: #e3b341; --warn-soft: #33290f; --code-bg: #0b0e12; --code-text: #e6edf3;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 18px 0; }
+.brand { display: flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.05rem; color: var(--text); text-decoration: none; }
+.brand img { width: 28px; height: 28px; }
+nav.links { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: .95rem; }
+nav.links a { color: var(--muted); text-decoration: none; }
+nav.links a:hover { color: var(--text); }
+.hero { padding: 56px 0 40px; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 1rem; max-width: 16ch; }
+.hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 44rem; margin: 0 0 1.8rem; }
+.install { background: var(--code-bg); color: var(--code-text); border-radius: 12px; padding: 14px 14px 14px 18px; display: flex; align-items: center; gap: 12px; max-width: 46rem; }
+.install code { font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-x: auto; white-space: nowrap; flex: 1; scrollbar-width: thin; }
+.install code .prompt { color: #7d8590; user-select: none; }
+button.copy { flex: none; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: .9rem; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+button.copy:focus-visible { outline: 2px solid var(--code-text); outline-offset: 2px; }
+.note { font-size: .92rem; color: var(--muted); margin: .9rem 0 0; max-width: 46rem; }
+.beta { display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .04em; padding: .15rem .55rem; border-radius: 999px; background: var(--warn-soft); color: var(--warn); margin-bottom: 1rem; }
+section { padding: 36px 0; }
+section h2 { font-size: 1.55rem; letter-spacing: -.01em; margin: 0 0 .4rem; }
+section > .wrap > p.sub { color: var(--muted); margin: 0 0 1.6rem; max-width: 44rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+.card h3 { font-size: 1.02rem; margin: 0 0 .35rem; }
+.card p { margin: 0; color: var(--muted); font-size: .95rem; }
+.who .card h3 { color: var(--accent); }
+ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+ol.steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+ol.steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .9rem; margin-bottom: .5rem; }
+ol.steps strong { display: block; margin-bottom: .2rem; }
+ol.steps span { color: var(--muted); font-size: .95rem; }
+ul.principles { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+ul.principles li { padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+ul.principles strong { display: block; }
+ul.principles span { color: var(--muted); font-size: .94rem; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
+.two ul { margin: .4rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+.two li { margin: .2rem 0; }
+footer { border-top: 1px solid var(--border); padding: 26px 0 40px; color: var(--muted); font-size: .92rem; }
+footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  nav.links { display: none; }
+  .hero { padding-top: 28px; }
+  .install { flex-direction: column; align-items: stretch; }
+  button.copy { align-self: flex-end; }
+}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="icon.svg" alt="">Project OWN</a>
+  <nav class="links" aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#who">Who it's for</a>
+    <a href="#principles">Principles</a>
+    <a href="https://github.com/zaimzamzuri/project-own">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<div class="wrap hero">
+  <span class="beta">EARLY BETA</span>
+  <h1>Own your whole stack, in one line.</h1>
+  <p class="lead">A free, open-source control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites. Then a step-by-step panel walks you through the rest.</p>
+  <div class="install">
+    <code id="cmd"><span class="prompt">$ </span>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code>
+    <button class="copy" type="button" id="copy">Copy</button>
+  </div>
+  <p class="note">For Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64. No curl? Run <code>apt install curl</code> first. This is an early version: try it on a spare machine before you trust it with real sites.</p>
+</div>
+
+<section>
+  <div class="wrap">
+    <h2>From a blank server to a live site</h2>
+    <p class="sub">No config files, no copying commands from forums. Each step says what happens and what to do next.</p>
+    <ol class="steps">
+      <li><strong>Run one line</strong><span>The installer checks the server, installs only the panel and prints a one-time link.</span></li>
+      <li><strong>Open the link</strong><span>Create your account and turn on two-factor sign-in with your phone.</span></li>
+      <li><strong>Pick a starting set</strong><span>WordPress, Laravel, static sites or the bare minimum, with the memory each one needs shown up front.</span></li>
+      <li><strong>Add your site</strong><span>Type the domain. It gets its own space, PHP, database if you want, and a free certificate.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What it does today</h2>
+    <p class="sub">Small enough for a 1 GB server, and nothing runs that you didn't pick.</p>
+    <div class="grid">
+      <div class="card"><h3>Only what you choose</h3><p>OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, a Valkey cache and backups. Each card shows its measured memory and disk use before you install it.</p></div>
+      <div class="card"><h3>Sites kept apart</h3><p>Each site has its own Linux user and folder, and its PHP runs as that user. A deleted site waits in a bin for 7 days.</p></div>
+      <div class="card"><h3>Free certificates</h3><p>Let's Encrypt certificates for every site, renewed by themselves.</p></div>
+      <div class="card"><h3>Backups with easy restore</h3><p>Encrypted snapshots on a schedule. A restore takes a safety snapshot first and puts the site back by itself if it breaks.</p></div>
+      <div class="card"><h3>Reach it from anywhere</h3><p>Tailscale for your own devices, Cloudflare Tunnel for public sites from home without opening ports, and share links with a QR code for your phone.</p></div>
+      <div class="card"><h3>A firewall that can't lock you out</h3><p>Everything is closed except what you use. If a change cuts you off, it undoes itself after 90 seconds.</p></div>
+      <div class="card"><h3>Teams and an API</h3><p>Owners, admins and members with access to chosen sites. Everything the panel does is in a JSON API with limited tokens.</p></div>
+      <div class="card"><h3>Doctor and activity log</h3><p>A check-up of the server with the fix for each problem, and a record of who did what.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="who" class="who">
+  <div class="wrap">
+    <h2>Who it's for</h2>
+    <p class="sub">Anyone who wants to host their own things, without paying for a panel or becoming a Linux expert first.</p>
+    <div class="grid">
+      <div class="card"><h3>An old PC or laptop at home</h3><p>Give spare hardware a second life as a web server. Remote access works behind a home router, with no port forwarding.</p></div>
+      <div class="card"><h3>Offices and IT departments</h3><p>Host internal sites and tools on your own machines, keep the panel off the internet, and give each team access to only its sites.</p></div>
+      <div class="card"><h3>Developers on cheap servers</h3><p>A small VPS, a fast stack and a clean API, without a monthly licence for the panel itself.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="principles">
+  <div class="wrap">
+    <h2>Principles</h2>
+    <p class="sub">The mission: help people host anything, as easily, efficiently and freely as possible.</p>
+    <ul class="principles">
+      <li><strong>Free forever, every feature</strong><span>No paid tier, no licence keys.</span></li>
+      <li><strong>Open source, and it stays open</strong><span>AGPL-3.0, so improvements come back to everyone.</span></li>
+      <li><strong>Yours, not ours</strong><span>No account, no tracking, no phoning home.</span></li>
+      <li><strong>No lock-in</strong><span>Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.</span></li>
+      <li><strong>Built for cheap servers</strong><span>Small, and nothing runs that you didn't pick.</span></li>
+      <li><strong>Guided, not overwhelming</strong><span>One step at a time, in plain words.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Where it is now</h2>
+    <p class="sub">Honest status, so you know what you're getting.</p>
+    <div class="two">
+      <div class="card"><h3>Working and tested</h3><ul>
+        <li>Install, setup wizard and two-factor sign-in</li>
+        <li>PHP and static sites, databases, certificates</li>
+        <li>Backups and restore, firewall, people and API</li>
+        <li>Tailscale, Cloudflare Tunnel and share links</li>
+      </ul></div>
+      <div class="card"><h3>Not done yet</h3><ul>
+        <li>Node.js, Python and Docker apps</li>
+        <li>SFTP accounts and backups to other places</li>
+        <li>Moving sites in from cPanel, an app catalogue</li>
+        <li>An outside security review and signed releases</li>
+      </ul></div>
+    </div>
+    <p class="note">Found a problem or want to help? Everything happens on <a href="https://github.com/zaimzamzuri/project-own">GitHub</a>. Security problems: please report them privately, as described in the security policy there.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN is free software under the GNU AGPL-3.0.</span>
+    <span>This page has no tracking and no cookies.</span>
+  </div>
+</footer>
+
+<script>
+document.getElementById('copy').addEventListener('click', async function () {
+  var text = 'curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash';
+  var btn = this;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+  catch (e) { var r = document.createRange(); r.selectNodeContents(document.getElementById('cmd')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; }
+  setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+});
+</script>
+</body>
+</html>

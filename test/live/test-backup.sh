@@ -49,7 +49,7 @@ own helper-run backup.list "{\"site\":$A}" >/tmp/o 2>&1 && ok "list backups" || 
 check "list shows manual and safety kinds" "grep -q '\"kind\": \"manual\"' /tmp/o && grep -q '\"kind\": \"safety\"' /tmp/o"
 own helper-run backup.restore "{\"site\":$A,\"snapshot\":\"../../etc\",\"what\":\"all\",\"check\":false}" >/tmp/o 2>&1 && bad "bad snapshot accepted" || ok "bad snapshot id refused"
 # retention: 3 more regular backups, keep the last 2; safety snapshots must survive and not count
-for i in 1 2 3; do own helper-run backup.run "{\"site\":$A,\"databases\":[\"shop_db\"]}" >/dev/null 2>&1; done
+for _ in 1 2 3; do own helper-run backup.run "{\"site\":$A,\"databases\":[\"shop_db\"]}" >/dev/null 2>&1; done
 own helper-run backup.forget "{\"site\":$A,\"keepLast\":2}" >/tmp/o 2>&1 && ok "retention ran" || { bad "forget"; tail /tmp/o; }
 own helper-run backup.list "{\"site\":$A}" >/tmp/l 2>&1
 REG=$(grep -c '"kind": "manual"' /tmp/l); SAF=$(grep -c '"kind": "safety"' /tmp/l)

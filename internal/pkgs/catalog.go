@@ -14,13 +14,18 @@ type Package struct {
 	Name     string   `json:"name"`
 	Title    string   `json:"title"`
 	Purpose  string   `json:"purpose"`
-	Group    string   `json:"group"` // web, php, database, cache, backup
+	Group    string   `json:"group"` // web, php, database, cache, backup, access
 	Apt      []string `json:"-"`
 	Optional []string `json:"-"` // installed only if the repository has them
-	Repo     string   `json:"repo,omitempty"`
-	Services []string `json:"services,omitempty"`
-	Ports    []string `json:"ports,omitempty"`
-	Requires []string `json:"requires,omitempty"`
+	// Alt and AltServices stand in for Apt and Services on systems that
+	// don't package Apt[0] yet, such as Redis where there's no Valkey.
+	Alt         []string `json:"-"`
+	AltServices []string `json:"-"`
+	AltTitle    string   `json:"altTitle,omitempty"`
+	Repo        string   `json:"repo,omitempty"`
+	Services    []string `json:"services,omitempty"`
+	Ports       []string `json:"ports,omitempty"`
+	Requires    []string `json:"requires,omitempty"`
 	// Idle memory and disk after install, measured on Debian 13 (x86-64) in
 	// the end-to-end test (2026-11-29, 16 cores). Small servers run fewer
 	// web server workers and a smaller database buffer, so they use less.
@@ -63,7 +68,26 @@ var catalog = map[string]*Package{
 		Purpose:  "In-memory cache and queues (the open-source fork of Redis). Speeds up WordPress and Laravel.",
 		Apt:      []string{"valkey-server"},
 		Services: []string{"valkey-server"},
+		// Debian 12 and Ubuntu 22.04/24.04 don't package Valkey; Redis
+		// speaks the same protocol, so apps can't tell the difference.
+		Alt: []string{"redis-server"}, AltServices: []string{"redis-server"}, AltTitle: "Redis",
 		MemoryMB: 15, DiskMB: 10,
+	},
+	"tailscale": {
+		Name: "tailscale", Title: "Tailscale", Group: "access",
+		Purpose:  "Reach this server and its panel from your own laptop and phone, from anywhere, without opening ports. Free for personal use.",
+		Apt:      []string{"tailscale"},
+		Repo:     "tailscale",
+		Services: []string{"tailscaled"},
+		Ports:    []string{"41641/udp"}, // direct connections; it works without, just slower
+		MemoryMB: 30, DiskMB: 50,
+	},
+	"cloudflared": {
+		Name: "cloudflared", Title: "Cloudflare Tunnel", Group: "access",
+		Purpose:  "Put sites online from a home PC or an office network, without opening ports or a fixed IP address. Runs only while a tunnel or share link is on.",
+		Apt:      []string{"cloudflared"},
+		Repo:     "cloudflare",
+		MemoryMB: 0, DiskMB: 40,
 	},
 }
 
@@ -97,7 +121,7 @@ func All() []*Package {
 	for _, p := range catalog {
 		out = append(out, p)
 	}
-	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4}
+	order := map[string]int{"web": 0, "php": 1, "database": 2, "cache": 3, "backup": 4, "access": 5}
 	sort.Slice(out, func(i, j int) bool {
 		if order[out[i].Group] != order[out[j].Group] {
 			return order[out[i].Group] < order[out[j].Group]

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +23,9 @@ import (
 
 // fakeHelper stands in for the privileged helper and records every call.
 type fakeHelper struct {
-	mu    sync.Mutex
-	calls []string
+	mu     sync.Mutex
+	calls  []string
+	shares []helper.Share
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -41,6 +43,28 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = map[string]string{"trash": "/srv/own/trash/x"}
 	case "firewall.status":
 		res = map[string]any{"active": true, "sshPorts": []int{22}}
+	case "tailscale.status", "tailscale.up":
+		res = helper.TailscaleStatus{Installed: true, State: "Running", IPs: []string{"100.101.102.103", "fd7a:115c:a1e0::1"}, Name: "own.tail1234.ts.net"}
+	case "tunnel.status":
+		f.mu.Lock()
+		shares := append([]helper.Share{}, f.shares...)
+		f.mu.Unlock()
+		res = helper.TunnelStatus{Installed: true, Shares: shares}
+	case "tunnel.set":
+		res = helper.TunnelStatus{Installed: true, Configured: true, TunnelID: "6ff42ae2-765d-4adf-8112-31c55c1551ef"}
+	case "share.start":
+		var a struct{ Site string }
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		sh := helper.Share{Site: a.Site, URL: "https://quick-test-link.trycloudflare.com"}
+		f.mu.Lock()
+		f.shares = append(f.shares, sh)
+		f.mu.Unlock()
+		res = sh
+	case "share.stop":
+		f.mu.Lock()
+		f.shares = nil
+		f.mu.Unlock()
 	}
 	b, _ := json.Marshal(res)
 	return helper.Response{OK: true, Result: b, Log: action + " ok\n"}, nil
@@ -350,5 +374,144 @@ func TestPackagesStillNeeded(t *testing.T) {
 	waitJob(t, owner, out["job"].(string))
 	if !fh.saw("pkg.remove") {
 		t.Error("an unused PHP version wasn't removed")
+	}
+}
+
+func TestSessionsSurviveRestart(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	owner.must("GET", "/api/me", nil, 200)
+	s.sessions.flush()
+
+	// a second panel on the same data, as after a restart or upgrade
+	s2, err := New(Config{DataDir: s.cfg.DataDir, Listen: ":8443", Helper: fh, Version: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts2 := httptest.NewServer(s2.Handler())
+	defer ts2.Close()
+	owner.base = ts2.URL
+	if me := owner.must("GET", "/api/me", nil, 200); me["username"] != "boss" {
+		t.Fatalf("me after restart = %v", me)
+	}
+	// the CSRF token still works for changes
+	owner.must("POST", "/api/setup/preset", map[string]string{"preset": "minimal"}, 200)
+
+	// the file holds hashes, never the cookie itself
+	raw, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "sessions.json"))
+	u, _ := url.Parse(ts.URL)
+	for _, c := range owner.hc.Jar.Cookies(u) {
+		if c.Name == sessionCookie && strings.Contains(string(raw), c.Value) {
+			t.Fatal("sessions.json contains a raw session cookie")
+		}
+	}
+	if fi, _ := os.Stat(filepath.Join(s.cfg.DataDir, "sessions.json")); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("sessions.json mode = %v", fi.Mode().Perm())
+	}
+
+	// signing out is remembered too: replay the old cookie after a restart
+	var old *http.Cookie
+	for _, c := range owner.hc.Jar.Cookies(u) {
+		if c.Name == sessionCookie {
+			old = c
+		}
+	}
+	if old == nil {
+		t.Fatal("no session cookie")
+	}
+	owner.must("POST", "/api/logout", nil, 200)
+	s3, _ := New(Config{DataDir: s.cfg.DataDir, Listen: ":8443", Helper: fh, Version: "test"})
+	ts3 := httptest.NewServer(s3.Handler())
+	defer ts3.Close()
+	req, _ := http.NewRequest("GET", ts3.URL+"/api/me", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: old.Value})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("a signed-out session came back after a restart: %d", resp.StatusCode)
+	}
+}
+
+func TestSessionsExpireOnDisk(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sessions.json")
+	ss := newSessionStore(path)
+	cookie, _ := ss.create("u1", "1.2.3.4", false)
+	ss.mu.Lock()
+	for _, s := range ss.m {
+		s.seen = time.Now().Add(-3 * time.Hour)
+	}
+	ss.saveLocked() // expired sessions are dropped on save
+	ss.mu.Unlock()
+	if again := newSessionStore(path); again.get(cookie) != nil {
+		t.Fatal("an idle-expired session came back after a restart")
+	}
+}
+
+func TestRemoteAccess(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	rv := owner.must("GET", "/api/remote", nil, 200)
+	if rv["panelUrl"] != "https://100.101.102.103:8443" || !strings.HasPrefix(rv["panelQr"].(string), "data:image/png") || rv["viaTailscale"] != false {
+		t.Fatalf("remote view = %v", rv)
+	}
+	// limiting the panel to Tailscale from outside Tailscale would lock the owner out
+	owner.must("PUT", "/api/remote/panel-access", map[string]bool{"tailscaleOnly": true}, 409)
+	owner.must("PUT", "/api/remote/panel-access", map[string]bool{"tailscaleOnly": false}, 200)
+	owner.must("POST", "/api/remote/tailscale", map[string]string{"authKey": "tskey-auth-abc123-0123456789"}, 200)
+	owner.must("POST", "/api/remote/tailscale/logout", nil, 200)
+
+	// the tunnel token is never written to the activity log
+	token := "eyJhIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJ0IjoiNmZmNDJhZTItNzY1ZC00YWRmLTgxMTItMzFjNTVjMTU1MWVmIiwicyI6ImMyVmpjbVYwIn0="
+	owner.must("PUT", "/api/remote/tunnel", map[string]string{"token": token}, 200)
+	for _, e := range s.audit.Recent(50) {
+		if strings.Contains(e.Target+e.Detail, token[:20]) {
+			t.Fatal("tunnel token leaked into the activity log")
+		}
+	}
+	if !fh.saw("tunnel.set") {
+		t.Error("helper never asked to set the tunnel")
+	}
+	owner.must("DELETE", "/api/remote/tunnel", nil, 200)
+
+	// share links: manage level can start one, view level can only look
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "share.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	owner.must("POST", "/api/users", map[string]any{"username": "watcher", "password": "watcher password 123", "role": "member",
+		"sites": map[string]string{id: "view"}}, 200)
+	mem := newClient(t, ts.URL)
+	lo := mem.must("POST", "/api/login", map[string]string{"username": "watcher", "password": "watcher password 123"}, 200)
+	mem.csrf = lo["csrf"].(string)
+	mem.must("POST", "/api/sites/"+id+"/share", nil, 403)
+	mem.must("GET", "/api/remote", nil, 403)
+	mem.must("PUT", "/api/remote/tunnel", map[string]string{"token": token}, 403)
+	if sh := mem.must("GET", "/api/sites/"+id+"/share", nil, 200); sh["available"] != true || sh["url"] != nil {
+		t.Fatalf("share before start = %v", sh)
+	}
+	sh := owner.must("POST", "/api/sites/"+id+"/share", nil, 200)
+	if sh["url"] != "https://quick-test-link.trycloudflare.com" || !strings.HasPrefix(sh["qr"].(string), "data:image/png") {
+		t.Fatalf("share = %v", sh)
+	}
+	if got := mem.must("GET", "/api/sites/"+id+"/share", nil, 200); got["url"] != sh["url"] {
+		t.Fatalf("member doesn't see the share: %v", got)
+	}
+	rv = owner.must("GET", "/api/remote", nil, 200)
+	if shares := rv["shares"].([]any); len(shares) != 1 || shares[0].(map[string]any)["domain"] != "share.example.com" {
+		t.Fatalf("remote shares = %v", rv["shares"])
+	}
+	owner.must("DELETE", "/api/sites/"+id+"/share", nil, 200)
+	if got := owner.must("GET", "/api/sites/"+id+"/share", nil, 200); got["url"] != nil {
+		t.Fatalf("share still there after stop: %v", got)
+	}
+}
+
+func TestTailscaleAllowlist(t *testing.T) {
+	if !ipAllowed("100.101.102.103", []string{"tailscale"}) || !ipAllowed("fd7a:115c:a1e0::5", []string{"tailscale"}) {
+		t.Error("Tailscale address not allowed")
+	}
+	if ipAllowed("203.0.113.9", []string{"tailscale"}) || ipAllowed("100.128.0.1", []string{"tailscale"}) {
+		t.Error("non-Tailscale address allowed")
 	}
 }

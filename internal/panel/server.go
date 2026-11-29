@@ -78,7 +78,7 @@ func New(cfg Config) (*Server, error) {
 		store:    st,
 		audit:    store.NewAudit(filepath.Join(cfg.DataDir, "audit.log")),
 		helper:   cfg.Helper,
-		sessions: newSessionStore(),
+		sessions: newSessionStore(filepath.Join(cfg.DataDir, "sessions.json")),
 		limiter:  newLoginLimiter(),
 		jobs:     newJobStore(),
 		setups:   map[string]time.Time{},
@@ -113,6 +113,19 @@ func (s *Server) Run(ctx context.Context) error {
 		go func() { errs <- s.serveCLI(ctx) }()
 	}
 	go s.scheduler(ctx)
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.sessions.flush()
+			}
+		}
+	}()
+	defer s.sessions.flush()
 	log.Printf("Project OWN panel %s listening on https://%s", s.cfg.Version, s.cfg.Listen)
 	select {
 	case <-ctx.Done():
