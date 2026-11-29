@@ -225,6 +225,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/apps", s.h(s.installApp))
 	m.HandleFunc("DELETE /api/apps/{id}", s.h(s.removeApp))
 	m.HandleFunc("POST /api/apps/{id}/update", s.h(s.updateApp))
+	m.HandleFunc("POST /api/apps/{id}/command", s.h(s.gameCommand))
 	m.HandleFunc("GET /api/apps/{id}/logs", s.h(s.appLogs))
 	m.HandleFunc("GET /api/security", s.h(s.getSecurity))
 	m.HandleFunc("POST /api/security/unban", s.h(s.unban))

@@ -45,6 +45,9 @@ type installedApp struct {
 	After     string           `json:"after"`
 	CreatedAt time.Time        `json:"createdAt"`
 	Status    helper.AppStatus `json:"status"`
+	// Game servers: the public port players connect to, such as 25565/tcp.
+	Public  string `json:"public,omitempty"`
+	Console bool   `json:"console,omitempty"`
 }
 
 func (s *Server) sysInfo(ctx context.Context) helper.SystemInfo {
@@ -104,7 +107,8 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 				continue
 			}
 			v := installedApp{ID: x.ID, Name: x.Name, Title: a.Title, Version: x.Version, Latest: a.Version,
-				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt}
+				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public,
+				Console: a.Game != nil && len(a.Game.Console) > 0}
 			if site := st.SiteByID(x.SiteID); site != nil {
 				v.Domain, v.URL = site.Domain, "https://"+site.Domain
 			}
@@ -205,6 +209,10 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 		Name   string `json:"name"`
 		Domain string `json:"domain"`
 		Anyway bool   `json:"anyway"` // install even if the server seems too small
+		// Game servers only.
+		EULA     bool              `json:"eula"`
+		MemoryMB int               `json:"memoryMb"`
+		Options  map[string]string `json:"options"`
 	}
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
@@ -212,6 +220,9 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 	app, err := apps.Get(a.Name)
 	if err != nil {
 		return nil, errf(http.StatusBadRequest, err.Error())
+	}
+	if app.Game != nil {
+		return s.installGame(r, p, app, a.EULA, a.MemoryMB, a.Options, a.Anyway)
 	}
 	domain := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(trimLower(a.Domain), "https://"), "http://"), "/")
 	if err := validate.Domain(domain); err != nil {
@@ -360,6 +371,10 @@ func (s *Server) removeApp(r *http.Request, p *principal) (any, error) {
 	deleteData := r.URL.Query().Get("deleteData") == "1"
 	j := s.startJob("Remove an app", p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		err := s.removeAppNow(ctx, j, app.ID, deleteData)
+		if app.Public != "" && err == nil {
+			j.logf("Closing port %s in the firewall", app.Public)
+			s.refreshFirewall(ctx, j)
+		}
 		what := app.Name
 		if deleteData {
 			what += " with its data"
@@ -434,7 +449,8 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	}
 	what := fmt.Sprintf("%s from %s to %s", app.Name, rec.Version, app.Version)
 	j := s.startJob("Update "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
-		_, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets})
+		_, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets,
+			"memoryMb": rec.MemoryMB, "options": rec.Options})
 		if err == nil {
 			err = s.store.Update(func(st *store.State) error {
 				for _, a := range st.Apps {

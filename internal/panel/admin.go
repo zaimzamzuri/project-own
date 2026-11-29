@@ -551,7 +551,8 @@ func (s *Server) setupPreset(r *http.Request, p *principal) (any, error) {
 // firewallRules works out the open ports from what's installed and the settings.
 func (s *Server) firewallRules(ctx context.Context, autoRevert bool) helper.FirewallRules {
 	var st store.Settings
-	s.store.View(func(x *store.State) { st = x.Settings })
+	var games []string
+	s.store.View(func(x *store.State) { st, games = x.Settings, gamePorts(x) })
 	port := st.PanelPort
 	if port == 0 {
 		port = panelPortFrom(s.cfg.Listen)
@@ -570,6 +571,7 @@ func (s *Server) firewallRules(ctx context.Context, autoRevert bool) helper.Fire
 		r.Ports = append(r.Ports, "443/udp") // HTTP/3
 	}
 	r.Ports = append(r.Ports, st.ExtraPorts...)
+	r.Ports = append(r.Ports, games...) // game servers, while they exist
 	sort.Strings(r.Ports)
 	return r
 }

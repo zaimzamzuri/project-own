@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1255,4 +1256,54 @@ func TestNodeSite(t *testing.T) {
 	dev.must("POST", "/api/sites/"+id+"/app/restart", nil, 200)
 	dev.must("GET", "/api/sites/"+id+"/app/env", nil, 403)
 	dev.must("POST", "/api/sites/"+id+"/app/stop", nil, 403)
+}
+
+func TestGameServer(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	s.store.Update(func(st *store.State) error { st.Settings.SetupDone = true; return nil }) // the firewall is managed after setup
+	owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock"}, 400)        // the EULA wasn't accepted
+	owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true, "options": map[string]string{"mode": "hardcore"}}, 400)
+	owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true, "options": map[string]string{"motd": "x\" privileged: true"}}, 400)
+	// Java needs a bigger server than the test one (1 GB)
+	owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-java", "eula": true}, 409)
+	before := fh.count("firewall.apply")
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true, "options": map[string]string{"mode": "creative", "whitelist": "off"}}, 200)
+	j := waitJob(t, owner, out["job"].(string))
+	res := j["result"].(map[string]any)
+	if res["public"] == nil || !strings.HasSuffix(res["public"].(string), "/udp") {
+		t.Fatalf("result = %v", res)
+	}
+	var app store.App
+	s.store.View(func(st *store.State) { app = *st.Apps[0] })
+	if app.SiteID != "" || app.Public != res["public"] || app.Options["mode"] != "creative" || app.Options["difficulty"] != "normal" {
+		t.Fatalf("app = %+v", app)
+	}
+	if fh.count("firewall.apply") <= before {
+		t.Error("the firewall wasn't updated for the game's port")
+	}
+	if rules := s.firewallRules(context.Background(), false); !slices.Contains(rules.Ports, app.Public) {
+		t.Errorf("the firewall doesn't open %s: %v", app.Public, rules.Ports)
+	}
+	list := owner.must("GET", "/api/apps", nil, 200)
+	if inst := list["installed"].([]any)[0].(map[string]any); inst["public"] != app.Public || inst["console"] != true || inst["domain"] != "" {
+		t.Errorf("installed = %v", inst)
+	}
+	owner.must("POST", "/api/apps/"+app.ID+"/command", map[string]string{"command": "allowlist add Steve"}, 200)
+	audit, _ := os.ReadFile(filepath.Join(s.cfg.DataDir, "audit.log"))
+	if !strings.Contains(string(audit), "allowlist add Steve") {
+		t.Error("console commands aren't in the activity log")
+	}
+	rm := owner.must("DELETE", "/api/apps/"+app.ID+"?deleteData=1", nil, 200)
+	waitJob(t, owner, rm["job"].(string))
+	if rules := s.firewallRules(context.Background(), false); slices.Contains(rules.Ports, app.Public) {
+		t.Error("the game's port is still open after removing it")
+	}
+}
+
+func TestDefaultHeap(t *testing.T) {
+	for _, c := range []struct{ total, want int }{{1967, 1024}, {3910, 1280}, {7900, 3328}, {16000, 7424}, {64000, 8192}} {
+		if got := defaultHeap(c.total, 1024); got != c.want {
+			t.Errorf("defaultHeap(%d) = %d, want %d", c.total, got, c.want)
+		}
+	}
 }

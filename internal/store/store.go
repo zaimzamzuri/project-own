@@ -168,12 +168,17 @@ type Deploy struct {
 
 // App is an app from the catalogue installed on this server.
 type App struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`    // catalogue name, such as immich
-	Version   string    `json:"version"` // the catalogue version it runs
-	SiteID    string    `json:"siteId"`
-	Port      int       `json:"port"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`    // catalogue name, such as immich
+	Version string `json:"version"` // the catalogue version it runs
+	// Game servers: the public port the firewall opens ("25565/tcp"), the
+	// memory given to the game, and the choices made when installing.
+	Public    string            `json:"public,omitempty"`
+	MemoryMB  int               `json:"memoryMb,omitempty"`
+	Options   map[string]string `json:"options,omitempty"`
+	SiteID    string            `json:"siteId"`
+	Port      int               `json:"port"`
+	CreatedAt time.Time         `json:"createdAt"`
 }
 
 // DeployRun is one deploy, finished or not.

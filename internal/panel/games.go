@@ -1,0 +1,181 @@
+package panel
+
+// Game servers from the catalogue, such as Minecraft. Unlike other apps they
+// have no site: players connect straight to a public port, which the
+// firewall opens while the server exists.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/projectownhq/own/internal/apps"
+	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/store"
+)
+
+// defaultHeap is the memory a Java game server gets unless the owner picks:
+// half the server, less what the rest needs, within sensible bounds.
+func defaultHeap(totalMB, min int) int {
+	h := totalMB/2 - 512
+	if h < min {
+		h = min
+	}
+	if h > 8192 {
+		h = 8192
+	}
+	return h / 256 * 256
+}
+
+// portFree says whether nothing on the server listens on port.
+func portFree(port int, protocol string) bool {
+	addr := ":" + strconv.Itoa(port)
+	if protocol == "udp" {
+		c, err := net.ListenPacket("udp", addr)
+		if err != nil {
+			return false
+		}
+		c.Close()
+		return true
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
+// reserveGamePort picks the game's usual port, or the next free one, and
+// holds it until release is called.
+func (s *Server) reserveGamePort(g *apps.Game) (int, func(), error) {
+	s.appMu.Lock()
+	defer s.appMu.Unlock()
+	taken := map[int]bool{}
+	s.store.View(func(st *store.State) {
+		for _, a := range st.Apps {
+			taken[a.Port] = true
+		}
+	})
+	for p := range s.appsBusy {
+		taken[p] = true
+	}
+	for p := g.Port; p < g.Port+100; p++ {
+		if taken[p] || !portFree(p, g.Protocol) {
+			continue
+		}
+		if s.appsBusy == nil {
+			s.appsBusy = map[int]string{}
+		}
+		s.appsBusy[p] = "game"
+		return p, func() {
+			s.appMu.Lock()
+			delete(s.appsBusy, p)
+			s.appMu.Unlock()
+		}, nil
+	}
+	return 0, nil, errf(http.StatusConflict, fmt.Sprintf("ports %d to %d are all in use", g.Port, g.Port+99))
+}
+
+func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula bool, memoryMB int, options map[string]string, anyway bool) (any, error) {
+	g := app.Game
+	if !eula {
+		return nil, errf(http.StatusBadRequest, "accept "+app.Title+"'s licence (EULA) first")
+	}
+	opts, err := g.CheckOptions(options)
+	if err != nil {
+		return nil, errf(http.StatusBadRequest, err.Error())
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	si := s.sysInfo(ctx)
+	cancel()
+	memory, disk := tooSmall(app, si)
+	if disk != "" {
+		return nil, errf(http.StatusConflict, app.Title+" "+disk)
+	}
+	if memory != "" && !anyway {
+		return nil, errf(http.StatusConflict, app.Title+" "+memory)
+	}
+	if g.MinHeapMB > 0 {
+		if memoryMB == 0 {
+			memoryMB = defaultHeap(si.MemTotalMB, g.MinHeapMB)
+		}
+		if memoryMB < g.MinHeapMB || (si.MemTotalMB > 0 && memoryMB > si.MemTotalMB-256) {
+			return nil, errf(http.StatusBadRequest, fmt.Sprintf("give it between %d MB and %d MB of memory", g.MinHeapMB, si.MemTotalMB-256))
+		}
+	} else {
+		memoryMB = 0
+	}
+	port, release, err := s.reserveGamePort(g)
+	if err != nil {
+		return nil, err
+	}
+	secrets := map[string]string{}
+	for _, n := range app.SecretNames() {
+		secrets[n] = auth.RandomString(24)
+	}
+	appID := auth.RandomID()
+	public := strconv.Itoa(port) + "/" + g.Protocol
+	j := s.startJob("Install "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		defer release()
+		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, Port: port, Public: public, MemoryMB: memoryMB, Options: opts, CreatedAt: time.Now().UTC()}
+		s.store.Update(func(st *store.State) error { st.Apps = append(st.Apps, rec); return nil })
+		_, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port,
+			"secrets": secrets, "memoryMb": memoryMB, "options": opts})
+		if err != nil {
+			j.logf("Removing what was set up, so nothing is left half-installed")
+			s.removeAppNow(ctx, j, appID, true)
+			s.audited(r, p, "app.install", app.Name+" on port "+public, err)
+			return nil, err
+		}
+		j.logf("Opening port %s in the firewall", public)
+		s.refreshFirewall(ctx, j)
+		s.audited(r, p, "app.install", app.Name+" on port "+public, nil)
+		return map[string]any{"appId": appID, "port": port, "public": public, "after": app.After, "login": []any{}}, nil
+	})
+	return map[string]string{"job": j.ID, "appId": appID}, nil
+}
+
+// gameCommand sends a command to a game server's console. Commands such as
+// op change who runs the server, so each one goes in the activity log.
+func (s *Server) gameCommand(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	rec, err := s.appFor(r)
+	if err != nil {
+		return nil, err
+	}
+	var a struct {
+		Command string `json:"command"`
+	}
+	if err := decodeBody(r, &a); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	resp, err := s.call(ctx, nil, "app.command", map[string]string{"id": rec.ID, "name": rec.Name, "command": a.Command})
+	s.audited(r, p, "app.command", rec.Name+": "+a.Command, err)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]string
+	json.Unmarshal(resp.Result, &out)
+	return out, nil
+}
+
+// gamePorts are the public ports of installed game servers, for the
+// firewall.
+func gamePorts(st *store.State) []string {
+	var out []string
+	for _, a := range st.Apps {
+		if a.Public != "" {
+			out = append(out, a.Public)
+		}
+	}
+	return out
+}
