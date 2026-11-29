@@ -408,6 +408,14 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 	if _, err := pkgs.WithRequirements(a.Names); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	si := s.sysInfo(ctx)
+	cancel()
+	for _, n := range a.Names {
+		if pk, err := pkgs.Get(n); err == nil && !memoryFits(si.MemTotalMB, pk.MinMemoryMB) {
+			return nil, errf(http.StatusConflict, fmt.Sprintf("%s needs a server with at least %s of memory; this one has %s", pk.Title, mb(pk.MinMemoryMB), mb(si.MemTotalMB)))
+		}
+	}
 	j := s.startJob("Install "+strings.Join(a.Names, ", "), p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "pkg.install", map[string]any{"names": a.Names})
 		s.audited(r, p, "pkg.install", strings.Join(a.Names, ","), err)

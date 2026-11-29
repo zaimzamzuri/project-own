@@ -32,6 +32,9 @@ type Package struct {
 	// Zero means "only uses memory while it's working".
 	MemoryMB int `json:"memoryMb"`
 	DiskMB   int `json:"diskMb"`
+	// MinMemoryMB is the smallest server it's offered on, for packages
+	// that need a lot of memory while they work.
+	MinMemoryMB int `json:"minMemoryMb,omitempty"`
 }
 
 // PHPVersions are the PHP versions offered, newest first.
@@ -87,6 +90,19 @@ var catalog = map[string]*Package{
 		Apt:      []string{"fail2ban", "python3-systemd"},
 		Services: []string{"fail2ban"},
 		MemoryMB: 40, DiskMB: 15,
+	},
+	"lynis": {
+		Name: "lynis", Title: "Lynis (security check-up)", Group: "security",
+		Purpose:  "Checks this server's security settings and gives it a score, with a list of what to improve. Runs only when you ask, or weekly if you choose.",
+		Apt:      []string{"lynis"},
+		MemoryMB: 0, DiskMB: 5,
+	},
+	"clamav": {
+		Name: "clamav", Title: "ClamAV (malware scan)", Group: "security",
+		Purpose:  "Scans your sites' files for known malware, such as PHP web shells planted through an old plugin. Its virus definitions update by themselves. A scan needs about 1 GB of memory while it runs.",
+		Apt:      []string{"clamav", "clamav-freshclam"},
+		Services: []string{"clamav-freshclam"},
+		MemoryMB: 25, DiskMB: 400, MinMemoryMB: 2048,
 	},
 	"tailscale": {
 		Name: "tailscale", Title: "Tailscale", Group: "access",
