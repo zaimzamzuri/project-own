@@ -91,6 +91,12 @@ var catalog = map[string]*Package{
 		Services: []string{"fail2ban"},
 		MemoryMB: 40, DiskMB: 15,
 	},
+	"rclone": {
+		Name: "rclone", Title: "rclone (offsite copies)", Group: "backup",
+		Purpose:  "Copies backups off this server, to S3-compatible storage or to another machine over SFTP. Installed by itself when you set up offsite copies.",
+		Apt:      []string{"rclone"},
+		MemoryMB: 0, DiskMB: 60,
+	},
 	"lynis": {
 		Name: "lynis", Title: "Lynis (security check-up)", Group: "security",
 		Purpose:  "Checks this server's security settings and gives it a score, with a list of what to improve. Runs only when you ask, or weekly if you choose.",
