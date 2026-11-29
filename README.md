@@ -17,7 +17,29 @@ Help people host anything, as easily, efficiently and freely as possible.
 ## What it does today
 
 - **One-line install** on a fresh server. A setup wizard in the browser creates the owner account and turns on two-factor sign-in. Then you pick a starting set of software, such as WordPress, Laravel, Static or Bare minimum.
-- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), fail2ban, Tailscale and Cloudflare Tunnel. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
+- **Packages you choose**, each card showing its measured memory and disk use: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey (cache), restic (backups), fail2ban, Tailscale, Cloudflare Tunnel and Docker. Nothing gets installed unless you pick it. On systems that don't package Valkey yet, Redis stands in for it.
+- **Apps.** Popular open-source apps for a home lab, a family or a small team, in one click:
+
+  | App | What it's for |
+  |---|---|
+  | Immich | Photo and video backup from your phone |
+  | Nextcloud | Files, calendar and contacts |
+  | OnlyOffice | Documents, spreadsheets and slides in the browser |
+  | code-server | VS Code in the browser |
+  | Vaultwarden | Passwords, with the Bitwarden apps |
+  | Jellyfin | Your films, shows and music |
+  | Forgejo | Git hosting |
+  | n8n | Workflow automation |
+  | Paperless-ngx | A searchable archive of scanned papers |
+  | Uptime Kuma | Alerts when a site or service goes down |
+
+  - Each app gets its own address with a certificate, like any site.
+  - Apps run in Docker, at pinned versions, and listen only inside the server.
+  - Generated passwords are shown once and kept only in a root-only file.
+  - Each card says how much memory and disk the app needs. The panel warns when the server has too little memory, and won't fill the disk.
+  - **Update** moves an app to a newer version from the catalogue, keeping its data and passwords.
+  - Removing an app frees the disk its program took, and keeps its data unless you ask otherwise.
+- **Your own app.** A site can also forward to a program you run yourself on a local port, such as a Node.js or Python app, WebSockets included.
 - **Sites.** Each site gets:
   - its own Linux user and folder
   - its own PHP version, which runs as that user
@@ -47,11 +69,12 @@ Help people host anything, as easily, efficiently and freely as possible.
 
 ## Not done yet
 
-- Node.js, Python and other app runtimes, plus Docker apps
-- Backups to other places (S3, Google Drive, SFTP, another PC)
+- Running Node.js and Python apps for you (today a site can forward to one you run yourself)
+- Backups to other places (S3, Google Drive, SFTP, another PC), and backups of apps
 - Moving sites in from cPanel
-- An app catalogue (one-click WordPress and others)
-- Email checking
+- One-click WordPress
+- Minecraft servers
+- Email hosting
 - AI troubleshooting and an MCP server
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases
@@ -64,7 +87,9 @@ Later still: a desktop app for local development that can share a site over the 
 - Root access (sudo)
 - 1 GB of memory or more
 
-**Tested so far:** fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each.
+Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.4 to 5 GB of disk each.
+
+**Tested so far:** fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each. All ten apps were installed, reached through their sites and removed on Ubuntu 24.04.
 
 Debian 13 was also tested in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers. Every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
 
@@ -137,6 +162,7 @@ The main routes are:
 |---|---|
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp` and `/share` under a site |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
 | People and tokens | `/api/users`, `/api/tokens` |
@@ -159,6 +185,7 @@ browser / API client
         ├── OpenLiteSpeed config, generated in full and checked before reload
         ├── apt, MariaDB, restic, nftables, Let's Encrypt
         ├── Tailscale and Cloudflare Tunnel
+        ├── Docker Compose, for apps from the catalogue (on 127.0.0.1 only)
         └── site users, folders and certificates
 ```
 
@@ -182,8 +209,24 @@ Measured on fresh test servers with the WordPress set installed and one site, by
 | Valkey, or Redis where it stands in | 12 to 14 MB |
 | Tailscale, if you install it | 43 MB |
 | Cloudflare Tunnel, only while a tunnel or share link is on | 42 MB |
+| Docker, once you add an app (dockerd and containerd) | 145 MB, plus about 15 MB per running app |
 
 The panel's goal is 30 MB.
+
+Apps, measured about a minute after their first start, with nothing in them yet (they use more while busy):
+
+| App | Memory | Disk for its program |
+|---|---|---|
+| Vaultwarden | 9 MB | 0.4 GB |
+| code-server | 106 MB | 1.6 GB |
+| Forgejo | 111 MB | 0.3 GB |
+| Uptime Kuma | 122 MB | 2.5 GB |
+| Jellyfin | 168 MB | 2.5 GB |
+| Nextcloud, with its database | 370 MB | 2.6 GB |
+| OnlyOffice | 455 MB | 3.1 GB |
+| Paperless-ngx, with its cache | 598 MB | 3.7 GB |
+| n8n | 795 MB | 2.2 GB |
+| Immich, with its database and machine learning | 2.4 GB | 4.7 GB |
 
 ## Building and testing
 

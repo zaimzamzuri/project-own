@@ -84,12 +84,21 @@ There's no release yet. Until 1.0, only the latest release gets security fixes.
 - Tailscale doesn't change the server's own DNS settings.
 - The panel is always reachable from your own Tailscale devices, even when the firewall limits it to certain addresses. You can also limit the panel to Tailscale only, so it can't be reached from the internet at all. The panel refuses that change unless you're connected through Tailscale at the time, so you can't lock yourself out.
 
+**Apps** (optional)
+
+- Only owners and admins can install, update or remove apps.
+- Apps come only from the catalogue built into Project OWN. Their settings are part of the program, and each image is pinned to a version (some by digest).
+- Docker comes from Docker's own repository, with its signing key pinned by fingerprint.
+- An app listens only on 127.0.0.1. It's reachable only through its own site, with that site's certificate and firewall, never on a port of its own.
+- Generated passwords and tokens are shown once. They're kept only in the app's folder, readable only by root, and never in the panel's state or the activity log.
+- Docker itself runs as root, and the apps run in containers. Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.
+
 **The server**
 
 - nftables blocks everything except SSH, the panel and the ports the installed software needs.
 - SSH ports are found automatically and always stay open.
 - A firewall change that cuts the panel off undoes itself after 90 seconds.
-- The package signing keys for LiteSpeed, Tailscale and Cloudflare are pinned by fingerprint. A key that doesn't match is refused.
+- The package signing keys for LiteSpeed, Tailscale, Cloudflare and Docker are pinned by fingerprint. A key that doesn't match is refused.
 - Automatic security updates are turned on, unless you install with `--minimal`.
 - Backups are encrypted by restic. Each site has its own key, readable only by root.
 
