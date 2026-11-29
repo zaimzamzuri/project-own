@@ -1,0 +1,64 @@
+# Changelog
+
+What changed in each release, newest first. The development history at the end records how the project got here.
+
+## v0.1.0 (2026-11-29): first public beta
+
+The core panel: from a fresh Debian or Ubuntu server to live sites.
+
+**Install and setup**
+- One-line installer: checks the server, installs only what the panel needs, prints a one-time setup link. Safe to run again.
+- Setup wizard: the owner account, two-factor sign-in, then a starting set (WordPress, Laravel, Static or Bare minimum).
+
+**Sites, databases and certificates**
+- Sites on OpenLiteSpeed, each with its own Linux user and folder. Each site's PHP (8.1 to 8.5) runs as that user, and switching versions takes effect on the next request.
+- MariaDB databases, each with its own user limited to that database and to the server itself.
+- Free Let's Encrypt certificates, renewed by themselves.
+- A bin that keeps deleted sites for 7 days.
+
+**Backups**
+- Encrypted restic snapshots of each site's files and databases, on a schedule or on demand.
+- Restore takes a safety snapshot first, checks the site still loads, and puts it back automatically if it doesn't.
+
+**Remote access**
+- Tailscale for your own devices: the panel's private address with a QR code, and an option to hide the panel from the internet.
+- Cloudflare Tunnel with your own domain, without opening ports.
+- Share links: a temporary public address for any site, with a QR code, no account needed.
+
+**Safety**
+- Firewall (nftables) that keeps SSH open and undoes a change after 90 seconds if it cuts the panel off.
+- Two processes: an unprivileged panel and a root helper with a fixed list of checked actions.
+- Owners, admins and members with per-site levels; API tokens limited to chosen sites; an append-only activity log.
+- Package repositories pinned by key fingerprint.
+
+**Packages and health**
+- A package manager showing measured memory and disk use for each package. Redis stands in for Valkey where the system doesn't package Valkey.
+- Doctor: a check-up with the fix for each problem.
+
+**Project**
+- CI on every change: vet, race-checked tests, amd64 and arm64 builds, arm64 tests under emulation, shellcheck.
+- Releases built by GitHub Actions with SHA-256 checksums; the website at https://zaimzamzuri.github.io/project-own serves the installer.
+- Contributions under the Developer Certificate of Origin.
+
+**Tested on:** fresh Debian 12 and 13 and Ubuntu 22.04 and 24.04 (113 live checks each), and Debian 13 limited to 1 GB of memory.
+
+## Development history
+
+Everything before v0.1.0 happened on 2026-11-29, in this order:
+
+1. **Groundwork.** The privileged helper, the OpenLiteSpeed config generator, MariaDB and backups.
+2. **Firewall.** SSH safeguard and automatic undo; fixed backup retention.
+3. **Web panel.** API, sign-in with two-factor, roles, API tokens, background jobs, Doctor and the interface.
+4. **Installer and certificates.** The one-line installer and Let's Encrypt.
+5. **First browser walkthrough.** It found and fixed:
+   - confirm dialogs that never confirmed
+   - styles blocked by the panel's own security policy
+   - a PHP switch that applied late
+   - packages that could be removed while still in use
+6. **Docs and live tests.** README, security policy, third-party notices.
+7. **Remote access, saved sessions, release pipeline, website and DCO.** Saved sessions mean a restart no longer signs everyone out. The panel's memory dropped from 59 MB to 19 MB by handing back password-hashing memory.
+8. **Second browser walkthrough.** It found and fixed a button that wouldn't hide and stray "null" text.
+9. **Testing on four systems.** It found and fixed:
+   - short backup IDs from the older restic on Ubuntu 22.04, which would have broken the automatic undo of a failed restore
+   - a scheduled backup that ran right after a manual one
+10. **1 GB test.** Every live test passed in a machine limited to 1 GB of memory.
