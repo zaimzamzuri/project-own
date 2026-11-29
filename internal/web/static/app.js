@@ -1256,7 +1256,7 @@ function mailExtras(d, admin, err) {
     : [h('span', { class: 'badge' }, 'Spam filter off'), ' Every message that arrives lands in the inbox.'];
   const install = !d.spam && admin ? h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:0' }, h('button', { onclick: async () => {
     try { const r = await api('POST', '/api/packages/install', { names: ['spam'] }); await runJob(r.job, 'Installing the spam filter'); render(); } catch (e) { err.show(e); }
-  } }, 'Install the spam filter'), h('span', { class: 'small muted' }, 'Rspamd, about 120 MB of memory.')) : null;
+  } }, 'Install the spam filter'), h('span', { class: 'small muted' }, 'Rspamd, about 100 MB of memory.')) : null;
   const webmail = d.webmail
     ? ['Webmail: ', h('a', { href: d.webmail, target: '_blank', rel: 'noopener noreferrer' }, d.webmail), h('span', { class: 'small muted' }, ' (Roundcube). Sign in with a mailbox\'s full address and its password.')]
     : admin ? ['No webmail yet. ', h('a', { href: '#/apps' }, 'Add Roundcube from Apps'), h('span', { class: 'small muted' }, ' to read and send mail in the browser.')]

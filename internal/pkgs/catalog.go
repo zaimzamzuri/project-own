@@ -69,7 +69,7 @@ var catalog = map[string]*Package{
 		Apt:      []string{"rspamd", "dovecot-sieve"},
 		Services: []string{"rspamd"},
 		Requires: []string{"mail"},
-		MemoryMB: 120, DiskMB: 60, MinMemoryMB: 1024,
+		MemoryMB: 100, DiskMB: 60, MinMemoryMB: 1024, // 93 to 103 MB (PSS) after checking mail, Ubuntu 22.04 and Debian 13 (2026-11-30)
 	},
 	"mariadb": {
 		Name: "mariadb", Title: "MariaDB", Group: "database",

@@ -213,7 +213,7 @@ var catalog = map[string]*App{
 	"roundcube": {
 		Name: "roundcube", Title: "Roundcube webmail", Category: "Email",
 		Purpose:  "Read and send your email in the browser, from any computer. Uses the mailboxes on this server's Email page.",
-		MemoryMB: 60, MinMemoryMB: 768, DiskMB: 300, Version: "1.7.7", Homepage: "https://roundcube.net",
+		MemoryMB: 50, MinMemoryMB: 768, DiskMB: 1100, Version: "1.7.7", Homepage: "https://roundcube.net",
 		After:   "Give the site a free certificate. Then open it and sign in with a mailbox's full address (such as you@example.com) and its password.",
 		Needs:   []string{"mail"},
 		Single:  true,
