@@ -550,8 +550,23 @@ async function addSiteWizard() {
           choiceCards([
             { value: 'php', title: 'PHP site', text: 'WordPress, Laravel, or any PHP app.', recommended: true },
             { value: 'static', title: 'Static site', text: 'Plain HTML, or a built React, Vue or Astro site. No PHP.' },
-            { value: 'proxy', title: 'An app on this server', text: 'Something you run yourself, such as a Node.js or Python app, that listens on a port. For ready-made apps, see Apps.' },
+            { value: 'node', title: 'Node.js app', text: 'Express, Next.js, Nuxt, NestJS and the like. Project OWN runs it and keeps it running.' },
+            { value: 'python', title: 'Python app', text: 'Django, Flask, FastAPI and the like, in its own environment. Project OWN runs it and keeps it running.' },
+            { value: 'proxy', title: 'An app you run yourself', text: 'Anything that listens on a port on this server. For ready-made apps, see Apps.' },
           ], data.kind, (v) => { data.kind = v; }), nav(true)));
+    } else if (step === 3 && (data.kind === 'node' || data.kind === 'python')) {
+      const node = data.kind === 'node';
+      const start = h('input', { type: 'text', value: data.start || (node ? 'npm start' : 'python app.py'), autocapitalize: 'off', spellcheck: 'false' });
+      const db = h('input', { type: 'checkbox', checked: !!data.appDb });
+      const installed = pk.installed && pk.installed[node ? 'nodejs' : 'python'];
+      box.replaceChildren(stepsBar(3, total), h('h1', {}, node ? 'Node.js app' : 'Python app'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); data.start = start.value.trim(); data.appDb = db.checked; step = 4; draw(); } },
+          field('Start command', start, node
+            ? 'Runs in the app\'s folder. Your app must listen on the port in the PORT setting (process.env.PORT). Examples: npm start, node server.js.'
+            : 'Runs in the app\'s folder, with the site\'s own environment first in the path. Listen on 127.0.0.1 and the port in $PORT. Examples: python app.py, gunicorn --bind 127.0.0.1:$PORT app:app, uvicorn main:app --port $PORT.'),
+          h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this app', h('div', { class: 'hint' }, 'Its password is shown once at the end; add it to the app\'s settings.'))),
+          installed ? null : h('p', { class: 'small muted' }, `${node ? 'Node.js 22' : 'Python'} isn't installed yet; it's installed with the site.`),
+          err, nav(true)));
     } else if (step === 3 && data.kind === 'proxy') {
       const port = h('input', { type: 'number', min: 1024, max: 65535, value: data.proxyPort || 3000, style: 'max-width:10rem' });
       box.replaceChildren(stepsBar(3, total), h('h1', {}, 'Which port?'),
@@ -570,15 +585,18 @@ async function addSiteWizard() {
           h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this site', h('div', { class: 'hint' }, 'WordPress and Laravel need one. Its password is shown once at the end.'))),
           err, nav(true)));
     } else {
-      const rows = [['Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', data.kind === 'php' ? `PHP ${data.phpVersion}` : data.kind === 'proxy' ? `An app on port ${data.proxyPort}` : 'Static'],
-        ['Database', data.kind === 'php' && data.database ? 'Yes, created for you' : 'No'], ['Backups', 'Daily, keeping the last 14']];
+      const app = data.kind === 'node' || data.kind === 'python';
+      const wantDb = (data.kind === 'php' && data.database) || (app && data.appDb);
+      const type = { php: `PHP ${data.phpVersion}`, proxy: `An app on port ${data.proxyPort}`, static: 'Static', node: `Node.js app, started with: ${data.start}`, python: `Python app, started with: ${data.start}` }[data.kind];
+      const rows = [['Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', type],
+        ['Database', wantDb ? 'Yes, created for you' : 'No'], ['Backups', 'Daily, keeping the last 14']];
       box.replaceChildren(stepsBar(4, total), h('h1', {}, 'Ready to add'),
         h('table', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
         h('form', { onsubmit: async (e) => {
           e.preventDefault();
           try {
             const r = await api('POST', '/api/sites', { domain: data.domain, www: data.www, kind: data.kind, phpVersion: data.kind === 'php' ? data.phpVersion : '',
-              proxyPort: data.kind === 'proxy' ? data.proxyPort : 0, database: data.kind === 'php' && data.database });
+              proxyPort: data.kind === 'proxy' ? data.proxyPort : 0, start: app ? data.start : '', database: wantDb });
             const res = await runJob(r.job, `Adding ${data.domain}`);
             showSiteCreated(data.domain, r.siteId, res);
           } catch (e2) { err.show(e2); }
@@ -606,7 +624,7 @@ async function siteView(id) {
   const err = errorBox();
   const info = h('div', { class: 'card' }, h('table', {}, h('tbody', {},
     h('tr', {}, h('th', {}, 'Address'), h('td', {}, h('a', { href: `http://${site.domain}`, target: '_blank', rel: 'noopener noreferrer' }, site.domain), site.aliases && site.aliases.length ? ` (also ${site.aliases.join(', ')})` : '')),
-    h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : site.kind === 'proxy'
+    h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : site.kind === 'node' ? 'Node.js app' : site.kind === 'python' ? 'Python app' : site.kind === 'proxy'
       ? (site.appId ? h('span', {}, 'An app from the catalogue · ', h('a', { href: '#/apps' }, 'Apps')) : `Forwards to an app on this server, port ${site.proxyPort}`) : 'Static site')),
     h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, `${site.root}/public`))),
     h('tr', {}, h('th', {}, 'Certificate'), h('td', {},
@@ -651,8 +669,76 @@ async function siteView(id) {
     } }, 'Move to bin')) : null;
   const files = site.kind !== 'proxy'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
+    site.kind === 'node' || site.kind === 'python' ? appCard(site, err) : null,
     files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
+}
+
+// appCard is a Node.js or Python site's app: whether it runs, how it
+// starts, its settings and its log.
+function appCard(site, err) {
+  const manage = site.level === 'manage', deploy = manage || site.level === 'deploy';
+  const node = site.kind === 'node';
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, node ? 'Node.js app' : 'Python app'));
+  const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking the app...'));
+  card.append(body);
+  const job = async (method, path, body2, title) => {
+    try { const r = await api(method, `/api/sites/${site.id}/app${path}`, body2); await runJob(r.job, title); render(); } catch (e) { err.show(e); render(); }
+  };
+  api('GET', `/api/sites/${site.id}/app`).then((a) => {
+    const st = a.state || {};
+    const badge = st.state === 'active' ? h('span', { class: 'badge good' }, 'Running')
+      : st.state === 'failed' ? h('span', { class: 'badge bad' }, 'Stopped after errors')
+        : st.state === 'activating' ? h('span', { class: 'badge warn' }, 'Starting') : h('span', { class: 'badge' }, 'Not running');
+    const facts = st.state === 'active' ? [`since ${ago(st.since)}`, `${st.memoryMb} MB of memory`] : [];
+    if (st.restarts) facts.push(`restarted ${plural(st.restarts, 'time')}`);
+    const start = h('input', { type: 'text', value: a.start, autocapitalize: 'off', spellcheck: 'false' });
+    const parts = [h('p', {}, badge, facts.length ? ' ' + facts.join(' · ') : ''),
+      h('p', { class: 'small muted' }, `It runs as the site's own user and listens on port ${a.port} inside the server (the PORT setting); ${site.domain} forwards visitors to it, WebSockets included. It restarts by itself if it stops, and after each deploy.`)];
+    if (st.state !== 'active') parts.push(h('p', { class: 'small' }, 'To get it running: deploy it from Git below, or upload it over SFTP and click Restart.'));
+    if (manage) {
+      parts.push(h('form', { onsubmit: (e) => { e.preventDefault(); job('PUT', '', { start: start.value }, `Starting ${site.domain}`); } },
+        field('Start command', start, node ? 'Runs in the app\'s folder, such as npm start or node server.js.' : 'Runs in the app\'s folder with its own environment first in the path, such as gunicorn --bind 127.0.0.1:$PORT app:app.'),
+        h('div', { class: 'actions' }, h('button', { type: 'submit' }, 'Save and restart'))));
+    } else {
+      parts.push(h('p', { class: 'small' }, 'Starts with: ', h('span', { class: 'mono' }, a.start)));
+    }
+    parts.push(h('div', { class: 'actions' },
+      deploy ? h('button', { class: 'primary', onclick: () => job('POST', '/restart', {}, `Restarting ${site.domain}`) }, 'Restart') : null,
+      manage && st.state === 'active' ? h('button', { onclick: () => job('POST', '/stop', {}, `Stopping ${site.domain}`) }, 'Stop') : null,
+      manage ? h('button', { onclick: async () => {
+        try { const l = await api('GET', `/api/sites/${site.id}/app/logs`); modal([h('h2', {}, `${site.domain}: the app's log`), h('div', { class: 'log' }, l.logs || '(empty)')]); } catch (e) { err.show(e); }
+      } }, 'Log') : null,
+      manage ? h('button', { onclick: () => appEnvDialog(site, err) }, 'Settings') : null));
+    body.replaceChildren(...parts);
+  }).catch((e) => body.replaceChildren(h('div', { class: 'notice warn' }, e.message)));
+  return card;
+}
+
+// appEnvDialog edits the app's settings (environment variables), one
+// NAME=value per line.
+async function appEnvDialog(site, err) {
+  let env;
+  try { env = (await api('GET', `/api/sites/${site.id}/app/env`)).env; } catch (e) { err.show(e); return; }
+  const box = errorBox();
+  const text = h('textarea', { rows: 10, spellcheck: 'false', class: 'mono', style: 'width:100%' },
+    Object.keys(env).sort().map((k) => `${k}=${env[k]}`).join('\n'));
+  const close = modal([h('h2', {}, 'Settings'),
+    h('p', { class: 'small' }, 'One per line, as NAME=value. The app reads them as environment variables, such as process.env.NAME or os.environ["NAME"]. Kept on the server, readable only by root and the app.'),
+    h('p', { class: 'small muted' }, 'PORT, HOST, HOME and PATH are set by Project OWN.'),
+    text, box,
+    h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', onclick: async () => {
+      box.show(null);
+      const out = {};
+      for (const raw of text.value.split('\n')) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        const i = line.indexOf('=');
+        if (i < 1) { box.show(new Error(`"${line}" needs to look like NAME=value`)); return; }
+        out[line.slice(0, i).trim()] = line.slice(i + 1);
+      }
+      try { const r = await api('PUT', `/api/sites/${site.id}/app/env`, { env: out }); close(); await runJob(r.job, 'Saving the settings'); render(); } catch (e) { box.show(e); }
+    } }, 'Save and restart'))]);
 }
 
 function planEditor(site, plan, err) {
@@ -718,7 +804,7 @@ async function databasesView() {
 
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
-  const groups = { web: 'Web server', php: 'PHP', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
+  const groups = { web: 'Web server', php: 'PHP', runtimes: 'Node.js and Python', database: 'Databases', cache: 'Cache', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
   const cards = Object.entries(groups).map(([g, title]) => {
     const list = pk.packages.filter((p) => p.group === g);
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
