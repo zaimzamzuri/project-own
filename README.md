@@ -293,6 +293,22 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 </details>
 
+<details>
+<summary><b>Project OWN Desktop</b>: the same stack on your own Windows PC, for building sites locally</summary>
+
+<br>
+
+- **A small Windows app** ([OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release) that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
+- **Set up** does everything: turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd, and runs Project OWN's installer with `--desktop`. About 10 minutes.
+- **No passwords to remember, no certificate warning.** The panel only answers this PC, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
+- **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send every `.localhost` name to this computer and WSL passes it on, so there's no hosts file to edit. Share a site with a link or a tunnel, like on a server.
+- **Start, Stop**, the **Sites folder** (`\\wsl.localhost\ProjectOWN\srv\own\sites`) and a **Terminal** there; start with Windows in the tray if you like. It uses memory only while running.
+- **Remove from this PC** deletes it all, after asking twice.
+- If XAMPP, Laragon, Herd or IIS already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
+- On a Linux desktop, the installer's `--desktop` option gives the same desktop mode without the app. Read [desktop/README.md](desktop/README.md) for more.
+
+</details>
+
 ## Using it
 
 <details>
@@ -350,6 +366,7 @@ Open the link in your browser to finish setting up. It's safe to run the install
 | `--binary=PATH` | Use a binary you built yourself |
 | `--force` | Install even if another web server or panel is found |
 | `--download-only=DIR` | Only download and check the program, for a server without internet access; then install there with `--binary` |
+| `--desktop` | For your own PC (what Project OWN Desktop uses in WSL): the panel answers only this machine, and you sign in with `sudo own desktop-link` |
 
 Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal`.
 
@@ -373,6 +390,7 @@ sudo bash install/install.sh --binary=./own
 ```text
 sudo own status        the panel's address and the server's health
 sudo own setup-link    a new one-time setup link, if the first one expired
+sudo own desktop-link  on Project OWN Desktop: a one-time sign-in link
 sudo own update        update to the latest release (or: sudo own update v0.2.0)
 sudo own mcp           the MCP server for an AI assistant, over SSH (see below)
 own version            the version
@@ -591,7 +609,8 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.13.0 | 2026-11-30 | A spam filter (Rspamd) and webmail (Roundcube) |
+| v0.14.0 | 2026-11-30 | Project OWN Desktop for Windows, and desktop mode |
+| v0.13.0 | 2026-11-30 | A spam filter (Rspamd) and webmail (Roundcube); a new website and README |
 | v0.12.0 | 2026-11-30 | cPanel imports bring email; a security fix for links in imported backups |
 | v0.11.0 | 2026-11-30 | Email: mailboxes, forwards, DKIM, DNS checks |
 | v0.10.0 | 2026-11-30 | AI assistants through MCP, read-only tokens, site logs |
@@ -616,7 +635,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- A desktop app for local development: Project OWN on your own PC, that can share a site over the LAN, Tailscale or a Cloudflare Tunnel, and publish it to a Project OWN server
+- Project OWN Desktop for macOS, and publishing a site from your PC straight to your server
 - Ubuntu 26.04
 - More runtimes (Go, Ruby, Java), and choosing a Node.js version per site
 - More offsite places (Google Drive, OneDrive)
