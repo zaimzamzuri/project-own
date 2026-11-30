@@ -2,6 +2,25 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.17.0 (2026-11-30)
+
+**Added**
+- **Any game server, through LinuxGSM.** A new app, "Game server (LinuxGSM)", offers over a hundred dedicated servers from [LinuxGSM](https://linuxgsm.com): Valheim, Counter-Strike 2, Rust, Palworld, Project Zomboid, Satisfactory, Factorio, ARK, Garry's Mod, Team Fortress 2, Luanti and more, picked from a searchable list. LinuxGSM downloads the game and keeps it up to date; Project OWN pins each image to a digest, runs it with the server's own network, waits until LinuxGSM has finished its first start, asks it which ports it uses and opens exactly those in the firewall (and closes them when it's removed). One of each game per server, since each has its own ports. The console sends commands to games that take them; backups keep worlds and settings and leave out the game's own files. Games that need a Steam account to download aren't offered. The list is made by `tools/lgsm-gen`.
+- **Your own Docker apps.** Paste a compose file (or start from an image on Docker Hub, and Project OWN writes one), name the service and port that serve the page, and it gets its own site with HTTPS like any catalogue app. Before anything runs, Docker Compose reads the file on the server and the helper holds it to strict rules: images only, no privileged mode, added capabilities, devices, host network, host processes or IPC, other runtimes, sysctls or relaxed security profiles, no folders mounted from outside the app's own folder (so never `/` or the Docker socket), no external networks or volume driver options. Its own published ports are replaced by one on 127.0.0.1. It updates (pulling newer images), backs up and comes back from the recovery kit like the catalogue's apps.
+- **Community apps**: an app store anyone can add to by pull request, at [own-community-apps](https://github.com/zaimzamzuri/own-community-apps) ([browse](https://zaimzamzuri.github.io/own-community-apps/)). Eleven to start (IT Tools, Excalidraw, Memos, ntfy, Navidrome, Audiobookshelf, FreshRSS, File Browser, PrivateBin, Gotify, Stirling-PDF), each pinned to a version; its CI starts every app and waits for its page before a template can be merged. They install as your own apps, through the same checks.
+- **A runtime version for each site, and more runtimes.** App sites now come in seven kinds: Node.js (20, 22, 24), Python (3.11 to 3.14), Bun, Deno, Go (built from Git), Java (Temurin 17, 21, 25) and any command. Each version is an official build, downloaded the first time a site needs it, checked against its published SHA-256 and kept where only root can change it; switching a site's version restarts it on the new one (a Python site's environment is made again). Node.js and Python can still run on the server's own packages. The builds are pinned by `tools/runtimes-gen`.
+- **Bots and workers**: an app site with no website, such as a Discord or Telegram bot or a queue worker. It runs, restarts and deploys from Git like any app, keeps its token in its settings, and has no domain, web server config, DNS check or certificate.
+- **One-click PHP apps**, like Softaculous but open: WordPress, Joomla, MediaWiki and Nextcloud install completely into an empty PHP site (the official release, checked against a pinned SHA-256, a database and an admin account made for you, the password shown once); Drupal and Matomo are unpacked with their database ready, to finish in the browser. Installers get their passwords on standard input through a small wrapper, never on a command line, where other users on the server could see them. Pinned by `tools/phpapps-gen`.
+- **Offsite copies to Google Drive and OneDrive**, as well as S3 and SFTP. Connect from your own computer with `rclone authorize`, and paste the token. With Google Drive, Project OWN can only see the files it made (the `drive.file` scope).
+
+**Security**
+- **Database passwords no longer show in the process list.** Making a database (or a database user) ran `mariadb -e "… IDENTIFIED BY '<password>'"`, so for the second it ran, any user on the server could see the new password with `ps`, including other sites' PHP. The SQL now goes in on standard input. Affected every version since v0.1.0. If other people can run code on your server, change the passwords of databases made before this release (Databases → the database → New password).
+
+**Fixed**
+- Backups of game servers that find their own ports were refused for having no fixed port.
+- Removing an app, or an app or site that failed to install, left its site's folder in `/srv/own/sites` (its Linux user was removed). The folder now goes too.
+- A new game server's first scheduled backup ran within a minute of the install. A backup stops a game for a moment, so it cut into the game's first start (LinuxGSM's console then said the server wasn't running). The first backup now comes a day after the install.
+
 ## v0.16.0 (2026-11-30)
 
 **Changed**
