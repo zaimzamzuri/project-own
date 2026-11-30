@@ -2,10 +2,13 @@ package helper
 
 import (
 	"archive/zip"
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/projectownhq/own/internal/ols"
 )
@@ -120,5 +123,21 @@ func TestUnzip(t *testing.T) {
 	f.Close()
 	if err := unzip(evil, out, 0); err == nil {
 		t.Error("a zip slip was unpacked")
+	}
+}
+
+func TestWaitPortsFree(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	// held: not free (the check listens on every address, so it can't bind either)
+	if waitPortsFree(context.Background(), []int{port}, 300*time.Millisecond) {
+		t.Error("a port in use was reported free")
+	}
+	go func() { time.Sleep(200 * time.Millisecond); l.Close() }()
+	if !waitPortsFree(context.Background(), []int{port}, 3*time.Second) {
+		t.Error("a port let go wasn't noticed")
 	}
 }

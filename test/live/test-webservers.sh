@@ -17,9 +17,10 @@ c()  { curl -sk -b $J -c $J "$@"; }
 post(){ c -X "$1" -H 'Content-Type: application/json' -H "X-CSRF-Token: ${CSRF:-}" "$P$2" -d "$3"; }
 job(){
   local id=$1 st
+  # (an answer that doesn't come, or isn't a job, is asked again)
   for _ in $(seq 1 1800); do
-    st=$(c "$P/api/jobs/$id" | jq -r .status)
-    [ "$st" != running ] && break
+    st=$(c --max-time 10 "$P/api/jobs/$id" | jq -r '.status // empty' 2>/dev/null)
+    case "$st" in done|failed) break ;; esac
     sleep 1
   done
   [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // ""), ((.log // "") | split("\n") | .[-12:][] | "     log: " + .)'

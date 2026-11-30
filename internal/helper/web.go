@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -343,15 +344,19 @@ func switchWeb(ctx context.Context, to string, c ols.Config, log *logBuf) error 
 		return err
 	}
 	log.Printf("Stopping %s", pkgs.Title(from))
-	sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "stop", webUnit(from))
+	stopped := stopWebServer(ctx, from)
 	back := func() {
-		sysx.Run(ctx, time.Minute, nil, "systemctl", "stop", webUnit(to))
+		stopWebServer(ctx, to)
 		if from == pkgs.OpenLiteSpeed {
 			os.Remove(webChoice)
 		} else {
 			writeFileAtomic(webChoice, []byte(from+"\n"), 0o644)
 		}
 		sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "start", webUnit(from))
+	}
+	if stopped != nil {
+		back()
+		return stopped
 	}
 	if err := writeFileAtomic(webChoice, []byte(to+"\n"), 0o644); err != nil {
 		back()
@@ -378,6 +383,61 @@ func switchWeb(ctx context.Context, to string, c ols.Config, log *logBuf) error 
 	sysx.Run(ctx, time.Minute, nil, "systemctl", "disable", webUnit(from))
 	log.Printf("Your sites are on %s now. %s is stopped and stays installed, so switching back is quick.", pkgs.Title(to), pkgs.Title(from))
 	return nil
+}
+
+// webPorts are the ports every web server listens on.
+var webPorts = []int{80, 443}
+
+// webProcesses are the programs a web server runs, by name, for when its
+// service has stopped but they haven't (OpenLiteSpeed's old-style service
+// returns while it's still shutting down, holding ports 80 and 443).
+var webProcesses = map[string][]string{
+	pkgs.OpenLiteSpeed: {"litespeed", "lshttpd", "openlitespeed"},
+	pkgs.Nginx:         {"nginx"},
+	pkgs.Apache:        {"apache2"},
+}
+
+// stopWebServer stops a web server and waits until ports 80 and 443 are
+// free for the next one: up to 15 seconds, then its leftover processes are
+// ended.
+func stopWebServer(ctx context.Context, web string) error {
+	sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "stop", webUnit(web))
+	if web == pkgs.OpenLiteSpeed && olsInstalled() {
+		sysx.Run(ctx, time.Minute, nil, olsCtl, "stop")
+	}
+	if waitPortsFree(ctx, webPorts, 15*time.Second) {
+		return nil
+	}
+	for _, p := range webProcesses[web] {
+		sysx.Run(ctx, 10*time.Second, nil, "pkill", "-KILL", "-x", p)
+	}
+	if waitPortsFree(ctx, webPorts, 5*time.Second) {
+		return nil
+	}
+	return fmt.Errorf("ports 80 and 443 are still in use after stopping %s, so it's back as it was", pkgs.Title(web))
+}
+
+// waitPortsFree says whether every port can be listened on, waiting up to d.
+func waitPortsFree(ctx context.Context, ports []int, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for {
+		free := true
+		for _, p := range ports {
+			l, err := net.Listen("tcp", fmt.Sprintf(":%d", p))
+			if err != nil {
+				free = false
+				break
+			}
+			l.Close()
+		}
+		if free {
+			return true
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return false
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 func fpmVersionsOf(c ols.Config) []string {
