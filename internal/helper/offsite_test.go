@@ -68,3 +68,31 @@ func TestRcloneError(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestCloudOffsite(t *testing.T) {
+	printed := "Paste the following into your remote machine --->\n{\"access_token\":\"ya29.a0AfB\",\"token_type\":\"Bearer\",\"refresh_token\":\"1//0gX\",\"expiry\":\"2026-12-01T10:00:00Z\"}\n<---End paste"
+	c := OffsiteConfig{Kind: "drive", Token: printed}
+	if err := c.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(c.Token, `{"access_token":"ya29.a0AfB"`) || strings.Contains(c.Token, "\n") || c.Path != "Project-OWN-backups" {
+		t.Errorf("config = %+v", c)
+	}
+	conf := c.rcloneConf(c.Token, false)
+	if !strings.Contains(conf, "type = drive\nscope = drive.file\ntoken = {") {
+		t.Errorf("rclone settings:\n%s", conf)
+	}
+	if c.target() != offsiteRemote+":Project-OWN-backups" {
+		t.Errorf("target = %s", c.target())
+	}
+	od := OffsiteConfig{Kind: "onedrive", Path: "backups", driveID: "b!abc", driveType: "personal"}
+	if !strings.Contains(od.rcloneConf(`{"access_token":"x"}`, false), "type = onedrive\ntoken = {\"access_token\":\"x\"}\ndrive_id = b!abc\ndrive_type = personal\n") {
+		t.Error("OneDrive settings")
+	}
+	for _, bad := range []string{"not a token", `{"access_token":""}`, `{"access_token":"a","refresh_token":""}`, "{broken"} {
+		c := OffsiteConfig{Kind: "drive", Token: bad}
+		if c.Check() == nil {
+			t.Errorf("token %q was accepted", bad)
+		}
+	}
+}

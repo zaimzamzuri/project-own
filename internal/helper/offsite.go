@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -45,7 +47,7 @@ var (
 // OffsiteConfig is where offsite copies go. SecretKey is only sent when
 // it's set or changed, and never comes back.
 type OffsiteConfig struct {
-	Kind      string `json:"kind"` // s3 or sftp
+	Kind      string `json:"kind"` // s3, sftp, drive (Google Drive) or onedrive
 	Endpoint  string `json:"endpoint,omitempty"`
 	Region    string `json:"region,omitempty"`
 	Bucket    string `json:"bucket,omitempty"`
@@ -55,6 +57,11 @@ type OffsiteConfig struct {
 	Port      int    `json:"port,omitempty"`
 	User      string `json:"user,omitempty"`
 	Path      string `json:"path"`
+	// Token, for Google Drive and OneDrive, is what `rclone authorize`
+	// prints; like SecretKey it's only sent when set, and never comes back.
+	Token string `json:"token,omitempty"`
+	// OneDrive's drive, found with its token.
+	driveID, driveType string
 }
 
 // Check validates the settings strictly: they end up in rclone's settings
@@ -105,10 +112,45 @@ func (c *OffsiteConfig) Check() error {
 			return errors.New("that isn't a valid user name")
 		}
 		c.Endpoint, c.Region, c.Bucket, c.AccessKey, c.SecretKey = "", "", "", "", ""
+	case "drive", "onedrive":
+		if c.Path == "" {
+			c.Path = "Project-OWN-backups"
+		}
+		if c.Token != "" {
+			t, err := checkToken(c.Token)
+			if err != nil {
+				return err
+			}
+			c.Token = t
+		}
+		c.Endpoint, c.Region, c.Bucket, c.AccessKey, c.SecretKey, c.Host, c.Port, c.User = "", "", "", "", "", "", 0, ""
 	default:
-		return errors.New("choose S3-compatible storage or SFTP")
+		return errors.New("choose S3-compatible storage, SFTP, Google Drive or OneDrive")
 	}
 	return nil
+}
+
+// checkToken reads what `rclone authorize` printed (it may come with the
+// lines around it) and returns the token as one line of JSON.
+func checkToken(text string) (string, error) {
+	start, end := strings.Index(text, "{"), strings.LastIndex(text, "}")
+	if start < 0 || end < start {
+		return "", errors.New("paste the token that rclone authorize printed: it starts with { and ends with }")
+	}
+	var t struct {
+		AccessToken  string `json:"access_token"`
+		TokenType    string `json:"token_type"`
+		RefreshToken string `json:"refresh_token"`
+		Expiry       string `json:"expiry"`
+	}
+	if err := json.Unmarshal([]byte(text[start:end+1]), &t); err != nil || t.AccessToken == "" || t.RefreshToken == "" {
+		return "", errors.New("that token couldn't be read; run rclone authorize again and paste all of it")
+	}
+	out, _ := json.Marshal(t)
+	if strings.ContainsAny(string(out), "\r\n") {
+		return "", errors.New("that token couldn't be read")
+	}
+	return string(out), nil
 }
 
 func localHost(h string) bool {
@@ -121,6 +163,9 @@ func localHost(h string) bool {
 
 // target is where copies go, as rclone names it.
 func (c OffsiteConfig) target() string {
+	if c.Kind == "drive" || c.Kind == "onedrive" {
+		return offsiteRemote + ":" + c.Path
+	}
 	if c.Kind == "s3" {
 		return strings.TrimSuffix(offsiteRemote+":"+c.Bucket+"/"+c.Path, "/")
 	}
@@ -148,6 +193,11 @@ func (c OffsiteConfig) rcloneConf(secret string, knownHosts bool) string {
 			fmt.Fprintf(&b, "region = %s\n", region)
 		}
 		b.WriteString("no_check_bucket = true\n")
+	} else if c.Kind == "drive" {
+		// drive.file: Project OWN only sees the files it made, never the rest of the Drive.
+		fmt.Fprintf(&b, "type = drive\nscope = drive.file\ntoken = %s\n", secret)
+	} else if c.Kind == "onedrive" {
+		fmt.Fprintf(&b, "type = onedrive\ntoken = %s\ndrive_id = %s\ndrive_type = %s\n", secret, c.driveID, c.driveType)
 	} else {
 		fmt.Fprintf(&b, "type = sftp\nhost = %s\nuser = %s\nport = %d\nkey_file = %s\n", c.Host, c.User, c.Port, offsiteKey)
 		if knownHosts {
@@ -239,6 +289,22 @@ func offsiteConfigure(ctx context.Context, c OffsiteConfig, log *logBuf) error {
 			return errors.New("enter the secret key")
 		}
 	}
+	if c.Kind == "drive" || c.Kind == "onedrive" {
+		secret = c.Token
+		if secret == "" {
+			secret = savedLine("token = ") // rclone keeps it fresh in its settings
+			if secret == "" {
+				return errors.New("paste the token that rclone authorize printed")
+			}
+		}
+		if c.Kind == "onedrive" {
+			id, kind, err := oneDriveOf(ctx, secret)
+			if err != nil {
+				return err
+			}
+			c.driveID, c.driveType = id, kind
+		}
+	}
 	knownHosts := false
 	if c.Kind == "sftp" {
 		if _, err := offsiteSSHKey(ctx); err != nil {
@@ -285,17 +351,50 @@ func offsiteConfigure(ctx context.Context, c OffsiteConfig, log *logBuf) error {
 
 // savedSecret is the secret key from the current settings, so changing
 // other settings doesn't mean typing it again.
-func savedSecret() string {
+func savedSecret() string { return savedLine("secret_access_key = ") }
+
+// savedLine is a setting from rclone's saved settings file.
+func savedLine(prefix string) string {
 	b, err := os.ReadFile(offsiteConf)
 	if err != nil {
 		return ""
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		if v, ok := strings.CutPrefix(line, "secret_access_key = "); ok {
+		if v, ok := strings.CutPrefix(line, prefix); ok {
 			return strings.TrimSpace(v)
 		}
 	}
 	return ""
+}
+
+var driveIDRe = regexp.MustCompile(`^[A-Za-z0-9!_.-]{1,200}$`)
+
+// oneDriveOf finds the OneDrive a token opens, as rclone needs it named.
+func oneDriveOf(ctx context.Context, token string) (id, kind string, err error) {
+	var t struct {
+		AccessToken string `json:"access_token"`
+	}
+	json.Unmarshal([]byte(token), &t)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://graph.microsoft.com/v1.0/me/drive", nil)
+	req.Header.Set("Authorization", "Bearer "+t.AccessToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("couldn't reach OneDrive: %v", err)
+	}
+	defer resp.Body.Close()
+	var d struct {
+		ID        string `json:"id"`
+		DriveType string `json:"driveType"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&d) != nil {
+		return "", "", fmt.Errorf("OneDrive didn't accept the token (%s): run rclone authorize \"onedrive\" again", resp.Status)
+	}
+	if !driveIDRe.MatchString(d.ID) || (d.DriveType != "personal" && d.DriveType != "business" && d.DriveType != "documentLibrary") {
+		return "", "", errors.New("OneDrive answered with a drive that couldn't be used")
+	}
+	return d.ID, d.DriveType, nil
 }
 
 func rclone(ctx context.Context, conf string, timeout time.Duration, args ...string) (sysx.Result, error) {
