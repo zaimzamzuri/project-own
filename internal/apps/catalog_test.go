@@ -164,3 +164,19 @@ func TestRelay(t *testing.T) {
 		t.Error("the relay in the compose file differs from relay.py")
 	}
 }
+
+func TestRenamedApps(t *testing.T) {
+	// Relays installed as game-route-relay (Project OWN 0.15.0) are Riftline relays.
+	a, err := Get("game-route-relay")
+	if err != nil || a.Name != "riftline-relay" {
+		t.Fatalf("Get(game-route-relay) = %v, %v", a, err)
+	}
+	for old, now := range renamed {
+		if _, ok := catalog[now]; !ok {
+			t.Errorf("%s was renamed to %s, which isn't in the catalogue", old, now)
+		}
+		if _, ok := catalog[old]; ok {
+			t.Errorf("%s is still in the catalogue under its old name", old)
+		}
+	}
+}

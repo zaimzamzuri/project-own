@@ -176,8 +176,17 @@ func (a *App) Compose(in Install) ([]byte, error) {
 // SecretNames lists the secrets an install needs generated.
 func (a *App) SecretNames() []string { return append([]string(nil), a.secrets...) }
 
-// Get returns a catalogue app.
+// renamed maps names apps had before to their names now, so apps installed
+// under an old name keep working.
+var renamed = map[string]string{
+	"game-route-relay": "riftline-relay", // Riftline was called Game Route in Project OWN 0.15.0
+}
+
+// Get returns a catalogue app, by its name now or a name it had before.
 func Get(name string) (*App, error) {
+	if now, ok := renamed[name]; ok {
+		name = now
+	}
 	a, ok := catalog[name]
 	if !ok {
 		return nil, fmt.Errorf("there's no app called %q", name)

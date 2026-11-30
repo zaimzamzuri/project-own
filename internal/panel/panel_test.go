@@ -1380,6 +1380,17 @@ func TestRiftlineRelay(t *testing.T) {
 	if res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any); res["public"] != "29871/udp" {
 		t.Errorf("second relay = %v", res)
 	}
+	// a relay installed by Project OWN 0.15.0, as game-route-relay, is a Riftline relay
+	var oldID string
+	s.store.Update(func(st *store.State) error { st.Apps[1].Name = "game-route-relay"; oldID = st.Apps[1].ID; return nil })
+	for _, a := range owner.must("GET", "/api/apps", nil, 200)["installed"].([]any) {
+		if a := a.(map[string]any); a["id"] == oldID && (a["name"] != "riftline-relay" || a["title"] != "Riftline relay" || a["relay"] != true) {
+			t.Errorf("old relay listed as %v", a)
+		}
+	}
+	if c := owner.must("GET", "/api/apps/"+oldID+"/relay-code", nil, 200); !strings.HasPrefix(c["code"].(string), "rift1:") {
+		t.Errorf("old relay's code = %v", c)
+	}
 	// other apps have no code to show
 	mc := owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true}, 200)
 	waitJob(t, owner, mc["job"].(string))

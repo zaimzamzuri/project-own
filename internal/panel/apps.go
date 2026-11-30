@@ -137,7 +137,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 			if err != nil {
 				continue
 			}
-			v := installedApp{ID: x.ID, Name: x.Name, Title: a.Title, Version: x.Version, Latest: a.Version,
+			v := installedApp{ID: x.ID, Name: a.Name, Title: a.Title, Version: x.Version, Latest: a.Version,
 				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public,
 				Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
 			if site := st.SiteByID(x.SiteID); site != nil {
