@@ -131,8 +131,13 @@ func ReadSystemInfo(ctx context.Context) SystemInfo {
 			}
 			si.UsingAlt[p.Name] = p.AltTitle
 		}
-		if si.Packages[p.Name] {
+		// A web server that's installed but not in use (switched away from)
+		// isn't expected to run.
+		if si.Packages[p.Name] && !(pkgs.IsWebServer(p.Name) && p.Name != si.WebServer) {
 			for _, s := range services {
+				if s == "lsws" {
+					s = olsUnit() // lshttpd on Ubuntu, where lsws is only an alias
+				}
 				r, _ := sysx.Run(ctx, 10*time.Second, nil, "systemctl", "is-active", s)
 				si.Services[s] = strings.TrimSpace(r.Output)
 			}
