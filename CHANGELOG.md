@@ -2,6 +2,40 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.20.0 (2026-12-01)
+
+**Added**
+- **Ruby apps.** A new kind of app site, beside Node.js and Python: Rails, Sinatra, Hanami and the like.
+  - **Ruby 3.3, 3.4 or 4.0**, or the server's own Ruby package. Ruby has no official builds for Linux, so the version a site picks is built on the server from ruby-lang.org's official source: checked against its published SHA-256, compiled as `nobody` in a folder of its own, and installed where only root can change it, once for every site that uses it (5 to 15 minutes the first time). A Ruby that came out without OpenSSL, YAML or zlib is refused.
+  - **Each site keeps its gems in its own folder** (`GEM_HOME`), so `bundle install` needs no root and sites never share gems; gems with native parts, such as Puma, compile.
+  - **Rails and Rack run in production** (`RAILS_ENV`, `RACK_ENV`), logging to the app's log and serving their own static files, and **each Ruby site gets its own `SECRET_KEY_BASE`**, made once and kept with its root-only settings, so a new Rails app starts.
+  - It starts with `bundle exec puma -b tcp://127.0.0.1:$PORT` unless told otherwise.
+- **The spam filter learns.**
+  - **By itself**, from what's certain: mail it refuses (15 points or more) as spam, and mail that scores at or below -0.5 as not spam.
+  - **From people**: moving a message into Junk, in any mail app or in webmail, teaches it spam; moving one out of Junk (except to the trash) teaches it not spam.
+  - It starts using what it learned once it has 200 of each, and the Email page says how far along it is.
+  - **What it learns stays private**: Rspamd's statistics live in a store of their own (Valkey, or Redis where the system has no Valkey), run as the spam filter's own user with no network at all, on a socket nothing else can open, so a site's PHP can't read or spoil it. It isn't the Valkey your apps use, which keeps running as it was; if the spam filter is the only thing that needed it, Valkey's own server-wide instance stays off.
+  - Rspamd's controller, which takes what to learn, listens only on a socket of its own, never on a port. Moves reach it through two small Dovecot services that run as the spam filter's user.
+  - Servers that already have the spam filter start learning after updating.
+- **Ubuntu 26.04 LTS** is supported. PHP 8.1 isn't available there (LiteSpeed doesn't build it for 26.04, and it's past its end of life); choose 8.2 or newer.
+- **Documentation**, on the website at [/docs](https://zaimzamzuri.github.io/project-own/docs/): installing, sites, apps, email, backups, security, load balancers, the API and troubleshooting.
+
+**Security**
+- **OpenLiteSpeed sites no longer serve hidden files.** A PHP or static site served any hidden file in its folder to anyone who asked for it by name: a `.env` with database passwords, a `.git` folder from a manual clone, `.user.ini`. Only `.htaccess` was refused. Now any path with a part that starts with a dot is refused, except `/.well-known/`. Git deploys already left `.git` out. To see whether a site had such files: `find /srv/own/sites/*/public -name '.*' ! -name .htaccess ! -name .well-known`; change any secrets they held.
+
+**Changed**
+- **A new mark**: the open O of OWN with a thin wireframe globe leaving it (Open, Web, Node), in the panel, on the website and docs, and on Project OWN Desktop.
+- Installing a package the system doesn't offer (such as PHP 8.1 on Ubuntu 26.04) says so plainly, naming the system, instead of showing apt's error.
+- The spam filter is listed at about 125 MB of memory (it was 100): Rspamd measured 99 to 116 MB with learning on the five systems, and its store 4 to 5 MB.
+- **Downloads of apps, runtimes and wp-cli try again** when the connection goes quiet for a minute, breaks off, or meets a busy server (up to three tries), instead of waiting up to 20 minutes and failing. A download that doesn't match its SHA-256 is never retried.
+
+**Tests**
+- `test-ruby.sh`: Ruby 3.4 built from source through the panel, a Rack app's gems installed as the site's user with Puma's native part compiled, the app answering on Ruby 3.4 in production with its own secret key; then the server's own Ruby. It joins the ARM live tests.
+- **Ubuntu 26.04 in the release tests**: ten of the live suites pass on a fresh install there so far (fresh install, sites and backups, security, SFTP and Git, apps, Ruby, runtimes and workers, load balancers, spam and webmail, updates); the rest come next.
+- `e2e.sh` checks a site's `.env` and `.git/config` aren't served and `/.well-known/` is, on every system.
+- The spam suite passes on GitHub's ARM machines too (its forged-Gmail check runs only where the sending address has no name in DNS, which GitHub's machines have).
+- `test-spam.sh` now checks the filter learns: its store and controller have no port and nothing else can open them, moving mail into Junk over IMAP teaches it spam, moving mail out teaches it not spam, moving spam to the trash teaches it nothing, and removing the filter removes the store with what it learned.
+
 ## v0.19.1 (2026-11-30)
 
 **Fixed**

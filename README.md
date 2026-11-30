@@ -9,7 +9,7 @@
 [![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE)
-![Debian 12 · 13 · Ubuntu 22.04 · 24.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04-1f2328)
+![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328)
 
 [Website](https://zaimzamzuri.github.io/project-own) · [Install](#install) · [What it does](#what-it-does) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -30,7 +30,7 @@ curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
 
 ## At a glance
 
-- **Runs on:** A fresh Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64. A VPS, a home PC, an office machine.
+- **Runs on:** A fresh Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64. A VPS, a home PC, an office machine.
 - **Needs:** 1 GB of memory. The panel and its helper use about 37 MB together.
 - **Installs:** Only what you pick: web server, PHP, databases, email, backups, security tools, remote access, apps.
 - **Costs:** Nothing, for every feature. No paid tier, no licence key, no account.
@@ -192,7 +192,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 <br>
 
 - **Backups** are encrypted, deduplicated restic snapshots of each site's files, databases and email. Each site has its own repository and its own key, so handing one site's backups to someone reveals nothing about the others.
-- **On a schedule or on demand**, with a keep rule (the last 7 by default, 14 for imported or recovered sites).
+- **On a schedule or on demand**, with a keep rule: new, imported and recovered sites are backed up daily, keeping the last 14; apps keep the last 7.
 - **A restore** takes a safety snapshot first, restores, then checks the site still loads. If it doesn't, the site is put back automatically. Restore everything, only the files, only the database, or only the email.
 - **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO), **Google Drive**, **OneDrive**, or another server, NAS or PC over SFTP, right after each backup. Drive and OneDrive connect with a token from `rclone authorize` on your own computer; with Drive, Project OWN can only see the files it made. They're encrypted before they leave, and the panel keeps the offsite password in a root-only file.
 - **The recovery kit** is a file with each site's backup key, for the owner to keep somewhere safe. If the server is lost, a new one connects to the same offsite place, takes the kit, and **brings the sites back**: files, databases, database users with the same passwords, and the same site IDs.
@@ -212,11 +212,12 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **Any mail app works:** IMAP on 993, sending on 465 (TLS) or 587 (STARTTLS), with the site's own certificate. The username is the whole address.
 - **Mail that arrives.** Outgoing mail is DKIM-signed, including what the site's own software sends (PHP's `mail()`). The Email page lists each domain's DNS records (MX, SPF, DKIM, DMARC) with a button to check them, and Doctor warns when MX or DKIM is missing. Doctor's email check says whether the server can send email that arrives at all: port 25, reverse DNS and spam blocklists.
 - **Only signed-in people can send elsewhere**, only as their own address or a forward that comes to them. Strangers can't relay through it, and fail2ban bans addresses that guess mail passwords.
-- **Spam filter** (optional, Rspamd, about 100 MB): mail that looks like spam goes to the mailbox's Junk folder, obvious spam is refused, and every message gets an `X-Spam-Status` header with its score. It checks block lists, SPF, DKIM, DMARC and Rspamd's shared fingerprints of known spam (hashes, never the mail itself). Rspamd's web interface stays off, since it trusts anyone on the server.
+- **Spam filter** (optional, Rspamd, about 125 MB): mail that looks like spam goes to the mailbox's Junk folder, obvious spam is refused, and every message gets an `X-Spam-Status` header with its score. It checks block lists, SPF, DKIM, DMARC and Rspamd's shared fingerprints of known spam (hashes, never the mail itself). Rspamd's web interface stays off, since it trusts anyone on the server.
+- **It learns** from mail that is clearly spam or clearly not, and from what people move in any mail app: into Junk teaches it spam, out of Junk teaches it not spam. Dovecot passes the moves on as the spam filter's own user; what it learns is kept in a private Valkey (or Redis) store on a socket only the spam filter can open, apart from any Valkey your apps use. It starts using what it learned after 200 of each, and the Email page shows how far along it is.
 - **Webmail**: Roundcube from the app catalogue. Sign in with a mailbox's address and password. Wrong passwords typed into it ban the person typing them (from the web server's log), never the webmail itself.
 - **Backups:** a site's email is in its backups and can be restored on its own. Restoring the site itself never touches its mail.
 - **The mail log** of each domain, for people who manage it.
-- Works with Dovecot 2.3 (Debian 12, Ubuntu 22.04 and 24.04) and Dovecot 2.4, whose settings language is new (Debian 13).
+- Works with Dovecot 2.3 (Debian 12, Ubuntu 22.04 and 24.04) and Dovecot 2.4, whose settings language is new (Debian 13 and Ubuntu 26.04).
 
 </details>
 
@@ -367,7 +368,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 <br>
 
-- A fresh install of Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64
+- A fresh install of Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64
 - Root access (sudo)
 - 1 GB of memory or more (the installer adds swap on servers under 2 GB)
 - Not OpenVZ (the firewall and other features don't work there); LXC works with limits
@@ -377,6 +378,7 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 **Tested so far:**
 
 - Fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each, before every release.
+- Ubuntu 26.04, newly supported: ten of the live suites so far (fresh install, sites and backups, security, SFTP and Git, apps, Ruby, runtimes and workers, load balancers, spam and webmail, updates), with the rest still to run there.
 - All the web apps installed, reached through their sites and removed on Ubuntu 24.04.
 - Debian 13 in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers: every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
 - A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Riftline relay's live test passed there (14 MB of memory).
@@ -602,7 +604,7 @@ Measured on fresh test servers with the WordPress set installed and one site, by
 | Tailscale, if you install it | 43 MB |
 | Cloudflare Tunnel, only while a tunnel or share link is on | 42 MB |
 | Email (Postfix, Dovecot and OpenDKIM), if you install it | 38 MB idle, more while mail is moving |
-| Spam filter (Rspamd), if you install it | 93 to 103 MB, one process of each kind |
+| Spam filter (Rspamd), if you install it | 99 to 116 MB, one process of each kind, plus 4 to 5 MB for what it learns |
 | Docker, once you add an app (dockerd and containerd) | 145 MB, plus about 15 MB per running app |
 
 The panel's goal is 30 MB.
@@ -665,6 +667,10 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
+| v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
+| v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
+| v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |
+| v0.17.0 | 2026-11-30 | Game servers, your own and community Docker apps, runtimes, one-click PHP apps |
 | v0.16.0 | 2026-11-30 | The relay becomes Riftline's, with its own app, site and one-line installers |
 | v0.15.0 | 2026-11-30 | A relay for lower ping in online games |
 | v0.14.0 | 2026-11-30 | Project OWN Desktop for Windows, and desktop mode |
@@ -694,9 +700,6 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 <br>
 
 - **OWN DevKit**, now out at [own-devkit](https://github.com/zaimzamzuri/own-devkit): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
-- Ubuntu 26.04, and ARM tested on every change
-- Ruby among the runtimes
-- For email: a spam filter that learns from what you mark as spam
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases, and an outside security review
 

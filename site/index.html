@@ -347,6 +347,7 @@ h3 { font-weight: 760; font-stretch: 100%; font-size: 1.22rem; letter-spacing: -
 .matrix td:first-child small { color: var(--muted); font-size: .78rem; }
 .yes { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--ok-soft); color: var(--ok); }
 .yes svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.notyet { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--muted); font-weight: 600; }
 .matrix-wrap { overflow-x: auto; border-radius: 16px; }
 .honest { display: grid; gap: 14px; }
 .honest .box { border: 1px solid var(--rule); border-radius: 14px; padding: 18px 20px; background: var(--card); }
@@ -477,7 +478,7 @@ footer a { color: var(--paper); }
 <section class="hero" aria-labelledby="h1">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><b>v0.19.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><b>v0.20.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
       <p class="lead"><strong>Project OWN</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words.</p>
       <div class="cmd">
@@ -485,7 +486,7 @@ footer a { color: var(--paper); }
         <button class="copy" type="button" data-copy="curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash">Copy</button>
       </div>
       <ul class="meta" aria-label="Requirements">
-        <li>Debian 12 · 13</li><li>Ubuntu 22.04 · 24.04</li><li>amd64 · arm64</li><li>1 GB memory</li><li class="warn">Beta: try a spare machine first</li>
+        <li>Debian 12 · 13</li><li>Ubuntu 22.04 · 24.04 · 26.04</li><li>amd64 · arm64</li><li>1 GB memory</li><li class="warn">Beta: try a spare machine first</li>
       </ul>
     </div>
     <div class="term" aria-label="What the installer prints">
@@ -631,7 +632,7 @@ footer a { color: var(--paper); }
             <ul class="ticks">
               <li><b>Mailboxes and forwards</b> for each site's domain, with size limits, for any mail app.</li>
               <li><b>Signed with DKIM</b>, and the DNS records each domain needs listed and checked for you.</li>
-              <li><b>A spam filter</b> (Rspamd, optional): spam goes to Junk, obvious spam is refused.</li>
+              <li><b>A spam filter</b> (Rspamd, optional): spam goes to Junk, obvious spam is refused, and it learns from what people move in and out of Junk.</li>
               <li><b>Webmail</b> (Roundcube) from the app catalogue.</li>
               <li><b>Nobody can relay</b> through it, or send as someone else; password guessers get banned.</li>
               <li><b>In backups</b>, and restorable on its own.</li>
@@ -893,7 +894,7 @@ footer a { color: var(--paper); }
         <thead><tr><th>Optional part</th><th>Memory</th></tr></thead>
         <tbody>
           <tr><td>Email<small>Postfix, Dovecot and OpenDKIM, idle</small></td><td>38 MB</td></tr>
-          <tr><td>Spam filter<small>Rspamd</small></td><td>93–103 MB</td></tr>
+          <tr><td>Spam filter<small>Rspamd</small></td><td>99–116 MB</td></tr>
           <tr><td>Valkey cache<small>or Redis where it stands in</small></td><td>12–14 MB</td></tr>
           <tr><td>Tailscale</td><td>43 MB</td></tr>
           <tr><td>Cloudflare Tunnel<small>only while a tunnel or share link is on</small></td><td>42 MB</td></tr>
@@ -962,12 +963,12 @@ footer a { color: var(--paper); }
     <div class="head rv">
       <div class="label"><b>07</b>Tested</div>
       <div><h2>Tested on real installs, <span class="accent">every release.</span></h2>
-      <p class="intro">Before each release, live test suites install it fresh and use it for real on all four supported systems: real sites, real mail, real backups and restores. Here's where it stands, including what hasn't been tested yet.</p></div>
+      <p class="intro">Before each release, live test suites install it fresh and use it for real on every supported system: real sites, real mail, real backups and restores. Here's where it stands, including what hasn't been tested yet.</p></div>
     </div>
     <div class="tested">
       <div class="matrix-wrap rv">
         <table class="matrix">
-          <thead><tr><th>Live test suite</th><th>Debian 12</th><th>Debian 13</th><th>Ubuntu 22.04</th><th>Ubuntu 24.04</th></tr></thead>
+          <thead><tr><th>Live test suite</th><th>Debian 12</th><th>Debian 13</th><th>Ubuntu 22.04</th><th>Ubuntu 24.04</th><th>Ubuntu 26.04</th></tr></thead>
           <tbody id="matrix"></tbody>
         </table>
       </div>
@@ -979,9 +980,9 @@ footer a { color: var(--paper); }
           <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and ten live suites, as root.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
+          <li>Ubuntu 26.04, newly supported: the suites marked — are still to run there.</li>
           <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
           <li>Tailscale and Cloudflare Tunnel with real accounts (tested up to signing in).</li>
-          <li>Ubuntu 26.04, which isn't supported yet.</li>
           <li>An outside security review. It's an early beta: try it on a spare machine first.</li>
         </ul></div>
       </div>
@@ -998,7 +999,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.19.0</span><span class="d">Nov 30</span><p>Load balancers, with a builder that guides you until it works.</p></li>
+      <li class="latest"><span class="v">v0.20.0</span><span class="d">Dec 1</span><p>Ubuntu 26.04, a spam filter that learns, Ruby apps and a new mark.</p></li>
+      <li><span class="v">v0.19.0</span><span class="d">Nov 30</span><p>Load balancers, with a builder that guides you until it works.</p></li>
       <li><span class="v">v0.18.0</span><span class="d">Nov 30</span><p>Optimize: tune-ups for PHP, WordPress, Nextcloud, Matomo and MediaWiki; tuned OPcache, MariaDB and Valkey for every server.</p></li>
       <li><span class="v">v0.17.0</span><span class="d">Nov 30</span><p>Over a hundred game servers, your own and community Docker apps, seven runtimes, bots, one-click PHP apps, Google Drive and OneDrive.</p></li>
       <li><span class="v">v0.16.0</span><span class="d">Nov 30</span><p>The relay becomes Riftline's, with its own app and site.</p></li>
@@ -1021,7 +1023,6 @@ footer a { color: var(--paper); }
     <ul class="next rv" aria-label="Coming next">
       <li><b>Signed releases</b>And an outside security review.</li>
       <li><b>OWN DevKit, further</b>Now out for Windows (<a href="https://github.com/zaimzamzuri/own-devkit">own-devkit</a>): Nginx and Apache, and the Project OWN server as an add-on.</li>
-      <li><b>More systems</b>Ubuntu 26.04, ARM tested on every change, and Ruby apps.</li>
       <li><b>Your choice of web server</b>Nginx or Apache as alternatives to OpenLiteSpeed.</li>
     </ul>
   </div>
@@ -1237,28 +1238,30 @@ footer a { color: var(--paper); }
     ['Security and firewall', 'fail2ban, check-up, malware scan, the 90-second undo'],
     ['SFTP and Git deploys', 'sign-ins, webhooks, rollback'],
     ['Apps and game servers', 'installs, updates, backups'],
-    ['Offsite backups', 'copies and bringing sites back from a kit'],
-    ['Node.js and Python apps', 'run, deploy, roll back'],
+    ['Offsite backups', 'copies and bringing sites back from a kit', [4]],
+    ['Node.js and Python apps', 'run, deploy, roll back', [4]],
     ['Ruby apps', 'built from source, gems as the site, a Rack app served'],
     ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
-    ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],
-    ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal'],
-    ['Your own and community apps', 'compose files checked, dangerous ones refused'],
-    ['Optimize', 'a page cache that hits, timers that run, XML-RPC refused'],
+    ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps', [4]],
+    ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal', [4]],
+    ['Your own and community apps', 'compose files checked, dangerous ones refused', [4]],
+    ['Optimize', 'a page cache that hits, timers that run, XML-RPC refused', [4]],
     ['Load balancers', 'real backends, a dead one explained, failover drill'],
-    ['Moving from cPanel', 'sites, databases and email, plus hostile backups'],
-    ['AI assistants (MCP)', 'tools, permissions, the activity log'],
-    ['Email', 'real mail in and out, DKIM, IMAP, fail2ban'],
-    ['Spam filter and webmail', 'Junk, refused spam, Roundcube sign-ins'],
+    ['Moving from cPanel', 'sites, databases and email, plus hostile backups', [4]],
+    ['AI assistants (MCP)', 'tools, permissions, the activity log', [4]],
+    ['Email', 'real mail in and out, DKIM, IMAP, fail2ban', [4]],
+    ['Spam filter and webmail', 'Junk, refused spam, learning from moves, Roundcube sign-ins'],
     ['Updates', 'from the panel, keeping everyone signed in']
   ];
   var tb = document.getElementById('matrix');
   suites.forEach(function (s) {
     var tr = document.createElement('tr');
     var td = document.createElement('td'); var b = document.createElement('b'); b.textContent = s[0]; var sm = document.createElement('small'); sm.textContent = s[1]; td.appendChild(b); td.appendChild(sm); tr.appendChild(td);
-    for (var i = 0; i < 4; i++) {
-      var c = document.createElement('td'); var y = document.createElement('span'); y.className = 'yes'; y.setAttribute('aria-label', 'passed');
-      y.innerHTML = '<svg class="i"><use href="#i-check"/></svg>'; c.appendChild(y); tr.appendChild(c);
+    for (var i = 0; i < 5; i++) {
+      var c = document.createElement('td'); var y = document.createElement('span');
+      if (s[2] && s[2].indexOf(i) >= 0) { y.className = 'notyet'; y.setAttribute('aria-label', 'not run there yet'); y.title = 'Not run here yet'; y.textContent = '\u2014'; }
+      else { y.className = 'yes'; y.setAttribute('aria-label', 'passed'); y.innerHTML = '<svg class="i"><use href="#i-check"/></svg>'; }
+      c.appendChild(y); tr.appendChild(c);
     }
     tb.appendChild(tr);
   });
