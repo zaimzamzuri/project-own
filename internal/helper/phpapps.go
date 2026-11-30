@@ -207,6 +207,8 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			return nil, err
 		}
 		out["admin"] = url + "/wp-admin/"
+		tuneNewApp(ctx, s, []string{"wp-file-edit", "wp-revisions", "wp-pingbacks", "wp-cron", "wp-cache"}, log)
+		out["cron"] = "wordpress"
 	case "joomla":
 		log.Printf("Setting Joomla up")
 		if err := run(filepath.Join(s.DocRoot(), "installation", "joomla.php"), "install", "--site-name="+a.Title,
@@ -225,6 +227,8 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			return nil, err
 		}
 		out["admin"] = url + "/index.php?title=Special:UserLogin"
+		tuneNewApp(ctx, s, []string{"mw-cron"}, log)
+		out["cron"] = "mediawiki"
 	case "nextcloud":
 		data := filepath.Join(s.Root(), "nextcloud-data")
 		if err := os.MkdirAll(data, 0o750); err != nil {
@@ -243,6 +247,9 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			}
 		}
 		out["admin"] = url + "/"
+		tuneNewApp(ctx, s, []string{"nc-cron"}, log)
+		out["cron"] = "nextcloud"
+		out["phpMemoryMb"] = "512"
 	default:
 		// Finished in the browser: the files and the database are ready.
 		out["finish"] = "browser"

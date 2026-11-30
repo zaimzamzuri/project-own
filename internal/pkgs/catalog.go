@@ -162,11 +162,17 @@ var catalog = map[string]*Package{
 func init() {
 	for _, v := range PHPVersions {
 		s := strings.ReplaceAll(v, ".", "")
+		apt := []string{"lsphp" + s, "lsphp" + s + "-common", "lsphp" + s + "-mysql", "lsphp" + s + "-curl", "lsphp" + s + "-intl"}
+		if v < "8.5" {
+			// OPcache keeps compiled PHP in memory, so pages don't compile on
+			// every visit. From PHP 8.5 it's built in.
+			apt = append(apt, "lsphp"+s+"-opcache")
+		}
 		catalog["php"+v] = &Package{
 			Name: "php" + v, Title: "PHP " + v, Group: "php",
 			Purpose:  "Runs PHP sites such as WordPress and Laravel. Each site's PHP starts on demand (about 60 MB while busy) and stops when idle.",
-			Apt:      []string{"lsphp" + s, "lsphp" + s + "-common", "lsphp" + s + "-mysql", "lsphp" + s + "-curl", "lsphp" + s + "-intl"},
-			Optional: []string{"lsphp" + s + "-opcache", "lsphp" + s + "-sqlite3", "lsphp" + s + "-imagick", "lsphp" + s + "-redis", "lsphp" + s + "-pgsql", "lsphp" + s + "-igbinary"},
+			Apt:      apt,
+			Optional: []string{"lsphp" + s + "-sqlite3", "lsphp" + s + "-imagick", "lsphp" + s + "-redis", "lsphp" + s + "-pgsql", "lsphp" + s + "-igbinary"},
 			Repo:     "litespeed",
 			Requires: []string{"openlitespeed"},
 			MemoryMB: 0, DiskMB: 60,

@@ -365,6 +365,11 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 		return mariadbHarden(ctx, log)
 	case "mail":
 		return mailBase(ctx, log)
+	case "valkey":
+		tuneValkey(ctx, log)
+	}
+	if strings.HasPrefix(name, "php") && tunePHP(ctx, log) && olsInstalled() {
+		sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart")
 	}
 	return nil
 }
