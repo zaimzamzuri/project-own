@@ -94,6 +94,9 @@ check "ordinary mail is in the inbox, checked" "holds plain-hello $M/new '^X-Spa
 check "spam is in Junk, marked" "holds own-test-spam $M/.Junk/new '^X-Spam: Yes' && ! holds own-test-spam $M/new"
 check "obvious spam is nowhere" "! grep -rlq obvious-spam $M 2>/dev/null"
 check "mail forged as Gmail doesn't reach the inbox" "! holds fake-gmail $M/new && { holds fake-gmail $M/.Junk/new || echo \"\$FAKE\" | grep -q 554; }"
+# what Rspamd made of it, when it reached the inbox (its checks lean on DNS)
+f=$(grep -l fake-gmail "$M"/new/* 2>/dev/null | head -1)
+[ -n "$f" ] && sed -n '/^X-Spam/,/^[^ \t]/p' "$f" | head -12 | sed 's/^/     /'
 check "carol sees Junk over IMAP" "curl -sk 'imaps://$IP/Junk' -u 'carol@$D:$CPW' -X 'STATUS Junk (MESSAGES)' | grep -q 'MESSAGES [1-9]'"
 check "rspamd stays small (one process of each kind)" "[ \"\$(pgrep -c rspamd)\" -le 5 ]"
 echo "     rspamd uses $(for p in $(pgrep rspamd); do awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup; done | awk '{s+=$1} END {printf "%d", s/1024}') MB (PSS, after checking mail)"

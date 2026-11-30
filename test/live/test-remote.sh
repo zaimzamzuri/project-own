@@ -82,7 +82,7 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 check "the site answers through the link from the internet" "echo '$got' | grep -q 'as own_$SID'"
-check "the remote access page lists it" "c $P/api/remote | jq -e --arg u '$URL' '.shares[] | select(.url==\$u)' >/dev/null"
+check "the remote access page lists it" "c $P/api/remote | jq -e --arg u \"\$URL\" '.shares[] | select(.url==\$u)' >/dev/null"
 check "the site page shows it with a QR code" "c $P/api/sites/$SID/share | jq -e '.qr | startswith(\"data:image/png\")' >/dev/null"
 echo "-- memory while running (RSS, MB):"
 ps -o rss=,comm= -C tailscaled,cloudflared | awk '{printf "     %-12s %d\n", $2, $1/1024}'
