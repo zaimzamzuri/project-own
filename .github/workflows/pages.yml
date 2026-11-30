@@ -37,6 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p _site && cp -r site/. _site/
+          cp install/release-key.pem _site/release-key.pem
           if gh release download --repo "$GITHUB_REPOSITORY" --pattern install.sh --dir /tmp/rel 2>/dev/null; then
             cp /tmp/rel/install.sh _site/install
           else

@@ -71,7 +71,8 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 
 **Updates**
 
-- Updates come only from this project's GitHub releases. Each one is checked against the release's SHA-256 list before it replaces anything.
+- Updates come only from this project's GitHub releases. Each release's SHA-256 list is signed with Project OWN's release key (Ed25519), and both the installer and the program check that signature, then each download against the list, before anything is replaced. A release with no signature or a wrong one is refused.
+- The release key's private half lives only in this repository's GitHub Actions secrets, where only the release workflow can use it. Its public half is in the installer, in the program and at [install/release-key.pem](install/release-key.pem); its SHA-256 fingerprint is `585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c`.
 - The new program must start before it's installed, and the previous one is kept.
 - GitHub is contacted only when someone checks for updates, or daily if the owner opts in.
 
@@ -173,5 +174,5 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 
 - **No outside review yet.** The code hasn't had an independent security review.
 - **Self-signed panel certificate.** The panel uses a self-signed certificate, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.
-- **No signed releases yet.** The installer checks downloads against a SHA-256 list from the same release. Signed releases are planned.
+- **Releases before v0.20.0 aren't signed.** The installer still installs one if you ask for it by version (saying so), and only a test build of the program will update to one.
 - **Members can see some server details.** The dashboard shows them the server's host name and system version, and its overall memory and disk use.
