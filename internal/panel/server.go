@@ -45,6 +45,9 @@ type Config struct {
 	CLISocket string // /run/own/panel.sock ("" to disable)
 	Helper    HelperClient
 	Version   string
+	// Desktop is Project OWN Desktop: the panel on your own PC, listening
+	// only on localhost, signed in to with one-time links (see desktop.go).
+	Desktop bool
 }
 
 // Server is the running panel.
@@ -60,8 +63,10 @@ type Server struct {
 	updates  updateCache
 	setupMu  sync.Mutex
 	setups   map[string]time.Time // setup cookie hash -> expiry
-	appMu    sync.Mutex
-	appsBusy map[int]string // port -> domain of app installs still running
+	// desktopLinks: one-time sign-in link hash -> expiry (desktop only)
+	desktopLinks map[string]time.Time
+	appMu        sync.Mutex
+	appsBusy     map[int]string // port -> domain of app installs still running
 }
 
 // New opens the state and builds the HTTP handler.
@@ -111,7 +116,11 @@ func (s *Server) Run(ctx context.Context) error {
 		ErrorLog:          log.New(os.Stderr, "panel: ", 0),
 	}
 	errs := make(chan error, 2)
-	go func() { errs <- srv.ListenAndServeTLS("", "") }()
+	if s.plainHTTP() {
+		go func() { errs <- srv.ListenAndServe() }()
+	} else {
+		go func() { errs <- srv.ListenAndServeTLS("", "") }()
+	}
 	if s.cfg.CLISocket != "" {
 		go func() { errs <- s.serveCLI(ctx) }()
 	}
@@ -130,7 +139,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 	}()
 	defer s.sessions.flush()
-	log.Printf("Project OWN panel %s listening on https://%s", s.cfg.Version, s.cfg.Listen)
+	log.Printf("Project OWN panel %s listening on %s://%s", s.cfg.Version, s.scheme(), s.cfg.Listen)
 	select {
 	case <-ctx.Done():
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)

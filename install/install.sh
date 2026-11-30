@@ -14,6 +14,9 @@
 #   --version=VERSION  install a specific release (default: latest)
 #   --port=PORT        panel port (default 8443)
 #   --force            install even if another web server or panel is found
+#   --desktop          for your own PC (Project OWN Desktop, in WSL): the
+#                        panel listens only on this machine, and you sign in
+#                        with `sudo own desktop-link` instead of a setup link
 #   --download-only=DIR  only download and check the program into DIR, for
 #                        servers without internet access; then use --binary
 set -euo pipefail
@@ -25,15 +28,18 @@ BINARY=""
 PORT="8443"
 MINIMAL=0
 FORCE=0
+DESKTOP=0
+[ -f /etc/own/desktop ] && DESKTOP=1 # stays a desktop install on upgrades
 for arg in "$@"; do
   case "$arg" in
     --minimal) MINIMAL=1 ;;
     --force) FORCE=1 ;;
+    --desktop) DESKTOP=1 ;;
     --binary=*) BINARY="${arg#*=}" ;;
     --version=*) OWN_VERSION="${arg#*=}" ;;
     --download-only=*) DOWNLOAD_ONLY="${arg#*=}" ;;
     --port=*) PORT="${arg#*=}" ;;
-    -h|--help) sed -n '2,22p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -157,6 +163,13 @@ getent group own >/dev/null || groupadd --system own
 id own >/dev/null 2>&1 || useradd --system --gid own --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin --comment "Project OWN panel" own
 install -d -m 0700 -o own -g own "$STATE_DIR"
 install -d -m 0755 /etc/own
+PANEL_ADDR=""
+if [ "$DESKTOP" -eq 1 ]; then
+  # On your own PC the panel answers only this machine (WSL passes
+  # localhost through to Windows), so it needs no setup link or two-factor.
+  echo "Project OWN Desktop: the panel listens on localhost only." > /etc/own/desktop
+  PANEL_ADDR="127.0.0.1"
+fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 if [ -n "$BINARY" ]; then
   [ -f "$BINARY" ] || fail "$BINARY doesn't exist"
@@ -205,6 +218,8 @@ Wants=network-online.target own-helper.service
 User=own
 Group=own
 Environment=OWN_PANEL_PORT=$PORT
+Environment=OWN_PANEL_ADDR=$PANEL_ADDR
+Environment=OWN_DESKTOP=$DESKTOP
 ExecStart=/usr/local/bin/own panel
 Restart=on-failure
 RestartSec=2
@@ -255,7 +270,13 @@ date -u +%FT%TZ > "$MARK"
 
 # ---------------------------------------------------------------- done
 echo
-if [ -f "$STATE_DIR/state.json" ] && grep -q '"role": "owner"' "$STATE_DIR/state.json" 2>/dev/null; then
+if [ "$DESKTOP" -eq 1 ]; then
+  printf '%sProject OWN is installed on this PC.%s Open the panel from Project OWN Desktop, or with a one-time link:
+
+' "$bold" "$reset"
+  echo "  sudo own desktop-link"
+  exit 0
+elif [ -f "$STATE_DIR/state.json" ] && grep -q '"role": "owner"' "$STATE_DIR/state.json" 2>/dev/null; then
   printf '%sProject OWN is up to date.%s Sign in at:\n' "$bold" "$reset"
   for ip in $(hostname -I); do case "$ip" in *:*) ;; *) echo "  https://$ip:$PORT" ;; esac; done
 else

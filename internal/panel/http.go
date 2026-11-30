@@ -165,6 +165,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/setup/owner", open(s.setupOwner))
 	m.HandleFunc("POST /api/setup/totp", open(s.setupTOTP))
 	m.HandleFunc("POST /api/login", open(s.login))
+	m.HandleFunc("POST /api/login/link", open(s.linkLogin))
+	m.HandleFunc("POST /api/desktop/link", s.h(s.desktopLink))
 	m.HandleFunc("POST /api/logout", open(s.logout))
 	m.HandleFunc("GET /api/me", s.h(s.me))
 	m.HandleFunc("POST /api/me/password", s.h(s.changePassword))

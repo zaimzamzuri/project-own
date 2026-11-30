@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -38,6 +39,8 @@ Usage:
   sudo own status          show the panel's address and the server's health
   sudo own setup-link      print a new one-time link to finish setup in the browser
   sudo own update [vX.Y.Z] update Project OWN to the latest release (or the one given)
+  sudo own desktop-link    Project OWN Desktop only: a one-time link that signs
+                           you in (making the owner the first time)
   sudo own mcp             connect an AI assistant (MCP) through SSH: it can look
                            at everything and change nothing, unless you add
                            --allow-changes; --token-file FILE limits it to
@@ -72,6 +75,8 @@ func main() {
 		err = helperRun(ctx, os.Args[2:])
 	case "setup-link":
 		err = setupLink()
+	case "desktop-link":
+		err = desktopLink(os.Args[2:])
 	case "update":
 		err = update(ctx, os.Args[2:])
 	case "status":
@@ -103,9 +108,10 @@ func panelPort() string { return envOr("OWN_PANEL_PORT", "8443") }
 func runPanel(ctx context.Context) error {
 	srv, err := panel.New(panel.Config{
 		DataDir:   envOr("OWN_DATA_DIR", dataDir),
-		Listen:    ":" + panelPort(),
+		Listen:    os.Getenv("OWN_PANEL_ADDR") + ":" + panelPort(),
 		CLISocket: envOr("OWN_CLI_SOCKET", cliSocket),
 		Version:   Version,
+		Desktop:   os.Getenv("OWN_DESKTOP") == "1",
 	})
 	if err != nil {
 		return err
@@ -177,6 +183,40 @@ func cliClient() *http.Client {
 	}}
 }
 
+// desktopLink prints a one-time link that signs the owner in to Project OWN
+// Desktop, making the owner the first time (named after args[0], if valid).
+func desktopLink(args []string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	name := ""
+	if len(args) > 0 {
+		name = args[0]
+	}
+	body, _ := json.Marshal(map[string]string{"name": name})
+	resp, err := cliClient().Post("http://own/api/desktop/link", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("the panel isn't running (%v); try: sudo systemctl restart own-panel", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	var out struct {
+		URL   string `json:"url"`
+		Error string `json:"error"`
+	}
+	json.Unmarshal(b, &out)
+	if resp.StatusCode != http.StatusOK || out.URL == "" {
+		if out.Error == "" {
+			out.Error = strings.TrimSpace(string(b))
+		}
+		return fmt.Errorf("%s", out.Error)
+	}
+	fmt.Println("Open this link in your browser to sign in (it works once, for 2 minutes):")
+	fmt.Println()
+	fmt.Println("  " + out.URL)
+	return nil
+}
+
 func cliGet(path string, v any) error {
 	resp, err := cliClient().Get("http://own" + path)
 	if err != nil {
@@ -205,8 +245,12 @@ func status() error {
 	var checks []panel.Check
 	cliGet("/api/doctor", &checks)
 	fmt.Printf("Project OWN %s on %s (%s)\n", health["version"], si.Hostname, si.OS)
-	for _, ip := range serverAddresses() {
-		fmt.Printf("  Panel: https://%s:%s\n", ip, panelPort())
+	if _, err := os.Stat("/etc/own/desktop"); err == nil {
+		fmt.Printf("  Panel: http://localhost:%s (Project OWN Desktop: this computer only)\n", panelPort())
+	} else {
+		for _, ip := range serverAddresses() {
+			fmt.Printf("  Panel: https://%s:%s\n", ip, panelPort())
+		}
 	}
 	fmt.Printf("  Memory: %d MB free of %d MB    Disk: %d MB free of %d MB\n", si.MemAvailMB, si.MemTotalMB, si.DiskFreeMB, si.DiskTotalMB)
 	bad := 0

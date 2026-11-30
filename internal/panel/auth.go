@@ -343,7 +343,7 @@ func (s *Server) setupDone() bool {
 func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) (any, error) {
 	var out map[string]any
 	s.store.View(func(st *store.State) {
-		out = map[string]any{"setupDone": st.Settings.SetupDone, "hasOwner": st.Owners() > 0}
+		out = map[string]any{"setupDone": st.Settings.SetupDone, "hasOwner": st.Owners() > 0, "desktop": s.cfg.Desktop}
 	})
 	return out, nil
 }
@@ -527,8 +527,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 			logFailedSignIn(ip, a.Username)
 			return nil, err
 		}
-	} else if u.Role == store.RoleOwner || u.Role == store.RoleAdmin {
+	} else if (u.Role == store.RoleOwner || u.Role == store.RoleAdmin) && !s.cfg.Desktop {
 		pending = true // owners and admins must turn on two-factor before doing anything
+		// (except on Project OWN Desktop, which only this PC can reach)
 	}
 	s.limiter.succeeded(a.Username)
 	cookie, sess := s.sessions.create(u.ID, ip, pending)
@@ -557,7 +558,7 @@ func (s *Server) me(r *http.Request, p *principal) (any, error) {
 	return map[string]any{
 		"id": p.user.ID, "username": p.user.Username, "role": p.user.Role, "sites": p.user.Sites,
 		"totpEnabled": p.user.TOTPEnabled, "csrf": p.csrf, "via": p.via, "needTotpSetup": pending,
-		"setupDone": setupDone, "version": s.cfg.Version,
+		"setupDone": setupDone, "version": s.cfg.Version, "desktop": s.cfg.Desktop,
 	}, nil
 }
 

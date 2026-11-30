@@ -1783,3 +1783,50 @@ func TestMail(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktop(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(Config{DataDir: dir, Listen: "127.0.0.1:8443", Helper: &fakeHelper{}, Version: "test", Desktop: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	// `sudo own desktop-link`: the root command line
+	link := func(body string) (int, map[string]any) {
+		req := httptest.NewRequest("POST", "/api/desktop/link", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(context.WithValue(req.Context(), keyCLI, true))
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		out := map[string]any{}
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	c := newClient(t, ts.URL)
+	if st := c.must("GET", "/api/setup/status", nil, 200); st["desktop"] != true || st["hasOwner"] != false {
+		t.Fatalf("status: %v", st)
+	}
+	c.must("POST", "/api/desktop/link", map[string]string{}, 401) // a browser can't ask for one
+	code, out := link(`{"name":"Zaim"}`)
+	url, _ := out["url"].(string)
+	if code != 200 || !strings.HasPrefix(url, "http://localhost:8443/#/link/") || out["created"] != true {
+		t.Fatalf("link: %d %v", code, out)
+	}
+	token := strings.TrimPrefix(url, "http://localhost:8443/#/link/")
+	c.must("POST", "/api/login/link", map[string]string{"token": "not-it"}, 403)
+	r := c.must("POST", "/api/login/link", map[string]string{"token": token}, 200)
+	c.csrf = r["csrf"].(string)
+	me := c.must("GET", "/api/me", nil, 200)
+	if me["username"] != "zaim" || me["role"] != "owner" || me["needTotpSetup"] != false || me["desktop"] != true {
+		t.Fatalf("me: %v", me)
+	}
+	newClient(t, ts.URL).must("POST", "/api/login/link", map[string]string{"token": token}, 403) // once only
+	if _, out := link(`{}`); out["created"] != false {
+		t.Fatal("a second link made a second owner")
+	}
+
+	// On a server, none of it exists.
+	_, _, _, owner := setup(t)
+	owner.must("POST", "/api/login/link", map[string]string{"token": token}, 404)
+}
