@@ -72,8 +72,8 @@ check "turning the tunnel off removes its token and unit" "[ ! -e /etc/own/cloud
 
 echo "-- a share link (goes online for about a minute)"
 S=$(post POST "/api/sites/$SID/share" '{}')
-URL=$(echo "$S" | jq -r .url)
-check "share link made ($URL)" "echo '$URL' | grep -Eq '^https://[a-z0-9-]+\\.trycloudflare\\.com$'"
+URL=$(echo "$S" | jq -r '.url // ("no link: " + (.error // tostring))')
+check "share link made ($URL)" "echo \"\$URL\" | grep -Eq '^https://[a-z0-9-]+\\.trycloudflare\\.com$'"
 check "the link runs as a throwaway user, not root" "ps -C cloudflared >/dev/null && ! ps -o user= -C cloudflared | grep -qx root"
 check "it stops by itself after a day" "systemctl show -p RuntimeMaxUSec --value own-share-$SID | grep -q '1d'"
 got=""
