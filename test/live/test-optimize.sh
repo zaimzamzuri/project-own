@@ -27,7 +27,8 @@ job(){
   [ "$st" = "done" ]
 }
 head1(){ curl -sk --max-time 30 --resolve "$1:443:127.0.0.1" -o /dev/null -D - "https://$1${2:-/}"; }
-code(){ curl -sk --max-time 30 --resolve "$1:443:127.0.0.1" -o /dev/null -w '%{http_code}' "${3:-}" "https://$1${2:-/}"; }
+# (an option such as -XPOST only when given: an empty argument would be a second URL)
+code(){ curl -sk --max-time 30 --resolve "$1:443:127.0.0.1" -o /dev/null -w '%{http_code}' ${3:+"$3"} "https://$1${2:-/}"; }
 SECRET=$(jq -r '.users[] | select(.username=="boss") | .totpSecret' /var/lib/own/state.json)
 PW="${OWN_TEST_PASSWORD:-correct horse battery}"
 for _ in 1 2; do
@@ -74,6 +75,7 @@ check "WordPress doesn't run its jobs during visits" "[ \"\$(wpc config get DISA
 check "a timer runs them instead" "systemctl is-active -q own-cron-$WP.timer && systemctl start own-cron-$WP.service && [ \"\$(systemctl show -p Result --value own-cron-$WP.service)\" = success ]"
 check "the timer runs as the site's user" "[ \"\$(systemctl show -p User --value own-cron-$WP.service)\" = \"$WU\" ]"
 check "no code editing in wp-admin, 10 revisions, no pingbacks" "[ \"\$(wpc config get DISALLOW_FILE_EDIT)\" = 1 ] && [ \"\$(wpc config get WP_POST_REVISIONS)\" = 10 ] && [ \"\$(wpc option get default_ping_status)\" = closed ]"
+# shellcheck disable=SC2034 # read by the check below, through eval
 JS=$(head1 tuned.own.test /wp-includes/js/jquery/jquery.min.js)
 check "browsers keep its scripts for a week" "echo \"\$JS\" | grep -qi '^cache-control: max-age=604800\|^expires:'"
 check "its Optimize card says so" "[ \"\$(state $WP wp-cache)\" = true ] && [ \"\$(state $WP wp-cron)\" = true ] && [ \"\$(c $P/api/sites/$WP/optimize | jq -r .app)\" = wordpress ]"
