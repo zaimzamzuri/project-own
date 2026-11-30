@@ -22,7 +22,7 @@ job(){
     [ "$st" != running ] && break
     sleep 1
   done
-  [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // "")'
+  [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // ""), ((.log // "") | split("\n") | .[-12:][] | "     log: " + .)'
   [ "$st" = "done" ]
 }
 web(){ curl -sk --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
@@ -46,14 +46,20 @@ check "OpenLiteSpeed is the web server to begin with" "c $P/api/packages | jq -e
 # a PHP site, a static site, and a forward to an app on this server
 R=$(post POST /api/sites '{"domain":"php.web.test","kind":"php","phpVersion":"8.4"}'); PHPS=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
 R=$(post POST /api/sites '{"domain":"static.web.test","kind":"static"}'); STAT=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
-R=$(post POST /api/sites '{"domain":"app.web.test","kind":"proxy","proxyPort":31999}'); APP=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
+R=$(post POST /api/sites '{"domain":"app.web.test","kind":"proxy","proxyPort":41999}'); APP=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
 check "made a PHP site, a static site and a forward" "[ -n \"$PHPS\" ] && [ \"$PHPS\" != null ] && [ \"$STAT\" != null ] && [ \"$APP\" != null ]"
 put php.web.test index.php '<?php echo "php ", PHP_VERSION, " ", php_sapi_name(), " as ", posix_getpwuid(posix_geteuid())["name"], " path ", $_SERVER["REQUEST_URI"];'
 put php.web.test .env 'SECRET=never-served'
+# as WordPress and Laravel ship it: OpenLiteSpeed and Apache read it, Nginx has the same rule built in
+put php.web.test .htaccess 'Header set X-Own-Htaccess yes
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /index.php [L]'
 put static.web.test index.html 'static page here'
 OWNER=$(stat -c %U /srv/own/sites/php.web.test)
 mkdir -p /tmp/own-web-app && echo 'the app answers' > /tmp/own-web-app/index.html
-(cd /tmp/own-web-app && exec python3 -m http.server 31999 --bind 127.0.0.1 >/dev/null 2>&1) &
+(cd /tmp/own-web-app && exec python3 -m http.server 41999 --bind 127.0.0.1 >/dev/null 2>&1) &
 APPPID=$!
 sleep 1
 mkdir -p /srv/own/acme/php.web.test && echo "acme-token-ok" > /srv/own/acme/php.web.test/own-test-token
@@ -86,7 +92,7 @@ start=$(date +%s); switch nginx; echo "     ($(( $(date +%s) - start )) s, insta
 serves nginx fpm-fcgi "systemctl is-active -q nginx && ! systemctl is-active -q lsws && ! systemctl is-active -q apache2"
 check "nginx: each PHP site has a pool of its own, as its own user" "grep -q '^user = $OWNER' /etc/php/8.4/fpm/pool.d/own-$PHPS.conf && ps -o user= -C php-fpm8.4 | grep -qx '$OWNER'"
 check "nginx: it runs as nobody, like OpenLiteSpeed (site files need no change)" "ps -o user= -C nginx | grep -qx nobody"
-check "nginx: it doesn't read .htaccess" "put php.web.test .htaccess 'Header set X-Own-Htaccess yes'; ! curl -skI --resolve php.web.test:443:127.0.0.1 https://php.web.test/ | grep -qi x-own-htaccess"
+check "nginx: it doesn't read .htaccess" "! curl -skI --resolve php.web.test:443:127.0.0.1 https://php.web.test/ | grep -qi x-own-htaccess"
 
 echo "-- Apache"
 switch apache
@@ -95,7 +101,6 @@ check "apache: it reads .htaccess" "curl -skI --resolve php.web.test:443:127.0.0
 check "apache: it runs as nobody, like OpenLiteSpeed" "ps -o user= -C apache2 | grep -qx nobody"
 
 echo "-- back to OpenLiteSpeed"
-rm -f /srv/own/sites/php.web.test/public/.htaccess
 switch openlitespeed
 serves openlitespeed litespeed "systemctl is-active -q lsws && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
 check "the PHP-FPM pools are gone with the switch back" "[ -z \"\$(ls /etc/php/*/fpm/pool.d/own-*.conf 2>/dev/null)\" ] || ! systemctl is-active -q php8.4-fpm"

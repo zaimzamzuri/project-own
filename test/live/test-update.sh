@@ -34,9 +34,14 @@ if [ -n "${OWN_TEST_INSTALLER:-}" ] && [ -n "${OWN_TEST_BINARY:-}" ]; then
   check "still signed in" "c $P/api/me | jq -e '.username==\"boss\"' >/dev/null"
 fi
 check "nothing asked GitHub before anyone clicked" "c $P/api/update | jq -e '.latest == null' >/dev/null"
-U=$(post POST /api/update/check '{}')
-LATEST=$(echo "$U" | jq -r .latest.tag)
-check "check for updates finds the latest release ($LATEST)" "echo '$LATEST' | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+'"
+# (the helper may still be starting after the installer ran again)
+for _ in 1 2 3 4 5; do
+  U=$(post POST /api/update/check '{}')
+  LATEST=$(echo "$U" | jq -r '.latest.tag // empty')
+  [ -n "$LATEST" ] && break
+  sleep 3
+done
+check "check for updates finds the latest release (${LATEST:-none: $U})" "echo \"\$LATEST\" | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+'"
 TO="${OWN_TEST_UPDATE_TO:-$LATEST}"
 BJ=$(post POST /api/update '{"tag":"v1; rm -rf /"}' | jq -r .job); sleep 2
 check "a bad release name is refused" "c $P/api/jobs/$BJ | jq -e '.status==\"failed\"' >/dev/null"
