@@ -614,8 +614,9 @@ namespace OwnDesktop
 
     // ------------------------------------------------------------------ the icon
 
-    // The Project OWN mark: an ink square, a signal-red ring, and the node's
-    // two connections, drawn at any size.
+    // The Project OWN mark: an ink square, a signal-red ring open towards the
+    // top-right corner, and a wireframe globe leaving it, drawn at any size
+    // (the same shapes as icon.svg).
     static class Icons
     {
         static readonly int[] IcoSizes = { 16, 20, 24, 32, 40, 48, 64 };
@@ -631,12 +632,17 @@ namespace OwnDesktop
                 using (var body = Rounded(new RectangleF(1, 1, 30, 30), 8))
                 using (var bg = new SolidBrush(Color.FromArgb(22, 21, 15)))
                     g.FillPath(bg, body);
-                using (var ring = new Pen(Color.FromArgb(226, 73, 47), 3.6f))
-                    g.DrawEllipse(ring, 8, 8, 16, 16);
-                using (var line = new Pen(Color.FromArgb(242, 239, 231), 3.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var ring = new Pen(Color.FromArgb(226, 73, 47), 3.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(ring, 8, 8, 16, 16, -3, 276);
+                var paper = Color.FromArgb(242, 239, 231);
+                using (var outline = new Pen(paper, 0.8f))
+                    g.DrawEllipse(outline, 23.07f - 3.3f, 8.93f - 3.3f, 6.6f, 6.6f);
+                using (var mesh = new Pen(paper, 0.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 {
-                    g.DrawLine(line, 16, 3.6f, 16, 9.2f);
-                    g.DrawLine(line, 16, 22.8f, 16, 28.4f);
+                    g.DrawEllipse(mesh, 23.07f - 1.4f, 8.93f - 3.3f, 2.8f, 6.6f);
+                    g.DrawLine(mesh, 19.77f, 8.93f, 26.37f, 8.93f);
+                    g.DrawLine(mesh, 20.24f, 7.23f, 25.9f, 7.23f);
+                    g.DrawLine(mesh, 20.24f, 10.63f, 25.9f, 10.63f);
                 }
             }
             return bmp;
