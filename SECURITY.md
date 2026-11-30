@@ -174,5 +174,5 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 
 - **No outside review yet.** The code hasn't had an independent security review.
 - **Self-signed panel certificate.** The panel uses a self-signed certificate, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.
-- **Releases before v0.20.0 aren't signed.** The installer still installs one if you ask for it by version (saying so), and only a test build of the program will update to one.
+- **Releases before v0.21.1 aren't signed.** The installer still installs one if you ask for it by version (saying so), and only a test build of the program will update to one.
 - **Members can see some server details.** The dashboard shows them the server's host name and system version, and its overall memory and disk use.

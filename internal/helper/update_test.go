@@ -53,16 +53,16 @@ func TestCheckSignature(t *testing.T) {
 	defer func() { RunningVersion = "" }()
 
 	sig = ed25519.Sign(priv, sums)
-	if err := check("v0.20.0", "0.20.0"); err != nil {
+	if err := check("v0.21.1", "0.21.1"); err != nil {
 		t.Errorf("a good signature was refused: %v", err)
 	}
 	_, other, _ := ed25519.GenerateKey(nil)
 	sig = ed25519.Sign(other, sums)
-	if check("v0.20.0", "0.20.0") == nil {
+	if check("v0.21.1", "0.21.1") == nil {
 		t.Error("a signature by another key was accepted")
 	}
 	sig = ed25519.Sign(priv, []byte("tampered"))
-	if check("v0.20.0", "0.20.0") == nil {
+	if check("v0.21.1", "0.21.1") == nil {
 		t.Error("a signature over other contents was accepted")
 	}
 	sig = nil
@@ -70,10 +70,10 @@ func TestCheckSignature(t *testing.T) {
 		tag, running string
 		ok           bool
 	}{
-		{"v0.20.0", "0.20.0", false},    // signed releases must be signed
-		{"v0.21.0", "0.1.0-dev", false}, // even for a test build
-		{"v0.19.1", "0.20.0", false},    // a real release never takes an unsigned one
-		{"v0.19.1", "0.1.0-dev", true},  // a test build may, from before signing
+		{"v0.21.1", "0.21.1", false},    // signed releases must be signed
+		{"v0.22.0", "0.1.0-dev", false}, // even for a test build
+		{"v0.21.0", "0.21.1", false},    // a real release never takes an unsigned one
+		{"v0.21.0", "0.1.0-dev", true},  // a test build may, from before signing
 	} {
 		if err := check(c.tag, c.running); (err == nil) != c.ok {
 			t.Errorf("unsigned %s on %s: %v", c.tag, c.running, err)

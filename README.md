@@ -431,7 +431,7 @@ The installer downloads the program from this repository's [releases](https://gi
 <details>
 <summary><b>Check a release yourself</b></summary>
 
-Every release from v0.20.0 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
+Every release from v0.21.1 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
 
 ```sh
 curl -fsSLO https://zaimzamzuri.github.io/project-own/release-key.pem

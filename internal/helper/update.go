@@ -135,7 +135,7 @@ func latestFromPage(ctx context.Context) (Release, error) {
 	return Release{Tag: tag, URL: loc}, nil
 }
 
-// Releases from v0.20.0 on are signed: SHA256SUMS.sig is an Ed25519
+// Releases from v0.21.1 on are signed: SHA256SUMS.sig is an Ed25519
 // signature over SHA256SUMS, made by the release workflow with a key only
 // it holds. This is the public half, the same as in install/install.sh and
 // install/release-key.pem.
@@ -145,7 +145,7 @@ MCowBQYDK2VwAyEAsCNPufe4G7JEZIKKMgHQuczsHUUqMan48y3Ni6LP94o=
 `
 
 // firstSigned is the first signed release.
-const firstSigned = "v0.20.0"
+const firstSigned = "v0.21.1"
 
 var releaseKey = mustKey(releaseKeyPEM)
 
@@ -184,7 +184,7 @@ func checkSignature(ctx context.Context, base, tag string, sums []byte, log *log
 	return fmt.Errorf("couldn't get the release's signature, so nothing was changed: %w", err)
 }
 
-// olderRelease reports whether release a (v0.19.1) is older than b (v0.20.0).
+// olderRelease reports whether release a (v0.21.0) is older than b (v0.21.1).
 func olderRelease(a, b string) bool {
 	pa, pb := releaseParts(a), releaseParts(b)
 	for i := range pa {

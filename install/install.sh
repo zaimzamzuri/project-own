@@ -59,18 +59,18 @@ STATE_DIR=/var/lib/own
 MARK="$STATE_DIR/.installed"
 case "$OWN_VERSION" in latest|v*) ;; *) OWN_VERSION="v$OWN_VERSION" ;; esac
 
-# Releases from v0.20.0 on are signed with Project OWN's release key, an
+# Releases from v0.21.1 on are signed with Project OWN's release key, an
 # Ed25519 key that only the release workflow holds; this is its public half
 # (also in install/release-key.pem and in the program itself). The checksum
 # list must carry a good signature before anything in it is trusted.
 OWN_RELEASE_KEY='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAsCNPufe4G7JEZIKKMgHQuczsHUUqMan48y3Ni6LP94o=
 -----END PUBLIC KEY-----'
-FIRST_SIGNED="v0.20.0"
+FIRST_SIGNED="v0.21.1"
 OWN_TAG=""
 SIGNED=0
 
-# older A B: is release A older than release B (v0.19.1, v0.20.0)?
+# older A B: is release A older than release B (v0.21.0, v0.21.1)?
 older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
 
 # fetch_own DIR: download this server's program and the release's checksum
