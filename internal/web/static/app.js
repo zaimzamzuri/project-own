@@ -1006,7 +1006,7 @@ function installGameDialog(app, memTotalMb) {
   const err = errorBox();
   const g = app.game;
   const inputs = {};
-  const fields = g.options.map((o) => {
+  const fields = (g.options || []).map((o) => {
     const el = o.choices && o.choices.length
       ? h('select', {}, o.choices.map((c) => h('option', { value: c, selected: c === o.default ? 'selected' : null }, c.toLowerCase())))
       : h('input', { type: 'text', value: o.default, spellcheck: 'false' });
@@ -1015,12 +1015,12 @@ function installGameDialog(app, memTotalMb) {
   });
   const heapDefault = Math.max(g.minHeapMb || 0, Math.min(8192, Math.floor((memTotalMb / 2 - 512) / 256) * 256));
   const heap = g.minHeapMb ? h('input', { type: 'number', min: g.minHeapMb, max: Math.max(g.minHeapMb, memTotalMb - 256), step: 256, value: heapDefault }) : null;
-  const eula = h('input', { type: 'checkbox' });
+  const eula = g.eula ? h('input', { type: 'checkbox' }) : null;
   const close = modal([h('h2', {}, `Install ${app.title}`),
     h('p', { class: 'small' }, app.purpose),
     h('form', { onsubmit: async (e) => {
       e.preventDefault(); err.show(null);
-      if (!eula.checked) { err.show(new Error('Accept the licence (EULA) to go on.')); return; }
+      if (eula && !eula.checked) { err.show(new Error('Accept the licence (EULA) to go on.')); return; }
       const options = {};
       for (const [k, el] of Object.entries(inputs)) options[k] = el.value.trim();
       try {
@@ -1031,8 +1031,8 @@ function installGameDialog(app, memTotalMb) {
       } catch (e2) { err.show(e2); }
     } }, ...fields,
     heap ? field('Memory for the game (MB)', heap, `The world, players and plugins live in it. This server has ${fmtMB(memTotalMb)}; leave room for the rest.`) : null,
-    h('p', { class: 'small muted' }, `Players connect on port ${g.port}/${g.protocol} (or the next free one), which the firewall opens. About ${fmtMB(app.diskMb)} of disk.`),
-    h('label', { class: 'check' }, eula, h('span', {}, 'I accept the ', h('a', { href: g.eula, target: '_blank', rel: 'noopener noreferrer' }, 'Minecraft End User License Agreement'))),
+    h('p', { class: 'small muted' }, `${g.relayKey ? 'Game Route connects' : 'Players connect'} on port ${g.port}/${g.protocol} (or the next free one), which the firewall opens. About ${fmtMB(app.diskMb)} of disk.`),
+    eula ? h('label', { class: 'check' }, eula, h('span', {}, 'I accept the ', h('a', { href: g.eula, target: '_blank', rel: 'noopener noreferrer' }, 'Minecraft End User License Agreement'))) : null,
     app.fits ? null : h('div', { class: 'notice warn small' }, `This server is smaller than ${app.title} needs (${app.reason}). It may be slow or stop.`),
     err, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
       app.noDisk ? null : h('button', { class: 'primary', type: 'submit' }, app.fits ? 'Install' : 'Install anyway'))),

@@ -83,7 +83,7 @@ func (s *Server) reserveGamePort(g *apps.Game) (int, func(), error) {
 
 func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula bool, memoryMB int, options map[string]string, anyway bool) (any, error) {
 	g := app.Game
-	if !eula {
+	if g.EULA != "" && !eula {
 		return nil, errf(http.StatusBadRequest, "accept "+app.Title+"'s licence (EULA) first")
 	}
 	opts, err := g.CheckOptions(options)

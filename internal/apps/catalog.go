@@ -78,8 +78,8 @@ func (b BackupSpec) Live() bool { return len(b.Before) > 0 }
 type Game struct {
 	Port     int      `json:"port"`     // the usual port, such as 25565
 	Protocol string   `json:"protocol"` // tcp or udp
-	EULA     string   `json:"eula"`     // terms the owner must accept first
-	Service  string   `json:"-"`        // the compose service to send commands to
+	EULA     string   `json:"eula"`     // terms the owner must accept first, if any
+	Service  string   `json:"-"`        // its compose service: watched while starting, and sent commands
 	Console  []string `json:"-"`        // the command inside it that takes a server command
 	Options  []Option `json:"options"`
 	// MinHeapMB and the default heap are for Java servers' MEMORY setting;
