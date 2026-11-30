@@ -121,7 +121,7 @@ else
   check "and the Packages page doesn't list Valkey as installed" "c $P/api/packages | jq -e '.installed.valkey != true' >/dev/null"
 fi
 check "the controller listens only on its own socket, for Rspamd's user" "! ss -ltn | grep -q ':11334 ' && [ -S $CTL ] && [ \"\$(stat -c %a $CTL)\" = 600 ]"
-check "Bayes uses the store" "for _ in $(seq 1 20); do rspamc -h $CTL stat 2>/dev/null | grep -q 'Statfile: BAYES_SPAM' && break; sleep 1; done; rspamc -h $CTL stat | grep -q 'Statfile: BAYES_SPAM'"
+check "Bayes uses the store" "for _ in \$(seq 1 20); do rspamc -h $CTL stat 2>/dev/null | grep -q 'Statfile: BAYES_SPAM' && break; sleep 1; done; rspamc -h $CTL stat | grep -q 'Statfile: BAYES_SPAM'"
 learned(){ rspamc -h $CTL stat 2>/dev/null | grep -o "BAYES_$1\b.*learned: [0-9]*" | grep -o '[0-9]*$' | head -1; }
 # Rspamd reads each kind's count from its store about once a minute.
 grows(){ for _ in $(seq 1 "${3:-30}"); do [ "$(learned "$1")" -gt "$2" ] && return 0; sleep 5; done; return 1; }
