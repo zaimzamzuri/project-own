@@ -8,6 +8,10 @@ Please report security problems privately, using **Report a vulnerability** on t
 
 Include what you found, how to reproduce it, and what an attacker could do with it. You'll get a reply within a week, and credit in the release notes if you'd like it.
 
+## Fixed problems
+
+Each security problem fixed is described in the release notes and published as a [security advisory](https://github.com/zaimzamzuri/project-own/security/advisories), with what was affected, what to update to and what to check, and a CVE number when it has one.
+
 ## Supported versions
 
 Until 1.0, only the latest release gets security fixes. Update from the panel's Dashboard or with `sudo own update`.
