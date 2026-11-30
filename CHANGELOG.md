@@ -2,6 +2,17 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.14.0 (2026-11-30)
+
+**Added**
+- **Project OWN Desktop**, for Windows: the same stack as your server on your own PC, for building sites locally. `OwnDesktop.exe` (in each release, with its SHA-256) runs Project OWN in WSL, Windows' built-in Linux:
+  - **Set up** turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd there, and runs the normal installer with `--desktop`.
+  - **Open panel** signs you in with a one-time link: no password or two-factor code, because the panel only answers this PC.
+  - **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send `.localhost` to this computer and WSL passes it on, with no hosts file to edit.
+  - **Start and Stop** (it uses memory only while running), the **Sites folder**, a **Terminal**, starting with Windows in the tray, and **Remove from this PC** (after asking twice). It names any program on Windows already holding port 80 or 443, such as XAMPP, Laragon, Herd or IIS.
+  - One C# file built with the compiler that ships with Windows; CI builds it on every change.
+- **Desktop mode** (`install.sh --desktop`, remembered for upgrades): the panel listens on 127.0.0.1 only, over plain HTTP, since browsers trust `http://localhost` (no certificate warning); `sudo own desktop-link [NAME]` makes the owner the first time and prints a sign-in link that works once, for two minutes (only the root command line can ask, and only in desktop mode); no two-factor requirement; the setup wizard carries on from the starting set. Sites ending in `.localhost` skip Doctor's DNS and certificate checks, and Let's Encrypt explains why it can't reach them. The panel shows "On this PC", and suggests `.localhost` names when adding a site. On a Linux desktop, `--desktop` works without the app.
+
 ## v0.13.0 (2026-11-30)
 
 **Added**
