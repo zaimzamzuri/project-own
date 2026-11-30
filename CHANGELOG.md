@@ -2,6 +2,24 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.13.0 (2026-11-30)
+
+**Added**
+- **A spam filter for email**, as an optional package: Rspamd checks the mail that arrives. What looks like spam goes to the mailbox's Junk folder (Dovecot files it with a Sieve script), obvious spam is refused, and every message gets an `X-Spam-Status` header saying how it scored. Install it from Packages or the Email page; it takes about 100 MB of memory (one Rspamd process of each kind, not one per processor), and it isn't offered below 1 GB. It checks block lists, SPF, DKIM, DMARC and Rspamd's shared fingerprints of known spam (hashes, never the mail itself). Without Redis it doesn't learn from you yet. Mail you send, and mail the server makes itself, isn't held back. Removing it takes it out of the way first, so mail keeps flowing.
+- **Webmail: Roundcube** in the app catalogue (new category, Email). Read and send mail in the browser with a mailbox's address and password. It needs email installed, and a server has one. It reaches the server's mail over a private Docker network of its own, so fail2ban can tell it apart: wrong passwords typed into webmail ban the person typing them (Roundcube answers them with 401 in the web server's log), never the webmail itself.
+- The Email page shows whether the spam filter is on and where webmail is, with buttons to add them.
+- Apps can need a package first (webmail needs email) or be one per server; the catalogue says why one can't be installed yet.
+
+**Changed**
+- The Security page names the mail jails ("Sending mail", "Reading mail"), and the web jail is now "WordPress and webmail logins".
+- **A new website.** Rebuilt from scratch, in its own look: a replay of what the installer really prints, what OWN (Open Web Node) stands for, a feature explorer with screenshots, a diagram of how the panel and helper fit together, the 1 GB memory budget measured on a real server, a filterable app catalogue, the live tests on all four systems (and what isn't tested yet), the releases so far, and the questions people ask. Light and dark, phone to desktop, no tracking, and its fonts (Geist and JetBrains Mono, SIL OFL) are served from the site itself. Sharing it shows a proper card.
+- **A new look for the panel**, to match: paper, ink and a signal red in Geist; a sidebar with icons in three groups; you at the bottom with a light and dark switch; the dashboard as big tiles (memory, disk, sites, health); calmer cards, tables, buttons, notices and wizards; the sign-in page on the website's grid; and on phones, the menu as a strip and tiles two to a row. The fonts come with the panel, so no font service sees who uses it.
+- **The README** is folded into sections by category, so it reads simply at first and opens up where you need detail, with more of it: every package, the setup wizard, where things live on the server, how to leave, the security model in short, every live test suite, the release history and a FAQ.
+
+**Fixed**
+- **Removing a package never takes other software with it.** The helper first asks apt what each removal would take along, and keeps what other software needs. (On Debian 13, Dovecot depends on dovecot-sieve, so removing the new spam filter would otherwise have removed the mail server. Caught by the live tests before release.)
+- The spam filter's live test passed three checks with no mail to look at when its mail tool failed to install; the checks now need the message to be there.
+
 ## v0.12.0 (2026-11-30)
 
 **Added**
