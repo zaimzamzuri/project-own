@@ -31,6 +31,26 @@ func TestAppUnit(t *testing.T) {
 	if !strings.Contains(appUnit(py), "Environment=PATH=/srv/own/sites/py.example.com/venv/bin:") || !strings.HasPrefix(sitePath(py), "/srv/own/sites/py.example.com/venv/bin:") {
 		t.Error("a Python app doesn't use its own environment first")
 	}
+	// A Ruby app: its own gems first in PATH, GEM_HOME in its folder, Rails
+	// and Rack in production; the same for its build commands. Other kinds
+	// get none of it.
+	rb := ols.Site{ID: "abc123def456", Domain: "rb.example.com", Kind: "ruby", Runtime: "ruby@3.4", ProxyPort: 30003, SysUser: "own_abc123def456"}
+	ru := appUnit(rb)
+	for _, want := range []string{
+		"Environment=PATH=/srv/own/sites/rb.example.com/gems/bin:/opt/own/runtimes/ruby-3.4/bin:",
+		"Environment=GEM_HOME=/srv/own/sites/rb.example.com/gems\n", "Environment=RAILS_ENV=production\n",
+		"Environment=RACK_ENV=production\n", "Environment=RAILS_LOG_TO_STDOUT=1\n",
+	} {
+		if !strings.Contains(ru, want) {
+			t.Errorf("Ruby unit lacks %q:\n%s", want, ru)
+		}
+	}
+	if !strings.HasPrefix(sitePath(rb), "/srv/own/sites/rb.example.com/gems/bin:") || len(runtimeEnv(rb)) == 0 {
+		t.Error("a Ruby app's build commands don't get its gems")
+	}
+	if strings.Contains(u, "GEM_HOME") || runtimeEnv(s) != nil {
+		t.Error("a Node.js app got Ruby's settings")
+	}
 }
 
 func TestCheckStart(t *testing.T) {

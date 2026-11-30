@@ -1549,7 +1549,7 @@ func TestCommunityApps(t *testing.T) {
 func TestRuntimesAndWorkers(t *testing.T) {
 	s, fh, _, owner := setup(t)
 	kinds := owner.must("GET", "/api/runtimes", nil, 200)["kinds"].([]any)
-	if len(kinds) != 7 {
+	if len(kinds) != 8 {
 		t.Fatalf("kinds = %v", kinds)
 	}
 	// a Discord bot: Bun, no website

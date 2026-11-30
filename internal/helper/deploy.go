@@ -161,6 +161,7 @@ func asSite(ctx context.Context, s ols.Site, timeout time.Duration, dir string, 
 		"PATH=" + sitePath(s), "HOME=" + s.Root(), "LANG=C.UTF-8", "GIT_TERMINAL_PROMPT=0",
 		"COMPOSER_HOME=" + filepath.Join(s.Root(), ".composer"), "COMPOSER_NO_INTERACTION=1",
 		"npm_config_cache=" + filepath.Join(s.Root(), ".npm")}
+	full = append(full, runtimeEnv(s)...)
 	full = append(full, env...) // extra settings go before the program, so env sets them
 	full = append(full, "/bin/sh", "-c", `cd "$0" && exec "$@"`, dir, name)
 	full = append(full, args...)

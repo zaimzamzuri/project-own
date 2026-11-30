@@ -654,6 +654,7 @@ async function addSiteWizard() {
             data.worker ? null : { value: 'static', title: 'Static site', text: 'Plain HTML, or a built React, Vue or Astro site. No PHP.' },
             { value: 'node', title: 'Node.js app', text: 'Express, Next.js, Nuxt, NestJS, discord.js and the like. Choose its Node.js version.', recommended: data.worker },
             { value: 'python', title: 'Python app', text: 'Django, Flask, FastAPI, discord.py and the like, in its own environment. Choose its Python version.' },
+            { value: 'ruby', title: 'Ruby app', text: 'Rails, Sinatra, Hanami and the like, with Bundler and the site\'s own gems. Choose its Ruby version.' },
             { value: 'bun', title: 'Bun app', text: 'JavaScript and TypeScript on Bun: Elysia, Hono, or any Bun script.' },
             { value: 'deno', title: 'Deno app', text: 'TypeScript on Deno, with deno task or deno run.' },
             { value: 'go', title: 'Go app', text: 'Built from Git with go build, then run.' },
@@ -665,13 +666,14 @@ async function addSiteWizard() {
     } else if (step === 3 && isApp(data.kind)) {
       const k = (rt.kinds.find((x) => x.kind.name === data.kind) || {}).kind || {};
       const lines = (rt.kinds.find((x) => x.kind.name === data.kind) || {}).lines || [];
-      const own = k.system ? [h('option', { value: '' }, `The server's own ${k.title}${pk.installed && pk.installed[k.name === 'node' ? 'nodejs' : 'python'] ? '' : ' (installed with the site)'}`)] : [];
+      const own = k.system ? [h('option', { value: '' }, `The server's own ${k.title}${pk.installed && pk.installed[k.package || k.name] ? '' : ' (installed with the site)'}`)] : [];
       const version = lines.length || own.length ? h('select', {}, lines.map((l) => h('option', { value: `${data.kind}@${l}`, selected: data.runtime === `${data.kind}@${l}` ? 'selected' : null }, `${k.title} ${l}`)), own) : null;
       const start = h('input', { type: 'text', value: data.start || k.start || '', autocapitalize: 'off', spellcheck: 'false' });
       const db = h('input', { type: 'checkbox', checked: !!data.appDb });
       const hints = {
         node: 'Runs in the app\'s folder. A website listens on the port in process.env.PORT. Examples: npm start, node server.js, node bot.js.',
         python: 'Runs in the app\'s folder, with the site\'s own environment first in the path. A website listens on 127.0.0.1 and $PORT. Examples: python bot.py, gunicorn --bind 127.0.0.1:$PORT app:app.',
+        ruby: 'Runs in the app\'s folder, with the site\'s own gems, in production (RAILS_ENV and RACK_ENV). A website listens on 127.0.0.1 and $PORT. Examples: bundle exec puma -b tcp://127.0.0.1:$PORT, bin/rails server.',
         bun: 'Examples: bun run start, bun index.ts. A website listens on process.env.PORT.',
         deno: 'Examples: deno task start, deno run --allow-net --allow-env main.ts. A website listens on Deno.env.get("PORT").',
         go: 'Deploy builds it (go build -o app .); this runs it. A website listens on the port in $PORT.',
@@ -680,7 +682,7 @@ async function addSiteWizard() {
       };
       box.replaceChildren(stepsBar(3, total), h('h1', {}, `${k.title || 'App'}${data.worker ? ' worker' : ' app'}`),
         h('form', { onsubmit: (e) => { e.preventDefault(); data.start = start.value.trim(); data.appDb = db.checked; data.runtime = version ? version.value : ''; step = 4; draw(); } },
-          version ? field('Version', version, k.system ? `Each version is an official build, downloaded once and checked. Or run it on the server's own ${k.title} package.` : 'An official build, downloaded once for every site that uses it, and checked against its published checksum.') : null,
+          version ? field('Version', version, k.name === 'ruby' ? "Each version is Ruby's official source, checked and built on this server once for every site that uses it (about 5 to 15 minutes the first time). Or run it on the server's own Ruby package." : k.system ? `Each version is an official build, downloaded once and checked. Or run it on the server's own ${k.title} package.` : 'An official build, downloaded once for every site that uses it, and checked against its published checksum.') : null,
           field('Start command', start, hints[data.kind] + (data.worker ? ' A worker needs no port.' : '')),
           h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this app', h('div', { class: 'hint' }, 'Its password is shown once at the end; add it to the app\'s settings.'))),
           err, nav(true)));
@@ -1082,7 +1084,7 @@ function optimizeCard(site, err) {
 }
 
 // Apps Project OWN runs, by kind; a site's runtime is such as node@22.
-const APP_KINDS = { node: 'Node.js', python: 'Python', bun: 'Bun', deno: 'Deno', go: 'Go', java: 'Java', command: 'Command' };
+const APP_KINDS = { node: 'Node.js', python: 'Python', ruby: 'Ruby', bun: 'Bun', deno: 'Deno', go: 'Go', java: 'Java', command: 'Command' };
 const isApp = (kind) => Object.prototype.hasOwnProperty.call(APP_KINDS, kind);
 function runtimeTitle(kind, runtime) {
   if (runtime) return `${APP_KINDS[kind]} ${runtime.split('@')[1]}`;
@@ -1108,7 +1110,7 @@ function appCard(site, err) {
     const facts = st.state === 'active' ? [`since ${ago(st.since)}`, `${st.memoryMb} MB of memory`] : [];
     if (st.restarts) facts.push(`restarted ${plural(st.restarts, 'time')}`);
     const start = h('input', { type: 'text', value: a.start, autocapitalize: 'off', spellcheck: 'false' });
-    const sysOk = site.kind === 'node' || site.kind === 'python';
+    const sysOk = site.kind === 'node' || site.kind === 'python' || site.kind === 'ruby';
     const version = (a.lines && a.lines.length) ? h('select', {}, a.lines.map((l) => h('option', { value: `${site.kind}@${l}`, selected: a.runtime === `${site.kind}@${l}` ? 'selected' : null }, `${APP_KINDS[site.kind]} ${l}`)),
       sysOk ? h('option', { value: '', selected: !a.runtime ? 'selected' : null }, `The server's own ${APP_KINDS[site.kind]}`) : null) : null;
     const parts = [h('p', {}, badge, facts.length ? ' ' + facts.join(' · ') : ''),
@@ -1118,7 +1120,7 @@ function appCard(site, err) {
     if (manage) {
       parts.push(h('form', { onsubmit: (e) => { e.preventDefault(); job('PUT', '', version ? { start: start.value, runtime: version.value } : { start: start.value }, `Starting ${site.domain}`); } },
         version ? field('Version', version, "Switching restarts the app on the new version. A Python site's environment is made again: deploy again to put its packages back.") : null,
-        field('Start command', start, node ? 'Runs in the app\'s folder, such as npm start or node server.js.' : 'Runs in the app\'s folder with its own environment first in the path, such as gunicorn --bind 127.0.0.1:$PORT app:app.'),
+        field('Start command', start, node ? 'Runs in the app\'s folder, such as npm start or node server.js.' : site.kind === 'ruby' ? 'Runs in the app\'s folder with the site\'s own gems, such as bundle exec puma -b tcp://127.0.0.1:$PORT.' : 'Runs in the app\'s folder with its own environment first in the path, such as gunicorn --bind 127.0.0.1:$PORT app:app.'),
         h('div', { class: 'actions' }, h('button', { type: 'submit' }, 'Save and restart'))));
     } else {
       parts.push(h('p', { class: 'small' }, 'Starts with: ', h('span', { class: 'mono' }, a.start)));
@@ -1944,7 +1946,7 @@ async function backupsView() {
       if (k.kind !== 'project-own-recovery-kit' || !Array.isArray(k.sites)) { err.show(new Error('That file isn\'t a Project OWN recovery kit.')); return; }
       let there = [];
       try { there = (await api('GET', '/api/backups/offsite/sites')).ids; } catch (e) { err.show(e); return; }
-      const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app', balancer: (s) => `Load balancer to ${(s.backends || []).length} backends` };
+      const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app', ruby: () => 'Ruby app', balancer: (s) => `Load balancer to ${(s.backends || []).length} backends` };
       const boxes = k.sites.map((s) => {
         const ok = there.includes(s.id) || s.kind === 'balancer'; // a balancer is just its settings
         const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: s.id });

@@ -122,6 +122,12 @@ var catalog = map[string]*Package{
 		Apt:      []string{"python3", "python3-venv", "python3-pip"},
 		MemoryMB: 0, DiskMB: 80,
 	},
+	"ruby": {
+		Name: "ruby", Title: "Ruby", Group: "runtimes",
+		Purpose:  "Runs Ruby apps: Rails, Sinatra, Hanami and the like, with Bundler. Each site keeps its gems in its own folder. Comes with the compiler that gems with native parts need.",
+		Apt:      []string{"ruby", "ruby-dev", "ruby-bundler", "build-essential", "libyaml-dev", "libssl-dev", "zlib1g-dev", "libffi-dev"},
+		MemoryMB: 0, DiskMB: 350,
+	},
 	"rclone": {
 		Name: "rclone", Title: "rclone (offsite copies)", Group: "backup",
 		Purpose:  "Copies backups off this server, to S3-compatible storage or to another machine over SFTP. Installed by itself when you set up offsite copies.",

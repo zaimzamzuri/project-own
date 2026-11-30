@@ -7,6 +7,8 @@ package helper
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,17 +53,43 @@ func envPath(id string) string   { return filepath.Join(appEnvDir, id+".env") }
 func venvDir(s ols.Site) string  { return filepath.Join(s.Root(), "venv") }
 func appHasUnit(id string) bool  { return fileExists(unitPath(id)) }
 
-// runtimePATH puts a Python site's environment, then the site's runtime
-// version, before the server's own programs.
+// randomHex is n random bytes, in hex.
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// gemHome is where a Ruby site's gems go: its own folder, so bundle install
+// needs no root and sites never share gems.
+func gemHome(s ols.Site) string { return filepath.Join(s.Root(), "gems") }
+
+// runtimePATH puts a Python site's environment (or a Ruby site's gems), then
+// the site's runtime version, before the server's own programs.
 func runtimePATH(s ols.Site) string {
 	p := "/usr/local/bin:/usr/bin:/bin"
 	if b, ok := siteRuntime(s); ok {
 		p = b.BinDir() + ":" + p
 	}
-	if s.Kind == "python" {
+	switch s.Kind {
+	case "python":
 		p = venvDir(s) + "/bin:" + p
+	case "ruby":
+		p = gemHome(s) + "/bin:" + p
 	}
 	return p
+}
+
+// runtimeEnv is what a site's app and its build commands need beyond PATH
+// and HOME: for Ruby, where its gems go, and Rails and Rack in production.
+func runtimeEnv(s ols.Site) []string {
+	if s.Kind != "ruby" {
+		return nil
+	}
+	return []string{"GEM_HOME=" + gemHome(s), "RACK_ENV=production", "RAILS_ENV=production",
+		"RAILS_LOG_TO_STDOUT=1", "RAILS_SERVE_STATIC_FILES=1"}
 }
 
 // CheckStart checks a start command. It runs as the site's own user, which
@@ -98,7 +126,7 @@ Environment=HOME=%[5]s
 Environment=PATH=%[6]s
 Environment=NODE_ENV=production
 Environment=GOTOOLCHAIN=local
-EnvironmentFile=-%[7]s
+%[9]sEnvironmentFile=-%[7]s
 ExecStart=/bin/bash %[8]s
 Restart=always
 RestartSec=3
@@ -122,7 +150,15 @@ CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target
-`, s.Domain, s.SysUser, s.DocRoot(), s.ProxyPort, s.Root(), runtimePATH(s), envPath(s.ID), startPath(s.ID))
+`, s.Domain, s.SysUser, s.DocRoot(), s.ProxyPort, s.Root(), runtimePATH(s), envPath(s.ID), startPath(s.ID), unitEnv(s))
+}
+
+func unitEnv(s ols.Site) string {
+	var b strings.Builder
+	for _, kv := range runtimeEnv(s) {
+		b.WriteString("Environment=" + kv + "\n")
+	}
+	return b.String()
 }
 
 func startScript(s ols.Site, start string) string {
@@ -277,6 +313,19 @@ func runtimeApply(ctx context.Context, s ols.Site, start string, log *logBuf) er
 	case s.Kind == "node" && !own:
 		if !fileExists("/usr/bin/node") {
 			return errors.New("Node.js isn't installed; install it from Packages, or choose a Node.js version for the site")
+		}
+	case s.Kind == "ruby":
+		if !own && (!fileExists("/usr/bin/ruby") || !fileExists("/usr/bin/bundle")) {
+			return errors.New("Ruby isn't installed; install it from Packages, or choose a Ruby version for the site")
+		}
+		// Rails won't start in production without a secret key; each site
+		// gets its own, once, kept with its other settings (root only).
+		if env := readAppEnv(s.ID); env["SECRET_KEY_BASE"] == "" {
+			env["SECRET_KEY_BASE"] = randomHex(64)
+			if err := writeAppEnv(s.ID, env); err != nil {
+				return err
+			}
+			log.Printf("Made the app a secret key (SECRET_KEY_BASE, in its settings) for Rails")
 		}
 	case s.Kind == "python":
 		python := "/usr/bin/python3"
