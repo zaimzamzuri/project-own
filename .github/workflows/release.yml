@@ -33,6 +33,25 @@ jobs:
           done
           cp install/install.sh dist/install.sh
           cd dist && sha256sum own-linux-amd64 own-linux-arm64 install.sh > SHA256SUMS && cat SHA256SUMS
+      - name: Sign
+        # The release key's private half lives only in this repository's
+        # secrets. Nothing is published unless the signature checks out
+        # against the public half the installer and the program carry.
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          [ -n "$RELEASE_SIGNING_KEY" ] || { echo "::error::The RELEASE_SIGNING_KEY secret isn't set, so this release can't be signed."; exit 1; }
+          umask 077
+          key=$(mktemp)
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -inkey "$key" -rawin -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          rm -f "$key"
+          openssl pkeyutl -verify -pubin -inkey install/release-key.pem -rawin -in dist/SHA256SUMS -sigfile dist/SHA256SUMS.sig
+          # and a changed list must not pass
+          { cat dist/SHA256SUMS; echo; } > /tmp/changed
+          if openssl pkeyutl -verify -pubin -inkey install/release-key.pem -rawin -in /tmp/changed -sigfile dist/SHA256SUMS.sig >/dev/null 2>&1; then
+            echo "::error::A changed checksum list passed the signature check."; exit 1
+          fi
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,9 +60,10 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $pre \
             --title "Project OWN ${GITHUB_REF_NAME}"
-      - name: The installer can download this release
+      - name: The installer can download this release, and checks its signature
         run: |
-          bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME"
+          bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME" | tee /tmp/dl.log
+          grep -q "signature and checksum checked" /tmp/dl.log
           /tmp/own-dl/own version | grep -F "${GITHUB_REF_NAME#v}"
 
   desktop:
@@ -63,14 +83,22 @@ jobs:
           (Get-Content $f -Raw) -replace '"\d+\.\d+\.\d+\.0"', ('"' + $v + '"') | Set-Content $f -NoNewline
           cmd /c desktop\windows\build.bat
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Publish
+      - name: Sign and publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           cd desktop/windows
           sha256sum OwnDesktop.exe > OwnDesktop.exe.sha256 && cat OwnDesktop.exe.sha256
-          gh release upload "$GITHUB_REF_NAME" OwnDesktop.exe OwnDesktop.exe.sha256 --clobber
+          [ -n "$RELEASE_SIGNING_KEY" ] || { echo "::error::The RELEASE_SIGNING_KEY secret isn't set."; exit 1; }
+          umask 077
+          key=$(mktemp)
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -inkey "$key" -rawin -in OwnDesktop.exe.sha256 -out OwnDesktop.exe.sha256.sig
+          rm -f "$key"
+          openssl pkeyutl -verify -pubin -inkey ../../install/release-key.pem -rawin -in OwnDesktop.exe.sha256 -sigfile OwnDesktop.exe.sha256.sig
+          gh release upload "$GITHUB_REF_NAME" OwnDesktop.exe OwnDesktop.exe.sha256 OwnDesktop.exe.sha256.sig --clobber
 
   website:
     # Start the Website workflow as its own run (calling it from here as a

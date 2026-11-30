@@ -341,7 +341,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - **Activity log.** Who did what and when, from the panel, the API, the command line or an AI assistant, including refused attempts. Entries are only ever added, never changed.
 - **Doctor.** A check-up of the server with the fix for each problem: supported system, DNS, certificates, disk, memory, swap, services, the firewall, other firewalls (UFW, cloud rules), the tunnel, never-run or failed backups, mail DNS, available updates, restarts needed for security updates, and accounts without two-factor sign-in.
 - **Dashboard.** Memory and disk meters, your sites, and what needs attention.
-- **Updates.** Update Project OWN from the panel, or with `sudo own update`. Each download is checked against the release's SHA-256 list, the new program must start before it's installed, the previous one is kept, and nobody is signed out. After an update the panel rewrites every site's web server settings once, so fixes reach existing sites.
+- **Updates.** Update Project OWN from the panel, or with `sudo own update`. Each release is signed: the program checks the signature and then the download against the release's SHA-256 list, the new program must start before it's installed, the previous one is kept, and nobody is signed out. After an update the panel rewrites every site's web server settings once, so fixes reach existing sites.
 - **Light and dark mode** follow your device.
 
 </details>
@@ -426,7 +426,22 @@ Open the link in your browser to finish setting up. It's safe to run the install
 
 Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal`.
 
-The installer downloads the program from this repository's [releases](https://github.com/zaimzamzuri/project-own/releases) and checks it against the release's SHA-256 list before installing it. On a cloud with a firewall of its own (Oracle, AWS, Google, Azure and others), it says where to open the panel's port there too.
+The installer downloads the program from this repository's [releases](https://github.com/zaimzamzuri/project-own/releases), checks the release's signature, and checks the program against the release's signed SHA-256 list before installing it.
+
+<details>
+<summary><b>Check a release yourself</b></summary>
+
+Every release from v0.20.0 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
+
+```sh
+curl -fsSLO https://zaimzamzuri.github.io/project-own/release-key.pem
+openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The key's SHA-256 fingerprint is `585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c` (`openssl pkey -pubin -in release-key.pem -outform DER | sha256sum`).
+
+</details> On a cloud with a firewall of its own (Oracle, AWS, Google, Azure and others), it says where to open the panel's port there too.
 
 **Build from source** (Go 1.26 or later):
 
@@ -582,7 +597,7 @@ browser / API client / AI assistant
 - **The browser side.** A strict Content-Security-Policy with no inline scripts or styles, `X-Frame-Options: DENY`, and all text placed with `textContent`, never `innerHTML`.
 - **Sites kept apart.** Each site its own Linux user, PHP limited to its folder, its own database user, logs read without following links.
 - **Deploys and SFTP** run as the site's user, never root; webhooks must be signed; SFTP is files only.
-- **Updates** only from this project's releases, checked against SHA-256 lists.
+- **Updates** only from this project's releases, signed, and checked against their signed SHA-256 lists.
 - **Imports** trust nothing in an uploaded backup: unpacked unprivileged, no links followed.
 
 Found a problem? Please report it privately: [SECURITY.md](SECURITY.md) says how.
@@ -665,7 +680,7 @@ They're in [test/live](test/live). Read its README first: they change the server
 
 <br>
 
-Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml). It tests, builds the program for amd64 and arm64, publishes it with a SHA-256 list and the installer, then updates the website so the install line serves the new version.
+Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml). It tests, builds the program for amd64 and arm64, signs its SHA-256 list with the release key (a repository secret, `RELEASE_SIGNING_KEY`), publishes them with the installer, then updates the website so the install line serves the new version.
 
 | Version | Date | What it brought |
 |---|---|---|
@@ -703,7 +718,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 <br>
 
 - **OWN DevKit**, now out at [own-devkit](https://github.com/zaimzamzuri/own-devkit): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
-- Signed releases, and an outside security review
+- An outside security review
 
 </details>
 
