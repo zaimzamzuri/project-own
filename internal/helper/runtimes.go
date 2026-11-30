@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/projectownhq/own/internal/ols"
@@ -168,41 +169,91 @@ func buildJobs() int {
 	return max(n, 1)
 }
 
-// downloadChecked fetches url to path and checks its SHA-256.
+// downloadIdle is how long a download may go without receiving anything
+// before it's dropped and started again.
+var downloadIdle = time.Minute
+
+// downloadPause is the wait before the second try (twice that before the
+// third).
+var downloadPause = 5 * time.Second
+
+// downloadChecked fetches url to path and checks its SHA-256. A download
+// that stalls, breaks off or meets a busy server is tried again, up to three
+// times; one that doesn't match its SHA-256 isn't.
 func downloadChecked(ctx context.Context, url, path, sum string) error {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	var err error
+	for try := 1; ; try++ {
+		var again bool
+		again, err = downloadOnce(ctx, url, path, sum)
+		if err == nil || !again || try == 3 || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(try) * downloadPause):
+		}
+	}
+}
+
+// downloadOnce is one try; again says whether another try might work.
+func downloadOnce(parent context.Context, url, path, sum string) (again bool, err error) {
+	ctx, cancel := context.WithTimeout(parent, 20*time.Minute)
 	defer cancel()
+	var stalled atomic.Bool
+	idle := time.AfterFunc(downloadIdle, func() { stalled.Store(true); cancel() })
+	defer idle.Stop()
+	defer func() {
+		if err != nil && stalled.Load() && parent.Err() == nil {
+			err = fmt.Errorf("nothing arrived from %s for %s", url, downloadIdle)
+		}
+	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Some download servers (Wikimedia's among them) ask clients to say
 	// who they are.
 	req.Header.Set("User-Agent", "Project-OWN (+https://github.com/zaimzamzuri/project-own)")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return true, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s answered %s", url, resp.Status)
+		busy := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return busy, fmt.Errorf("%s answered %s", url, resp.Status)
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return false, err
 	}
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 1<<30))
+	_, err = io.Copy(io.MultiWriter(f, h), &idleReader{r: io.LimitReader(resp.Body, 1<<30), t: idle})
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return err
+		return true, err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
-		return fmt.Errorf("it doesn't match its SHA-256 (got %s), so it wasn't used", got)
+		return false, fmt.Errorf("it doesn't match its SHA-256 (got %s), so it wasn't used", got)
 	}
-	return nil
+	return false, nil
+}
+
+// idleReader puts off a timer each time something arrives.
+type idleReader struct {
+	r io.Reader
+	t *time.Timer
+}
+
+func (i *idleReader) Read(p []byte) (int, error) {
+	n, err := i.r.Read(p)
+	if n > 0 {
+		i.t.Reset(downloadIdle)
+	}
+	return n, err
 }
 
 // unzip unpacks a zip file into dir, dropping strip leading folders, and
