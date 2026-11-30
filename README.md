@@ -101,16 +101,19 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>Node.js, Python and your own apps</b>: run and kept running for you</summary>
+<summary><b>Node.js, Python, Bun, Deno, Go, Java, bots and one-click PHP apps</b>: run and kept running for you</summary>
 
 <br>
 
-- **Node.js and Python apps**: Express, Next.js, Nuxt, NestJS, Django, Flask, FastAPI and the like.
+- **Apps in seven kinds**: Node.js, Python, Bun, Deno, Go, Java, or any command. Express, Next.js, NestJS, Django, FastAPI, Elysia, Spring Boot and the like.
+  - **Each site chooses its version**: Node.js 20, 22 or 24; Python 3.11 to 3.14; Bun; Deno; Go (the two newest); Java 17, 21 or 25 (Eclipse Temurin). Each is an official build, downloaded the first time a site needs it, checked against its published SHA-256, and kept where only root can change it. Switching restarts the app on the new version. Node.js and Python can also run on the server's own packages.
   - Each runs as its site's own Linux user, as a hardened systemd service that can only write to its own folder, and restarts by itself if it stops.
   - It gets a private port (30000 to 39999); the site forwards to it, with HTTPS in front.
   - Deploy from Git as usual: build commands such as `npm ci` or `pip install` run as the site's user (Python sites get their own environment), and the app restarts on the new code. If it won't start, the site goes back to the release that worked.
   - Settings (environment variables) are kept in a root-only file, and the app's log is one click away. Start, stop and restart from the site's page.
-  - Node.js 22 comes from NodeSource's repository, with its key pinned.
+  - Node.js 22 (the server's own package) comes from NodeSource's repository, with its key pinned.
+- **Bots and workers**: an app with no website, such as a Discord or Telegram bot or a queue worker. It runs, restarts and deploys from Git like any app, keeps its token in its settings, and has no domain, DNS check or certificate.
+- **One-click PHP apps**, like Softaculous but open. **WordPress, Joomla, MediaWiki and Nextcloud** install completely into an empty PHP site: the official release, checked against a pinned SHA-256, a database and an admin account made for you, the password shown once. **Drupal and Matomo** are unpacked with their database ready, to finish in the browser. Installers get their passwords on standard input, never on a command line, where other users on the server could see them.
 - **Your own app.** A site can also forward to any program you run yourself on a local port, WebSockets included.
 
 </details>
@@ -148,7 +151,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **Backups** are encrypted, deduplicated restic snapshots of each site's files, databases and email. Each site has its own repository and its own key, so handing one site's backups to someone reveals nothing about the others.
 - **On a schedule or on demand**, with a keep rule (the last 7 by default, 14 for imported or recovered sites).
 - **A restore** takes a safety snapshot first, restores, then checks the site still loads. If it doesn't, the site is put back automatically. Restore everything, only the files, only the database, or only the email.
-- **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO) or to another server, NAS or PC over SFTP, right after each backup. They're encrypted before they leave, and the panel keeps the offsite password in a root-only file.
+- **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO), **Google Drive**, **OneDrive**, or another server, NAS or PC over SFTP, right after each backup. Drive and OneDrive connect with a token from `rclone authorize` on your own computer; with Drive, Project OWN can only see the files it made. They're encrypted before they leave, and the panel keeps the offsite password in a root-only file.
 - **The recovery kit** is a file with each site's backup key, for the owner to keep somewhere safe. If the server is lost, a new one connects to the same offsite place, takes the kit, and **brings the sites back**: files, databases, database users with the same passwords, and the same site IDs.
 - **Apps and game servers** are backed up the same way (see Apps).
 
@@ -175,7 +178,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>Apps</b>: 14 popular open-source apps in one click, each at its own address with HTTPS</summary>
+<summary><b>Apps</b>: popular open-source apps in one click, community apps, and your own Docker apps, each at its own address with HTTPS</summary>
 
 <br>
 
@@ -205,15 +208,18 @@ Memory was measured about a minute after each app's first start, with nothing in
 - **Rules:** an app can need a package first (webmail needs email) or be one per server; the catalogue says why one can't be installed yet.
 - **Update** moves an app to a newer version from the catalogue, keeping its data and passwords. If the download fails, nothing changes.
 - **Remove** frees the disk its program took, and keeps its data unless you ask otherwise.
+- **Your own Docker apps.** Paste a compose file, or start from an image on Docker Hub and Project OWN writes one; name the service and port that serve the page, and it gets its own site with HTTPS. Before anything runs, Docker Compose reads the file on the server and the helper holds it to strict rules: images only (nothing built), no privileged mode, added capabilities, devices, host network, host processes or IPC, other runtimes, sysctls or relaxed security profiles, nothing mounted from outside the app's own folder (so never `/` or the Docker socket), no external networks or volume driver options. Its own published ports are replaced by one on 127.0.0.1, behind its site.
+- **Community apps**: templates anyone can add to by pull request, at [own-community-apps](https://github.com/zaimzamzuri/own-community-apps), listed on the Apps page. Its CI starts every app and waits for its page before a template is merged; on your server they install as your own apps, through the same checks.
 - **Backups**, like a site's: on a schedule, copied offsite, and in the recovery kit. An app stops for the moment of its backup so its databases are copied at rest; a Minecraft Java server keeps running with its saving paused. They're off at first for web apps (some hold a lot, such as a photo library) and daily for game servers. Caches and media kept elsewhere are left out, and the app says which.
 
 </details>
 
 <details>
-<summary><b>Game servers</b>: Minecraft for your friends, and a Riftline relay for lower ping</summary>
+<summary><b>Game servers</b>: over a hundred games through LinuxGSM, Minecraft, and a Riftline relay for lower ping</summary>
 
 <br>
 
+- **Any of over a hundred dedicated servers, through [LinuxGSM](https://linuxgsm.com)**: Valheim, Counter-Strike 2, Rust, Palworld, Project Zomboid, Satisfactory, Factorio, ARK, Garry's Mod, Team Fortress 2, Luanti and more, picked from a searchable list. LinuxGSM downloads the game and keeps it up to date. Project OWN pins its image to a digest, waits for LinuxGSM's first start to finish, asks the game which ports it uses and opens exactly those in the firewall (closing them when it's removed). One of each game per server, since each has its own ports. The console sends commands to games that take them. Big games want 8 to 16 GB of memory and tens of GB of disk. Games that need a Steam account to download aren't offered.
 - **Minecraft: Java Edition** (Paper, Vanilla or Fabric) and **Bedrock Edition**, from the app catalogue.
 - Game servers have no site: players connect to the server's address and the game's port (25565 for Java, 19132 for Bedrock), which the firewall opens while the server exists.
 - You pick the game mode, difficulty, memory, server name, version and who may join (only invited players, by default). You accept Minecraft's EULA when installing.
@@ -444,7 +450,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
@@ -592,6 +598,8 @@ Live tests on a real server, before every release, on each of the four systems:
 | `security`, `fw` | fail2ban, the check-up, the malware scan; the firewall and its undo |
 | `sftp`, `deploy` | SFTP sign-ins; Git deploys, webhooks and rollback |
 | `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Riftline relay, with real traffic through it |
+| `lgsm`, `custom` | A LinuxGSM game (Luanti) with its ports read and opened; your own compose files and a community app, served through their sites, and compose files that ask for too much refused |
+| `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki and Nextcloud installed for real, Drupal and Matomo ready to finish, with no password in the process list |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
 | `runtimes` | Node.js and Python apps |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
@@ -640,12 +648,10 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- Project OWN Desktop for macOS, and publishing a site from your PC straight to your server
-- Ubuntu 26.04
-- More runtimes (Go, Ruby, Java), and choosing a Node.js version per site
-- More offsite places (Google Drive, OneDrive)
-- One-click WordPress
-- More game servers (such as Valheim and Terraria)
+- **OWN DevKit**: a web dev stack for Windows (a Laragon alternative) in its own repo. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
+- An optimizer: one-click tune-ups for PHP (OPcache), WordPress and MariaDB, each explained and undoable
+- Ubuntu 26.04, and ARM tested on every change
+- Ruby among the runtimes
 - For email: a spam filter that learns from what you mark as spam
 - Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases, and an outside security review
