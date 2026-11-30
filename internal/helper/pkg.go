@@ -74,6 +74,7 @@ var aptRepos = map[string]aptRepo{
 var SupportedCodenames = map[string]string{
 	"trixie":   "Debian 13",
 	"bookworm": "Debian 12",
+	"resolute": "Ubuntu 26.04",
 	"noble":    "Ubuntu 24.04",
 	"jammy":    "Ubuntu 22.04",
 }
@@ -106,7 +107,7 @@ func ensureRepo(ctx context.Context, name string, log *logBuf) (bool, error) {
 	osr := OSRelease()
 	codename, distro := osr["VERSION_CODENAME"], osr["ID"]
 	if _, ok := SupportedCodenames[codename]; !ok {
-		return false, fmt.Errorf("this system (%q) isn't supported; use Debian 12/13 or Ubuntu 22.04/24.04", codename)
+		return false, fmt.Errorf("this system (%q) isn't supported; use Debian 12/13 or Ubuntu 22.04/24.04/26.04", codename)
 	}
 	fill := strings.NewReplacer("{codename}", codename, "{distro}", distro).Replace
 	want := fmt.Sprintf("# Added by Project OWN\ndeb [signed-by=%s] %s\n", repo.Keyring, fill(repo.Source))
@@ -214,6 +215,10 @@ func installPackages(ctx context.Context, names []string, log *logBuf) error {
 		names, svcs, alt := aptFor(ctx, p)
 		if alt {
 			log.Printf("%s isn't packaged for this system yet, so %s is installed instead (it works the same way)", p.Title, p.AltTitle)
+		}
+		// Such as PHP 8.1 on Ubuntu 26.04, which LiteSpeed doesn't build.
+		if len(names) > 0 && !installed(ctx, names[0]) && !aptAvailable(ctx, names[0]) {
+			return fmt.Errorf("%s isn't available for %s; choose another version, or another package", p.Title, OSRelease()["PRETTY_NAME"])
 		}
 		apt = append(apt, names...)
 		services = append(services, svcs...)

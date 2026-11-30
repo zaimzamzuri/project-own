@@ -45,7 +45,7 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 
 	if !si.Supported {
 		add(Check{ID: "os", Level: "bad", Title: "This system version isn't supported", Detail: si.OS,
-			Fix: "Use Debian 12 or 13, or Ubuntu 22.04 or 24.04."})
+			Fix: "Use Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04."})
 	}
 	if si.DiskTotalMB > 0 {
 		freePct := 100 * si.DiskFreeMB / si.DiskTotalMB

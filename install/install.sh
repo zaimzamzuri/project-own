@@ -87,8 +87,8 @@ OS_CODENAME=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
 # shellcheck source=/dev/null
 OS_NAME=$(. /etc/os-release && echo "${PRETTY_NAME:-this system}")
 case "$OS_CODENAME" in
-  trixie|bookworm|noble|jammy) ok "$OS_NAME" ;;
-  *) fail "$OS_NAME isn't supported yet. Use Debian 12 or 13, or Ubuntu 22.04 or 24.04." ;;
+  trixie|bookworm|resolute|noble|jammy) ok "$OS_NAME" ;;
+  *) fail "$OS_NAME isn't supported yet. Use Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04." ;;
 esac
 ARCH=$(dpkg --print-architecture)
 case "$ARCH" in amd64|arm64) ok "Processor: $ARCH" ;; *) fail "the $ARCH processor type isn't supported (amd64 and arm64 are)" ;; esac
