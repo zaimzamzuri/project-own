@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.19.1 (2026-11-30)
+
+**Fixed**
+- **Check for updates works when GitHub is limiting your server's address.** GitHub's API answers only 60 questions an hour from one address, and servers that share one (behind a cloud's or a mobile carrier's NAT) can use them up between them; the check then failed. It now reads the latest version from GitHub's release page instead, and links to its notes.
+
+**Tests**
+- **The live tests run on ARM machines** (Ubuntu 22.04 and 24.04, arm64) on every change, weekly, and by hand: the real installer and ten suites, as root, on GitHub's free machines. arm64 was only built and unit-tested under emulation before.
+- The relay test checks the relay answers a ping request even on networks that block ping (and, where ping works, that the pings come back). The deploy test looks for the website's title, which survives redesigns.
+
 ## v0.19.0 (2026-11-30)
 
 **Added**
