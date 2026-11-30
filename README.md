@@ -101,6 +101,25 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
+<summary><b>Load balancers</b>: one address in front of several servers, built with a guide that proves it works</summary>
+
+<br>
+
+- **A load balancer is a kind of site:** one domain with HTTPS, in front of up to 16 backends (`10.0.0.5:80`, or `https://app2.example.com:443`): your other servers, other Project OWN servers, or apps on this one.
+- **The builder guides you to a working balancer:**
+  1. **Backends:** each is tested from this server as you add it. One that doesn't answer says why in plain words (nothing listening, a firewall dropping the connection, a name that doesn't resolve, HTTP and HTTPS mixed up, a missing page) and what to do. You go on only when every backend answers.
+  2. **Health check:** the page every backend should serve, tested again.
+  3. **Address:** the domain visitors use.
+  4. **Build and prove it:** Project OWN builds it, asks each backend again, sends 30 visits through the balancer, then takes each backend out in turn (up to four) to show the others carry the site, and puts them all back. If anything fails, the step says what to fix, and **Check it works** on the site's page runs the proof again.
+- **It warns before it hurts:** backends that serve different pages, and apps that keep logins on each server (session cookies such as `PHPSESSID` or `laravel_session`), which sign people out behind a balancer unless sessions and uploads are shared.
+- **How it balances:** OpenLiteSpeed sends each visitor to the least busy backend, so under light traffic the first does most of the work and under load they share it. A backend that stops answering is skipped and tried again after 10 seconds. There are no sticky sessions.
+- **Watched afterwards:** every backend is asked for the health check page every two minutes; the site's page shows each one, and Doctor says when one stops answering, with what to do. Change backends at any time from the site's page.
+- **HTTPS to a backend** keeps the traffic private on the way, but OpenLiteSpeed doesn't check the backend's certificate: put backends on a private network, or connect the servers with Tailscale.
+- **In the recovery kit:** a balancer comes back from its settings alone, with no backup needed.
+
+</details>
+
+<details>
 <summary><b>Optimize</b>: tune-ups for PHP, WordPress, Nextcloud, Matomo and MediaWiki, each explained and undoable</summary>
 
 <br>
@@ -473,7 +492,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `POST /api/balancers/probe` tests backends; `GET`/`PUT /api/sites/{id}/balancer` and `POST /api/sites/{id}/balancer/check` for a load balancer (add one with `POST /api/sites` and `"kind": "balancer"`); `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
@@ -624,6 +643,7 @@ Live tests on a real server, before every release, on each of the four systems:
 | `lgsm`, `custom` | A LinuxGSM game (Luanti) with its ports read and opened; your own compose files and a community app, served through their sites, and compose files that ask for too much refused |
 | `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki and Nextcloud installed for real, Drupal and Matomo ready to finish, with no password in the process list |
 | `optimize` | OPcache, upload limits and session clean-up in a real site; a tuned WordPress whose page cache hits and whose background-jobs timer runs; XML-RPC refused and back; timers following their site into the bin and back |
+| `balancer` | Backends tested (a dead one explained, another app and its sessions noticed), a balancer built, 30 visits shared between two real backends, the proof and its failover drill, a backend killed while visitors still get in, Doctor's advice, backends changed |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
 | `runtimes` | Node.js and Python apps |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
