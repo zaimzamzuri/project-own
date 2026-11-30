@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/projectownhq/own/internal/balancer"
 	"github.com/projectownhq/own/internal/runtimes"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -47,6 +48,12 @@ type Site struct {
 
 	// A PHP site's tuning, from its Optimize card (package optimize).
 	Tune
+
+	// Backends are a load balancer's servers (kind balancer).
+	Backends []balancer.Backend `json:"backends,omitempty"`
+	// Drain takes backend number Drain (from 1) out of a load balancer for a
+	// failover drill; 0 takes none out. It's never saved.
+	Drain int `json:"drain,omitempty"`
 }
 
 // Tune is how a PHP site is tuned beyond the defaults every site gets.
@@ -96,6 +103,9 @@ func (s Site) Validate() error {
 	if s.Worker && !s.RunsApp() {
 		return fmt.Errorf("only an app Project OWN runs can be a worker")
 	}
+	if (len(s.Backends) > 0 || s.Drain != 0) && s.Kind != "balancer" {
+		return fmt.Errorf("only a load balancer has backends")
+	}
 	if s.Tune != (Tune{}) && s.Kind != "php" {
 		return fmt.Errorf("only a PHP site has these settings")
 	}
@@ -120,6 +130,13 @@ func (s Site) Validate() error {
 	}
 	switch s.Kind {
 	case "static":
+	case "balancer":
+		if err := balancer.Check(s.Backends, "/", 0); err != nil {
+			return err
+		}
+		if s.Drain < 0 || s.Drain > len(s.Backends) || (s.Drain > 0 && len(s.Backends) < 2) {
+			return fmt.Errorf("no backend %d to take out", s.Drain)
+		}
 	case "proxy":
 		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
 			return fmt.Errorf("the app's port must be between 1024 and 65535, not %d", s.ProxyPort)
@@ -208,8 +225,18 @@ var funcs = template.FuncMap{
 	"php":     PHPBinary,
 	// The version is in the socket name so that after a switch, no request
 	// can reach a PHP process of the old version that is still shutting down.
-	"phpv":    validate.PHPPackageVersion,
-	"acme":    func() string { return ACMERoot + "/" },
+	"phpv": validate.PHPPackageVersion,
+	"acme": func() string { return ACMERoot + "/" },
+	// workers are a load balancer's backends, less one taken out for a drill.
+	"workers": func(s Site) string {
+		var w []string
+		for i := range s.Backends {
+			if i+1 != s.Drain {
+				w = append(w, fmt.Sprintf("proxy::own_%s_b%d", s.ID, i))
+			}
+		}
+		return strings.Join(w, ", ")
+	},
 	"default": func() string { return DefaultDir + "/" },
 }
 
@@ -403,7 +430,7 @@ accessLog $VH_ROOT/logs/access.log {
   logUserAgent            1
 }
 
-{{- if not .Forwards}}
+{{- if not (or .Forwards (eq .Kind "balancer"))}}
 index {
   useServer               0
   indexFiles              {{if eq .Kind "php"}}index.php, {{end}}index.html
@@ -448,6 +475,33 @@ context / {
 
 websocket / {
   address                 127.0.0.1:{{.ProxyPort}}
+}
+{{end}}
+{{if eq .Kind "balancer"}}
+# A load balancer: each visitor goes to the least busy backend; one that
+# stops answering is skipped, and tried again 10 seconds later.
+{{- range $i, $b := .Backends}}
+
+extprocessor own_{{$.ID}}_b{{$i}} {
+  type                    proxy
+  address                 {{$b.OLSAddress}}
+  maxConns                200
+  pcKeepAliveTimeout      60
+  initTimeout             10
+  retryTimeout            10
+  respBuffer              0
+}
+{{- end}}
+
+extprocessor own_{{.ID}}_lb {
+  type                    loadbalancer
+  workers                 {{workers .}}
+}
+
+context / {
+  type                    loadbalancer
+  handler                 own_{{.ID}}_lb
+  addDefaultCharset       off
 }
 {{end}}
 {{if eq .Kind "php"}}

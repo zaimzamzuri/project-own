@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/projectownhq/own/internal/balancer"
 )
 
 func site(id, domain string) Site {
@@ -170,6 +172,50 @@ func TestTune(t *testing.T) {
 	} {
 		if bad.Validate() == nil {
 			t.Errorf("%+v was accepted", bad.Tune)
+		}
+	}
+}
+
+func TestBalancer(t *testing.T) {
+	lb := Site{ID: "abcdef123456", Domain: "www.example.com", Kind: "balancer", SysUser: "own_abcdef123456",
+		Backends: []balancer.Backend{{Address: "10.0.0.5:80"}, {Address: "https://10.0.0.6:443"}}}
+	if err := lb.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	render := func(s Site) string {
+		files, err := Render(Config{ServerName: "test", Sites: []Site{s}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(files[filepath.Join(ServerRoot, "conf", "vhosts", s.ID, "vhconf.conf")])
+	}
+	v := render(lb)
+	for _, want := range []string{
+		"extprocessor own_abcdef123456_b0 {\n  type                    proxy\n  address                 10.0.0.5:80",
+		"address                 https://10.0.0.6:443",
+		"type                    loadbalancer\n  workers                 proxy::own_abcdef123456_b0, proxy::own_abcdef123456_b1",
+		"context / {\n  type                    loadbalancer\n  handler                 own_abcdef123456_lb",
+		"context /.well-known/acme-challenge/",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("balancer lacks %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "indexFiles") || strings.Contains(v, "lsapi") {
+		t.Error("a balancer serves no files of its own")
+	}
+	// a drill takes one backend out of the workers, and only one
+	lb.Drain = 1
+	if v := render(lb); !strings.Contains(v, "workers                 proxy::own_abcdef123456_b1\n") {
+		t.Errorf("drain:\n%s", v)
+	}
+	for _, bad := range []Site{
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "balancer", SysUser: "own_abcdef123456"},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "balancer", SysUser: "own_abcdef123456", Backends: []balancer.Backend{{Address: "10.0.0.5:80"}}, Drain: 1},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456", Backends: []balancer.Backend{{Address: "10.0.0.5:80"}}},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v was accepted", bad)
 		}
 	}
 }
