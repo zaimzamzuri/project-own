@@ -1225,11 +1225,33 @@ async function databasesView() {
 
 // ---------------------------------------------------------------- packages
 
+// The web server: OpenLiteSpeed unless another is chosen. Switching moves
+// every site at once.
+const WEB_SERVERS = [
+  { name: 'openlitespeed', title: 'OpenLiteSpeed', text: 'The default. Reads .htaccess files, and has LiteSpeed Cache, the page cache Optimize uses for WordPress.' },
+  { name: 'nginx', title: 'Nginx', text: 'Fast and light. It doesn\'t read .htaccess files: WordPress and Laravel links still work, but rules people add there don\'t. No LiteSpeed Cache.' },
+  { name: 'apache', title: 'Apache', text: 'Reads .htaccess files like most shared hosting, so apps that come with one work as they are. Uses a little more memory. No LiteSpeed Cache.' },
+];
+function webServerCard(pk) {
+  const web = pk.web || 'openlitespeed';
+  const cur = WEB_SERVERS.find((w) => w.name === web) || WEB_SERVERS[0];
+  const owner = state.me && state.me.role === 'owner';
+  return h('div', {}, h('h2', {}, 'Web server'), h('div', { class: 'card' },
+    h('div', { class: 'spread' }, h('strong', {}, cur.title), h('span', { class: 'badge good' }, 'In use')),
+    h('p', { class: 'small' }, cur.text, ' Each PHP site runs as its own user, whichever you choose.'),
+    h('div', { class: 'grid' }, WEB_SERVERS.filter((w) => w.name !== web).map((w) => h('div', { class: 'card', style: 'margin:0' },
+      h('strong', {}, w.title), h('p', { class: 'small' }, w.text),
+      owner ? h('button', { onclick: async () => {
+        if (!await confirmBox(`Switch to ${w.title}?`, `Every site moves to ${w.title}. Project OWN installs it and the PHP your sites use, stops ${cur.title}, and switches back by itself if anything fails. Sites are unreachable for a few seconds.`, `Switch to ${w.title}`)) return;
+        try { const r = await api('POST', '/api/webserver', { to: w.name }); await runJob(r.job, `Switching to ${w.title}`); render(); } catch (e) { toast(e.message); }
+      } }, `Switch to ${w.title}`) : h('p', { class: 'small muted' }, 'Only an owner can switch.'))))));
+}
+
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
   const groups = { web: 'Web server', php: 'PHP', runtimes: 'Node.js and Python', database: 'Databases', cache: 'Cache', mail: 'Email', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
   const cards = Object.entries(groups).map(([g, title]) => {
-    const list = pk.packages.filter((p) => p.group === g);
+    const list = pk.packages.filter((p) => p.group === g && (!p.choice || pk.installed[p.name]));
     return h('div', {}, h('h2', {}, title), h('div', { class: 'grid' }, list.map((p) => {
       const inst = !!pk.installed[p.name];
       const basic = !inst && !!(pk.partial && pk.partial[p.name]);
@@ -1246,6 +1268,7 @@ async function packagesView() {
     })));
   });
   const used = pk.memTotalMb - pk.memAvailMb;
+  if (pk.webChoice) cards.unshift(webServerCard(pk));
   return h('div', {}, pageTop('Packages', 'Nothing is installed unless you pick it. Removing a package removes it cleanly.'),
     h('div', { class: 'card' }, h('div', { class: 'spread' }, h('strong', {}, 'Memory in use now'), h('span', { class: 'muted small' }, `${fmtMB(used)} of ${fmtMB(pk.memTotalMb)}`)),
       meter(used, pk.memTotalMb, 'Memory used'), h('p', { class: 'small muted' }, 'Estimates on each card come from measurements on a test server; real use depends on your sites and visitors.')),

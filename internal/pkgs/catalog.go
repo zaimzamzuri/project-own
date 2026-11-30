@@ -23,9 +23,12 @@ type Package struct {
 	AltServices []string `json:"-"`
 	AltTitle    string   `json:"altTitle,omitempty"`
 	Repo        string   `json:"repo,omitempty"`
-	Services    []string `json:"services,omitempty"`
-	Ports       []string `json:"ports,omitempty"`
-	Requires    []string `json:"requires,omitempty"`
+	// Choice marks a web server you can choose instead of OpenLiteSpeed:
+	// switched to in Settings, not installed from Packages.
+	Choice   bool     `json:"choice,omitempty"`
+	Services []string `json:"services,omitempty"`
+	Ports    []string `json:"ports,omitempty"`
+	Requires []string `json:"requires,omitempty"`
 	// Idle memory and disk after install, measured on Debian 13 (x86-64) in
 	// the end-to-end test (2026-11-29, 16 cores). Small servers run fewer
 	// web server workers and a smaller database buffer, so they use less.

@@ -37,7 +37,7 @@ func init() {
 		if err := decode(raw, &c); err != nil {
 			return nil, err
 		}
-		return nil, applyOLS(ctx, c, log)
+		return nil, applyWeb(ctx, c, log)
 	})
 	register("site.prepare", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var s ols.Site

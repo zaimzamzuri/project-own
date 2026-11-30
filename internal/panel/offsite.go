@@ -500,7 +500,7 @@ func checkKitSite(ks kitSite) error {
 func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.RecoverResult, error) {
 	si := s.sysInfo(ctx)
 	var need []string
-	for _, pk := range []string{"openlitespeed", "restic"} {
+	for _, pk := range []string{webServerOf(si), "restic"} {
 		if !si.Packages[pk] {
 			need = append(need, pk)
 		}

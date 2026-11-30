@@ -395,7 +395,7 @@ func (s *Server) listPackages(r *http.Request, p *principal) (any, error) {
 	if usingAlt == nil {
 		usingAlt = map[string]string{}
 	}
-	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "usingAlt": usingAlt, "memTotalMb": si.MemTotalMB,
+	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "usingAlt": usingAlt, "web": webServerOf(si), "webChoice": webChoiceReady, "memTotalMb": si.MemTotalMB,
 		"memAvailMb": si.MemAvailMB, "diskFreeMb": si.DiskFreeMB, "estimatedMb": used}, nil
 }
 
@@ -416,6 +416,9 @@ func (s *Server) installPackages(r *http.Request, p *principal) (any, error) {
 	si := s.sysInfo(ctx)
 	cancel()
 	for _, n := range a.Names {
+		if pk, err := pkgs.Get(n); err == nil && pk.Choice {
+			return nil, errf(http.StatusConflict, pk.Title+" replaces the web server rather than running beside it; switch to it at the top of the Packages page")
+		}
 		if pk, err := pkgs.Get(n); err == nil && !memoryFits(si.MemTotalMB, pk.MinMemoryMB) {
 			return nil, errf(http.StatusConflict, fmt.Sprintf("%s needs a server with at least %s of memory; this one has %s", pk.Title, mb(pk.MinMemoryMB), mb(si.MemTotalMB)))
 		}
@@ -500,8 +503,8 @@ func (s *Server) stillNeeded(name string) string {
 	var why string
 	s.store.View(func(st *store.State) {
 		switch {
-		case name == "openlitespeed" && len(st.Sites) > 0:
-			why = "sites still use the web server; delete them first (including any in the bin)"
+		case pkgs.IsWebServer(name) && name == s.webServer() && len(st.Sites) > 0:
+			why = "sites still use the web server; delete them first (including any in the bin), or switch to another web server"
 		case name == "mariadb" && len(st.Databases) > 0:
 			why = "databases still exist; delete them first"
 		case name == "mail" && len(st.MailDomains) > 0:

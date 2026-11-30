@@ -81,15 +81,11 @@ opcache.save_comments=1
 opcache.jit=disable
 `
 
-func phpCLI(version string) string {
-	return filepath.Join(filepath.Dir(ols.PHPBinary(version)), "php")
-}
-
 func tuneServer(ctx context.Context, log *logBuf) error {
-	if tunePHP(ctx, log) && olsInstalled() {
+	if tunePHP(ctx, log) {
 		// PHP reads its settings when it starts: a graceful restart starts
 		// every site's PHP again on the next visit.
-		sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart")
+		restartPHP(ctx)
 	}
 	if err := tuneMariaDB(ctx, log); err != nil {
 		log.Printf("MariaDB's settings weren't updated: %v", err)
@@ -109,7 +105,7 @@ func tunePHP(ctx context.Context, log *logBuf) bool {
 		}
 		mods, _ := sysx.Run(ctx, 30*time.Second, nil, cli, "-m")
 		if !strings.Contains(mods.Output, "Zend OPcache") {
-			pkg := "lsphp" + strings.ReplaceAll(v, ".", "") + "-opcache"
+			pkg := opcachePackage(v)
 			if aptAvailable(ctx, pkg) {
 				log.Printf("Installing OPcache for PHP %s", v)
 				if r, err := aptGet(ctx, 10*time.Minute, log, "install", "-y", "-q", "--no-install-recommends", "-o", "Dpkg::Options::=--force-confold", pkg); err != nil {
@@ -119,21 +115,18 @@ func tunePHP(ctx context.Context, log *logBuf) bool {
 				changed = true
 			}
 		}
-		ini, _ := sysx.Run(ctx, 30*time.Second, nil, cli, "--ini")
-		dir := scanDir(ini.Output)
-		if dir == "" {
-			continue
+		for _, dir := range phpINIDirs(ctx, v) {
+			path := filepath.Join(dir, opcacheINI)
+			if cur, err := os.ReadFile(path); err == nil && string(cur) == opcacheSettings {
+				continue
+			}
+			if err := writeFileAtomic(path, []byte(opcacheSettings), 0o644); err != nil {
+				log.Printf("Couldn't tune OPcache for PHP %s: %v", v, err)
+				continue
+			}
+			log.Printf("OPcache tuned for PHP %s", v)
+			changed = true
 		}
-		path := filepath.Join(dir, opcacheINI)
-		if cur, err := os.ReadFile(path); err == nil && string(cur) == opcacheSettings {
-			continue
-		}
-		if err := writeFileAtomic(path, []byte(opcacheSettings), 0o644); err != nil {
-			log.Printf("Couldn't tune OPcache for PHP %s: %v", v, err)
-			continue
-		}
-		log.Printf("OPcache tuned for PHP %s", v)
-		changed = true
 	}
 	return changed
 }

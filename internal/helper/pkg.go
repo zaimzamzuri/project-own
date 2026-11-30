@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
@@ -61,6 +62,22 @@ var aptRepos = map[string]aptRepo{
 		Keyring: "/etc/apt/keyrings/own-nodesource.gpg",
 		List:    "/etc/apt/sources.list.d/own-nodesource.list",
 	},
+	// PHP-FPM, for Nginx and Apache: several PHP versions side by side, from
+	// Ondřej Surý (who also maintains PHP in Debian).
+	"phpfpm-debian": {
+		Title:   "PHP (packages.sury.org)",
+		Keys:    map[string]string{"https://packages.sury.org/php/apt.gpg": "15058500A0235D97F5D10063B188E2B695BD4743"},
+		Source:  "https://packages.sury.org/php/ {codename} main",
+		Keyring: "/etc/apt/keyrings/own-php.gpg",
+		List:    "/etc/apt/sources.list.d/own-php.list",
+	},
+	"phpfpm-ubuntu": {
+		Title:   "PHP (Ondřej Surý's PPA)",
+		Keys:    map[string]string{"https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x14AA40EC0831756756D7F66C4F4EA0AAE5267A6C": "14AA40EC0831756756D7F66C4F4EA0AAE5267A6C"},
+		Source:  "https://ppa.launchpadcontent.net/ondrej/php/ubuntu {codename} main",
+		Keyring: "/etc/apt/keyrings/own-php.gpg",
+		List:    "/etc/apt/sources.list.d/own-php.list",
+	},
 	"cloudflare": {
 		Title:   "Cloudflare",
 		Keys:    map[string]string{"https://pkg.cloudflare.com/cloudflare-public-v2.gpg": "CC94B39C77AE7342A68B89628A682D308D4E5E73"},
@@ -100,6 +117,9 @@ func OSRelease() map[string]string {
 // ensureRepo adds an outside repository if it isn't there yet. It reports
 // whether anything changed (so the package lists need refreshing).
 func ensureRepo(ctx context.Context, name string, log *logBuf) (bool, error) {
+	if name == "phpfpm" { // PHP-FPM: Ondřej Surý's repository for Debian, his PPA for Ubuntu
+		name = "phpfpm-" + OSRelease()["ID"]
+	}
 	repo, ok := aptRepos[name]
 	if !ok {
 		return false, fmt.Errorf("unknown package repository %q", name)
@@ -190,13 +210,20 @@ func installed(ctx context.Context, name string) bool {
 
 // installPackages installs catalogue packages (and what they need).
 func installPackages(ctx context.Context, names []string, log *logBuf) error {
-	all, err := pkgs.WithRequirements(names)
+	return installPackagesFor(ctx, names, activeWeb(), log)
+}
+
+// installPackagesFor installs packages for a web server: with Nginx or
+// Apache, PHP is the PHP-FPM build and needs that server.
+func installPackagesFor(ctx context.Context, names []string, web string, log *logBuf) error {
+	all, err := pkgs.WithRequirementsFor(names, web)
 	if err != nil {
 		return err
 	}
 	var repos []string
 	for _, n := range all {
 		p, _ := pkgs.Get(n)
+		p = p.For(web)
 		if p.Repo != "" && !contains(repos, p.Repo) {
 			repos = append(repos, p.Repo)
 		}
@@ -212,6 +239,7 @@ func installPackages(ctx context.Context, names []string, log *logBuf) error {
 	var apt, services []string
 	for _, n := range all {
 		p, _ := pkgs.Get(n)
+		p = p.For(web)
 		names, svcs, alt := aptFor(ctx, p)
 		if alt {
 			log.Printf("%s isn't packaged for this system yet, so %s is installed instead (it works the same way)", p.Title, p.AltTitle)
@@ -358,6 +386,7 @@ func packageInstalled(ctx context.Context, p *pkgs.Package) bool {
 	if p.Name == "valkey" && spamOwnsValkey(ctx) {
 		return false
 	}
+	p = p.For(activeWeb()) // PHP: LiteSpeed's, or PHP-FPM with Nginx or Apache
 	return allInstalled(ctx, p.Apt) || (len(p.Alt) > 0 && allInstalled(ctx, p.Alt))
 }
 
@@ -375,6 +404,20 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 	switch name {
 	case "openlitespeed":
 		return olsTakeOver(ctx, log)
+	case pkgs.Nginx, pkgs.Apache:
+		// Ready for Project OWN's settings; if it's the server in use (chosen
+		// when installing), it serves the default site now.
+		if err := takeOver(ctx, name, log); err != nil {
+			return err
+		}
+		if activeWeb() == name {
+			host, _ := os.Hostname()
+			if host == "" || strings.ContainsAny(host, " {};") {
+				host = "own"
+			}
+			sysx.Run(ctx, time.Minute, nil, "systemctl", "enable", "--now", webUnit(name))
+			return applyWeb(ctx, ols.Config{ServerName: host}, log)
+		}
 	case "mariadb":
 		return mariadbHarden(ctx, log)
 	case "mail":
@@ -382,8 +425,8 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 	case "valkey":
 		tuneValkey(ctx, log)
 	}
-	if strings.HasPrefix(name, "php") && tunePHP(ctx, log) && olsInstalled() {
-		sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart")
+	if strings.HasPrefix(name, "php") && tunePHP(ctx, log) {
+		restartPHP(ctx)
 	}
 	return nil
 }

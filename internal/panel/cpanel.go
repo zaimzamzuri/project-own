@@ -197,8 +197,8 @@ func (s *Server) importCPanel(ctx context.Context, j *Job, r *http.Request, p *p
 	// What the sites and databases need, installed first.
 	si := s.sysInfo(ctx)
 	var need []string
-	if !si.Packages["openlitespeed"] {
-		need = append(need, "openlitespeed")
+	if web := webServerOf(si); !si.Packages[web] {
+		need = append(need, web)
 	}
 	for _, d := range doms {
 		v := "php" + phpFor(d.PHPVersion)

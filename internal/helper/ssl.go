@@ -24,7 +24,6 @@ import (
 	"golang.org/x/crypto/acme"
 
 	"github.com/projectownhq/own/internal/ols"
-	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
 )
 
@@ -240,11 +239,8 @@ func issueCert(ctx context.Context, a sslArgs, log *logBuf) (time.Time, error) {
 	if err := writeFileAtomic(certPath, chain, 0o644); err != nil {
 		return time.Time{}, err
 	}
-	if olsInstalled() {
-		if _, err := sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart"); err != nil {
-			return time.Time{}, fmt.Errorf("certificate saved, but the web server didn't reload: %w", err)
-		}
-		waitRunning(ctx)
+	if err := reloadWeb(ctx); err != nil {
+		return time.Time{}, fmt.Errorf("certificate saved, but the web server didn't reload: %w", err)
 	}
 	log.Printf("Certificate installed for %s, valid until %s", strings.Join(a.Domains, ", "), leaf.NotAfter.Format("2 Jan 2006"))
 	return leaf.NotAfter, nil

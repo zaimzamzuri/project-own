@@ -23,6 +23,7 @@ type SystemInfo struct {
 	OS           string            `json:"os"`
 	Codename     string            `json:"codename"`
 	Supported    bool              `json:"supported"`
+	WebServer    string            `json:"webServer"` // openlitespeed, nginx or apache
 	Arch         string            `json:"arch"`
 	CPUs         int               `json:"cpus"`
 	MemTotalMB   int               `json:"memTotalMb"`
@@ -84,6 +85,7 @@ func ReadSystemInfo(ctx context.Context) SystemInfo {
 		Packages: map[string]bool{}, Services: map[string]string{},
 	}
 	_, si.Supported = SupportedCodenames[si.Codename]
+	si.WebServer = activeWeb()
 	si.Hostname, _ = os.Hostname()
 	mem := meminfo()
 	si.MemTotalMB, si.MemAvailMB, si.SwapTotalMB = mem["MemTotal"]/1024, mem["MemAvailable"]/1024, mem["SwapTotal"]/1024

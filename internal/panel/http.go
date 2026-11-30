@@ -219,6 +219,7 @@ func (s *Server) routes() {
 	// server
 	m.HandleFunc("GET /api/system", s.h(s.systemInfo))
 	m.HandleFunc("GET /api/packages", s.h(s.listPackages))
+	m.HandleFunc("POST /api/webserver", s.h(s.switchWebServer))
 	m.HandleFunc("POST /api/packages/install", s.h(s.installPackages))
 	m.HandleFunc("POST /api/packages/remove", s.h(s.removePackage))
 	m.HandleFunc("GET /api/firewall", s.h(s.getFirewall))
