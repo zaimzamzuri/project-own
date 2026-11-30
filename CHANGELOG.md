@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.21.1 (2026-12-01)
+
+**Security**
+- **Releases are signed.** From this release on, each release's SHA-256 list (`SHA256SUMS`) comes with an Ed25519 signature (`SHA256SUMS.sig`), made by the release workflow with a key only it holds. The installer and `own update` check the signature first, then each download against the list, and refuse a release with no signature or a wrong one. Before, the list came from the same place as the program, so someone who could change one release could change both. The public key is in [install/release-key.pem](install/release-key.pem) and on the website; the README says how to check a release by hand. Project OWN Desktop's checksum is signed the same way.
+  - Releases before v0.21.1 aren't signed: the installer still installs one if you name it (and says so); updating from the panel never goes back to one.
+
+**Fixed**
+- **OpenLiteSpeed picks up `.htaccess` changes by itself.** It reads them only when it starts, so a rule a WordPress plugin wrote, or one uploaded over SFTP, did nothing until the next change in the panel (checked: still not working after 30 seconds, working straight after a restart). While OpenLiteSpeed is the web server, the helper now looks at each site's `.htaccess` files (in its public folder and two levels down, which covers WordPress's own) every 15 seconds, and restarts OpenLiteSpeed gracefully when one appears, changes or goes away. Visits in progress finish; none are dropped.
+
+**Tests**
+- `e2e.sh` checks a new `.htaccess` rule works within a minute with nothing done in the panel, on OpenLiteSpeed and Apache.
+- The release workflow checks its own signature, and that a changed list fails it, before publishing.
+
 ## v0.21.0 (2026-12-01)
 
 **Added**

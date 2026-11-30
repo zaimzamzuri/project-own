@@ -53,6 +53,10 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 check "the update job finished" "[ \"$st\" = done ]"
+case "$TO" in
+  v0.[0-9].*|v0.1[0-9].*|v0.20.*|v0.21.0) ;; # made before releases were signed
+  *) check "the release's signature was checked" "c $P/api/jobs/$JOB | jq -r .log | grep -q 'Signature checked'" ;;
+esac
 sleep 8
 check "the program is now $TO" "own version | grep -qF '${TO#v}'"
 check "the previous program is kept for a rollback" "[ -x /usr/local/bin/own.previous ]"

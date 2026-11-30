@@ -102,7 +102,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><span>The browser side</span><p>A strict Content-Security-Policy with no inline scripts or styles, <code>X-Frame-Options: DENY</code>, and no outside libraries in the interface.</p></li>
       <li><span>Sites kept apart</span><p>Each site has its own Linux user, its PHP can only reach its own folder, each database has its own user, and logs are read without following links.</p></li>
       <li><span>Deploys and SFTP</span><p>Run as the site's user, never as root. Webhooks must be signed. SFTP is files only.</p></li>
-      <li><span>Updates</span><p>Only from this project's GitHub releases, each checked against the release's SHA-256 list. Automatic security updates for the system are on, unless you installed with <code>--minimal</code>.</p></li>
+      <li><span>Updates</span><p>Only from this project's GitHub releases, signed with Project OWN's release key (Ed25519): the signature is checked first, then each download against the release's signed SHA-256 list. A release with no signature or a wrong one is refused. Automatic security updates for the system are on, unless you installed with <code>--minimal</code>.</p></li>
       <li><span>Software sources</span><p>From the system's own packages, or the vendor's own repository (OpenLiteSpeed, Node.js, Docker, Tailscale, Cloudflare) with its signing key pinned. A key that doesn't match is refused.</p></li>
       <li><span>Secrets</span><p>Generated passwords are shown once. App settings, apps' passwords, the tunnel token and offsite secret keys are kept in files only root can read, never in the panel's own data or the activity log. API tokens are kept only as hashes.</p></li>
       </ul>
@@ -208,7 +208,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li><b>No outside review yet.</b> The code hasn't had an independent security review. It's an early beta: try it on a spare machine first.</li>
       <li><b>The panel's certificate is its own.</b> It's self-signed, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.</li>
-      <li><b>No signed releases yet.</b> The installer checks downloads against a SHA-256 list from the same release. Signed releases are planned.</li>
+      <li><b>Releases before v0.21.1 aren't signed.</b> The installer still installs one if you name it, and says so; updating from the panel or with <code>own update</code> never does.</li>
       <li><b>Members can see some server details</b>, as above.</li>
       <li><b>Apps run in containers.</b> Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.</li>
       </ul>

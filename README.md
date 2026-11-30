@@ -684,7 +684,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.21.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; fixes for a stuck helper and for OpenLiteSpeed on Ubuntu |
+| v0.21.0 to v0.21.1 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
 | v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
 | v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |
@@ -717,7 +717,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out at [own-devkit](https://github.com/zaimzamzuri/own-devkit): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
 - An outside security review
 
 </details>

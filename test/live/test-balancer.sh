@@ -5,7 +5,8 @@
 # passing with its failover drill, a backend that dies skipped while
 # visitors still get in, Doctor saying so with what to do, backends
 # changed, and nothing left after removal. Two backends run here, on
-# PHP's own web server. Run after e2e.sh (it needs PHP 8.4).
+# PHP's own web server. Run after e2e.sh (it needs PHP 8.4). It runs on
+# whichever web server is in use: OpenLiteSpeed, Nginx or Apache.
 set -u
 pass=0; fail=0
 ok()   { echo "PASS $*"; pass=$((pass+1)); }
@@ -35,7 +36,10 @@ done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 
 # Two backends serving the same site, and a third, different app with sessions.
+WEB=$(cat /etc/own/webserver 2>/dev/null || echo openlitespeed)
+echo "-- on $WEB"
 PHP=/usr/local/lsws/lsphp84/bin/php
+[ "$WEB" = openlitespeed ] || PHP=/usr/bin/php8.4
 B=/tmp/own-lb; rm -rf $B; mkdir -p $B/same $B/other
 printf '<?php usleep(150000); echo "the same page";' > $B/same/index.php
 printf '<?php echo "ok";' > $B/same/health.php
@@ -63,8 +67,20 @@ echo "-- building it"
 R=$(post POST /api/sites '{"domain":"lb.own.test","kind":"balancer","backends":[{"address":"127.0.0.1:18201"},{"address":"127.0.0.1:18202"}],"healthPath":"/health.php"}')
 LB=$(echo "$R" | jq -r .siteId)
 check "built" "job $(echo "$R" | jq -r .job)"
-V=/usr/local/lsws/conf/vhosts/$LB/vhconf.conf
-check "its web config balances over both" "grep -q 'workers                 proxy::own_${LB}_b0, proxy::own_${LB}_b1' $V"
+case $WEB in
+  nginx) V=/etc/nginx/own/$LB.conf ;;
+  apache) V=/etc/apache2/sites-enabled/own-$LB.conf ;;
+  *) V=/usr/local/lsws/conf/vhosts/$LB/vhconf.conf ;;
+esac
+# how many backends the web config sends visitors to
+members(){
+  case $WEB in
+    nginx) sed -n '/^upstream /,/^}/p' $V | grep -c '^ *server ' ;;
+    apache) grep -c 'BalancerMember' $V ;;
+    *) grep -E '^ *workers ' $V | grep -o 'proxy::' | wc -l ;;
+  esac
+}
+check "its web config balances over both" "[ \$(members) = 2 ]"
 via(){ curl -sk --max-time 15 --resolve lb.own.test:443:127.0.0.1 -o /dev/null -w '%{http_code}\n' https://lb.own.test/; }
 : > $B/log-18201; : > $B/log-18202
 CODES=$(for _ in $(seq 1 30); do via & done; wait)
@@ -74,7 +90,7 @@ R=$(post POST /api/sites/$LB/balancer/check '{}'); JB=$(echo "$R" | jq -r .job)
 job "$JB" >/dev/null
 RES=$(c "$P/api/jobs/$JB" | jq -c .result)
 keep "$RES"; check "the proof passes, failover drill included ($(jq '.steps | length' $RJ) steps)" "jq -e '.ok and ([.steps[] | select(.title | test(\"the others carry\"))] | length == 2)' $RJ >/dev/null"
-check "and puts every backend back" "grep -q 'workers                 proxy::own_${LB}_b0, proxy::own_${LB}_b1' $V"
+check "and puts every backend back" "[ \$(members) = 2 ]"
 
 echo "-- a backend dies"
 kill $P1; sleep 1
@@ -86,7 +102,7 @@ check "Doctor says so, with what to do" "c $P/api/doctor | jq -e '[.[] | select(
 
 echo "-- changing its backends"
 R=$(post PUT /api/sites/$LB/balancer '{"backends":[{"address":"127.0.0.1:18202"}],"healthPath":"/"}')
-check "the dead one is replaced" "job $(echo "$R" | jq -r .job) && grep -q 'workers                 proxy::own_${LB}_b0$' $V && c $P/api/sites/$LB/balancer | jq -e '.check.ready' >/dev/null"
+check "the dead one is replaced" "job $(echo "$R" | jq -r .job) && [ \$(members) = 1 ] && c $P/api/sites/$LB/balancer | jq -e '.check.ready' >/dev/null"
 check "Doctor is happy again" "! c $P/api/doctor | jq -e '.[] | select(.title | test(\"lb.own.test\"))' >/dev/null"
 
 echo "-- removing"

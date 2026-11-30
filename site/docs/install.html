@@ -118,12 +118,19 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><b>Checks the server:</b> the system and its version, the processor, that systemd is running, the memory, the kind of machine, and that no other web server or panel is in the way.</li>
       <li><b>Installs the basics:</b> <code>ca-certificates</code>, <code>curl</code> and <code>nftables</code> (the firewall), and turns on automatic security updates. A new cloud server is often busy installing its own updates at first; the installer waits for them, for up to 10 minutes.</li>
       <li><b>Adds swap</b> on servers with less than 2 GB of memory and no swap yet: 1 GB, or 2 GB on servers with 1 GB or more. Swap is disk space used as spare memory, so a busy moment is less likely to run out of it.</li>
-      <li><b>Downloads Project OWN</b> from the project's GitHub releases and checks it against the release's SHA-256 list. A download that doesn't match isn't installed.</li>
+      <li><b>Downloads Project OWN</b> from the project's GitHub releases, checks the release's signature, then checks the program against the release's signed SHA-256 list. A download that doesn't match isn't installed.</li>
       <li><b>Starts two services:</b> the panel (<code>own-panel</code>), which runs as its own user with no special rights, and the helper (<code>own-helper</code>), the only part with administrator rights.</li>
       <li><b>Lets the panel through</b> the firewall rules some cloud images come with (Oracle Cloud's Ubuntu, for one), so the setup link loads. Project OWN's own firewall takes over during setup.</li>
       <li><b>Prints the setup link.</b> On Oracle Cloud, AWS, Google Cloud and Azure, it also says where to open ports in the provider's own firewall.</li>
       </ol>
       <p>It's safe to run the installer again. It picks up where it stopped, or upgrades to the latest release. Once the server has an owner, it prints the address to sign in at instead of a setup link.</p>
+
+      <h2 id="check-a-release">Check a release yourself</h2>
+      <p>Every release from v0.21.1 on has a SHA-256 list, <code>SHA256SUMS</code>, and its signature, <code>SHA256SUMS.sig</code>, made by the release workflow with Project OWN's release key (Ed25519). The installer and the program check both by themselves; to check by hand, in the folder with the downloads:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSLO https://zaimzamzuri.github.io/project-own/release-key.pem
+openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
+      <p>The key's SHA-256 fingerprint is <code>585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c</code> (<code>openssl pkey -pubin -in release-key.pem -outform DER | sha256sum</code>). It's also in the repository, as <code>install/release-key.pem</code>. Project OWN Desktop's <code>OwnDesktop.exe.sha256</code> has its own signature, <code>OwnDesktop.exe.sha256.sig</code>.</p>
 
       <h2 id="options">Options</h2>
       <p>Add options after <code>bash -s --</code>, for example:</p>
@@ -248,6 +255,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <li><a href="#requirements">What you need</a></li>
       <li><a href="#one-line">Install with one line</a></li>
       <li><a href="#what-it-does">What the installer does</a></li>
+      <li><a href="#check-a-release">Check a release yourself</a></li>
       <li><a href="#options">Options</a></li>
       <li><a href="#cloud-firewalls">Cloud firewalls</a></li>
       <li><a href="#setup-link">Open the setup link</a></li>

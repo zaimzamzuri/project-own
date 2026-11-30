@@ -215,7 +215,7 @@ journalctl -u SERVICE</code></pre></div>
       <div class="code" data-lang="shell"><pre><code>sudo own update</code></pre></div>
       <p>To go to a particular release, name it: <code>sudo own update v0.2.0</code>. Running the installer again also upgrades.</p>
       <ul>
-      <li>Each download is checked against the release's SHA-256 list, the new program must start before it's installed, and the previous one is kept.</li>
+      <li>The release's signature is checked, then each download against its signed SHA-256 list; the new program must start before it's installed, and the previous one is kept.</li>
       <li>After an update, the panel rewrites every site's web server settings once, so fixes reach existing sites.</li>
       <li>New versions of catalogue apps arrive with updates; update each app from <b>Apps</b> when you choose.</li>
       <li>Until version 1.0, only the latest release gets security fixes, so keep up.</li>
