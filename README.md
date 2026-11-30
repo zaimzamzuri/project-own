@@ -101,6 +101,29 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
+<summary><b>Optimize</b>: tune-ups for PHP, WordPress, Nextcloud, Matomo and MediaWiki, each explained and undoable</summary>
+
+<br>
+
+- **Every PHP site gets, without asking:**
+  - **OPcache** in every PHP version (compiled code kept in memory), tuned for sites: changed files are noticed within 2 seconds, comments are kept (Nextcloud needs them), and JIT stays off (it doesn't speed up web apps).
+  - **Browsers keep scripts and fonts for a week**, as they already did images and stylesheets.
+  - **Old sessions are cleaned up**: PHP as packaged never does.
+  - **Uploads up to 64 MB** (PHP's own limit is 2 MB, smaller than a phone photo). Apps can still change it.
+- **The server gets:** MariaDB writes down queries slower than 2 seconds (`/var/log/mysql/mariadb-slow.log`) and, on servers with 2 GB or less, smaller caches for the kinds of table sites rarely use; Valkey gets a memory cap sized to the server, and only drops keys that expire.
+- **Each PHP site's Optimize card** lists what fits the app it runs, each with what it does and what it costs, and turns each off again:
+  - **WordPress:** a page cache (the official LiteSpeed Cache plugin, checked against WordPress.org's checksums; its page "optimizations" stay off), background jobs on a timer instead of during visits, no code editing in wp-admin, 10 revisions per post, no pingbacks; XML-RPC closed at the web server if you want (Jetpack and old publishing apps need it); clear expired temporary data; empty spam, trash and old revisions (after a backup); and how much is loaded on every page.
+  - **Nextcloud:** background jobs on a timer, 512 MB for PHP, missing database indices added.
+  - **Matomo:** reports built every hour on a timer, not when you open a dashboard.
+  - **MediaWiki:** its job queue on a timer, not during page views.
+  - **Any PHP site:** keep PHP ready between visits (10 minutes instead of 1), for faster first visits at the cost of memory.
+- **Apply recommended** turns on everything recommended in one go. One-click installs start with it already on.
+- **Background jobs** run from a systemd timer as the site's own user, in the same sandbox as app sites. Timers follow their site into the bin and back, and come back from a recovery kit.
+- **Left out on purpose:** scheduled `OPTIMIZE TABLE` (it rebuilds InnoDB tables for little gain), MariaDB's query cache (slower under load), PHP's JIT, turning off WordPress's REST API or Heartbeat (they break the editor), and CSS or JavaScript minifying by default (it breaks layouts).
+
+</details>
+
+<details>
 <summary><b>Node.js, Python, Bun, Deno, Go, Java, bots and one-click PHP apps</b>: run and kept running for you</summary>
 
 <br>
@@ -450,7 +473,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
@@ -600,6 +623,7 @@ Live tests on a real server, before every release, on each of the four systems:
 | `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Riftline relay, with real traffic through it |
 | `lgsm`, `custom` | A LinuxGSM game (Luanti) with its ports read and opened; your own compose files and a community app, served through their sites, and compose files that ask for too much refused |
 | `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki and Nextcloud installed for real, Drupal and Matomo ready to finish, with no password in the process list |
+| `optimize` | OPcache, upload limits and session clean-up in a real site; a tuned WordPress whose page cache hits and whose background-jobs timer runs; XML-RPC refused and back; timers following their site into the bin and back |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
 | `runtimes` | Node.js and Python apps |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
