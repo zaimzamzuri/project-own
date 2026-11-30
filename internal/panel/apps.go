@@ -136,7 +136,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 	var installed []installedApp
 	s.store.View(func(st *store.State) {
 		for _, x := range st.Apps {
-			a, err := apps.Get(x.Name)
+			a, err := appOf(x.Name, x.Custom)
 			if err != nil {
 				continue
 			}
@@ -248,9 +248,10 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 		return nil, errNotAllowed
 	}
 	var a struct {
-		Name   string `json:"name"`
-		Domain string `json:"domain"`
-		Anyway bool   `json:"anyway"` // install even if the server seems too small
+		Name   string           `json:"name"`
+		Domain string           `json:"domain"`
+		Anyway bool             `json:"anyway"` // install even if the server seems too small
+		Custom *apps.CustomSpec `json:"custom"` // your own app (name "custom")
 		// Game servers only.
 		EULA     bool              `json:"eula"`
 		MemoryMB int               `json:"memoryMb"`
@@ -259,9 +260,14 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
 	}
-	app, err := apps.Get(a.Name)
+	app, err := appOf(a.Name, a.Custom)
 	if err != nil {
 		return nil, errf(http.StatusBadRequest, err.Error())
+	}
+	if a.Custom != nil {
+		if err := a.Custom.Check(); err != nil {
+			return nil, errf(http.StatusBadRequest, err.Error())
+		}
 	}
 	if app.Game != nil {
 		return s.installGame(r, p, app, a.EULA, a.MemoryMB, a.Options, a.Anyway)
@@ -310,14 +316,14 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			s.dropSite(ctx, j, site)
 			return fail(err)
 		}
-		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, SiteID: siteID, Port: port, CreatedAt: time.Now().UTC()}
+		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, SiteID: siteID, Port: port, Custom: a.Custom, CreatedAt: time.Now().UTC()}
 		s.store.Update(func(st *store.State) error {
 			st.Sites = append(st.Sites, site)
 			st.Apps = append(st.Apps, rec)
 			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
 			return nil
 		})
-		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets}); err != nil {
+		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets, "custom": a.Custom}); err != nil {
 			j.logf("Removing what was set up, so nothing is left half-installed")
 			s.removeAppNow(ctx, j, appID, true)
 			return fail(err)
@@ -454,7 +460,7 @@ func (s *Server) appChecks(ctx context.Context) []Check {
 	var out, updates []string
 	var checks []Check
 	for _, x := range list {
-		a, err := apps.Get(x.Name)
+		a, err := appOf(x.Name, x.Custom)
 		if err != nil {
 			continue
 		}
@@ -490,7 +496,7 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	app, err := apps.Get(rec.Name)
+	app, err := appOf(rec.Name, rec.Custom)
 	if err != nil {
 		return nil, errf(http.StatusConflict, err.Error())
 	}
@@ -507,7 +513,7 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	what := fmt.Sprintf("%s from %s to %s", app.Name, rec.Version, app.Version)
 	j := s.startJob("Update "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets,
-			"memoryMb": rec.MemoryMB, "options": rec.Options})
+			"memoryMb": rec.MemoryMB, "options": rec.Options, "custom": rec.Custom})
 		if err == nil {
 			err = s.store.Update(func(st *store.State) error {
 				for _, a := range st.Apps {
@@ -548,4 +554,16 @@ func (s *Server) appLogs(r *http.Request, p *principal) (any, error) {
 	var out map[string]string
 	json.Unmarshal(resp.Result, &out)
 	return out, nil
+}
+
+// appOf is an installed app's catalogue entry or, for your own app, one
+// made from its compose file.
+func appOf(name string, custom *apps.CustomSpec) (*apps.App, error) {
+	if name == "custom" {
+		if custom == nil {
+			return nil, fmt.Errorf("your own app needs its compose file")
+		}
+		return apps.CustomApp(*custom, ""), nil
+	}
+	return apps.Get(name)
 }

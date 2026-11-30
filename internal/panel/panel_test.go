@@ -1444,6 +1444,40 @@ func TestLinuxGSMGame(t *testing.T) {
 	}
 }
 
+func TestCustomApp(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	spec := map[string]any{"title": "My notes", "compose": "services:\n  web:\n    image: nginx:1.27\n", "service": "web", "port": 80}
+	// its own checks first: a service name and a port it can serve
+	bad := map[string]any{"title": "My notes", "compose": "x", "service": "Web App", "port": 80}
+	owner.must("POST", "/api/apps", map[string]any{"name": "custom", "domain": "notes.example.com", "custom": bad}, 400)
+	owner.must("POST", "/api/apps", map[string]any{"name": "custom", "domain": "notes.example.com"}, 400)
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "custom", "domain": "notes.example.com", "custom": spec}, 200)
+	res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any)
+	if res["url"] != "https://notes.example.com" || !fh.saw("app.install") {
+		t.Fatalf("result = %v", res)
+	}
+	var app store.App
+	s.store.View(func(st *store.State) { app = *st.Apps[0] })
+	if app.Name != "custom" || app.Custom == nil || app.Custom.Title != "My notes" || app.Custom.Service != "web" || app.SiteID == "" {
+		t.Fatalf("app = %+v", app)
+	}
+	inst := owner.must("GET", "/api/apps", nil, 200)["installed"].([]any)[0].(map[string]any)
+	if inst["title"] != "My notes" || inst["domain"] != "notes.example.com" {
+		t.Errorf("installed = %v", inst)
+	}
+	up := owner.must("POST", "/api/apps/"+app.ID+"/update", nil, 200)
+	waitJob(t, owner, up["job"].(string))
+	if !fh.saw("app.update") {
+		t.Error("your own app can't pull newer images")
+	}
+	// it travels in the recovery kit with its compose file
+	var kit []kitApp
+	s.store.View(func(st *store.State) { kit = kitApps(st, map[string]string{app.ID: "k"}) })
+	if len(kit) != 1 || kit[0].Custom == nil || kit[0].Custom.Compose == "" {
+		t.Errorf("kit = %+v", kit)
+	}
+}
+
 func TestRuntimesAndWorkers(t *testing.T) {
 	s, fh, _, owner := setup(t)
 	kinds := owner.must("GET", "/api/runtimes", nil, 200)["kinds"].([]any)

@@ -47,6 +47,7 @@ type App struct {
 	Needs []string `json:"needs,omitempty"`
 	// Single apps can be installed only once on a server.
 	Single bool `json:"single,omitempty"`
+	custom bool // one of yours: its compose file is used as it is
 }
 
 // Webmail reaches the server's own mail through a Docker network of its
@@ -169,6 +170,9 @@ var secretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // Compose returns the app's Docker Compose file for an install.
 func (a *App) Compose(in Install) ([]byte, error) {
+	if a.custom {
+		return []byte(a.compose), nil // checked when it was installed; no template
+	}
 	for _, n := range a.secrets {
 		if !secretRe.MatchString(in.Secrets[n]) {
 			return nil, fmt.Errorf("missing or bad secret %q", n)

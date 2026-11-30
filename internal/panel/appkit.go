@@ -24,6 +24,7 @@ type kitApp struct {
 	Domain   string            `json:"domain,omitempty"` // web apps
 	MemoryMB int               `json:"memoryMb,omitempty"`
 	Options  map[string]string `json:"options,omitempty"`
+	Custom   *apps.CustomSpec  `json:"custom,omitempty"` // your own app's compose file
 	Key      string            `json:"key"`
 }
 
@@ -35,7 +36,7 @@ func kitApps(st *store.State, keys map[string]string) []kitApp {
 		if key == "" {
 			continue
 		}
-		ka := kitApp{ID: a.ID, Name: a.Name, MemoryMB: a.MemoryMB, Options: a.Options, Key: key}
+		ka := kitApp{ID: a.ID, Name: a.Name, MemoryMB: a.MemoryMB, Options: a.Options, Custom: a.Custom, Key: key}
 		if site := st.SiteByID(a.SiteID); site != nil {
 			ka.Domain = site.Domain
 		}
@@ -50,9 +51,14 @@ func (s *Server) checkKitApp(ka kitApp) error {
 	if err := validate.ID(ka.ID); err != nil {
 		return err
 	}
-	app, err := apps.Get(ka.Name)
+	app, err := appOf(ka.Name, ka.Custom)
 	if err != nil {
 		return err
+	}
+	if ka.Custom != nil {
+		if err := ka.Custom.Check(); err != nil {
+			return err
+		}
 	}
 	if app.Game != nil {
 		if _, err := app.Game.CheckOptions(ka.Options); err != nil {
@@ -86,12 +92,12 @@ func (s *Server) checkKitApp(ka kitApp) error {
 // recoverApp sets an app up again with its old ID (and site, for a web
 // app), restores its newest backup and starts it.
 func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
-	app, err := apps.Get(ka.Name)
+	app, err := appOf(ka.Name, ka.Custom)
 	if err != nil {
 		return err
 	}
-	args := map[string]any{"id": ka.ID, "name": ka.Name, "key": ka.Key}
-	rec := &store.App{ID: ka.ID, Name: ka.Name, Version: app.Version, CreatedAt: time.Now().UTC()}
+	args := map[string]any{"id": ka.ID, "name": ka.Name, "key": ka.Key, "custom": ka.Custom}
+	rec := &store.App{ID: ka.ID, Name: ka.Name, Version: app.Version, Custom: ka.Custom, CreatedAt: time.Now().UTC()}
 	var site *store.Site
 	if g := app.Game; g != nil {
 		port, release := 0, func() {}

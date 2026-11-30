@@ -169,6 +169,13 @@ func recoverApp(ctx context.Context, a appArgs, key string, log *logBuf) error {
 	for k, v := range saved {
 		a.Secrets[k] = v
 	}
+	if app.Custom() {
+		checked, err := customCompose(ctx, a)
+		if err != nil {
+			return err
+		}
+		app = apps.CustomApp(*a.Custom, checked)
+	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
 		return err
 	}
@@ -193,9 +200,14 @@ func (a appArgs) checkInstalled() (*apps.App, error) {
 	if err := validate.ID(a.ID); err != nil {
 		return nil, err
 	}
-	app, err := apps.Get(a.Name)
-	if err != nil {
-		return nil, err
+	var app *apps.App
+	if a.Name == "custom" {
+		app = apps.CustomApp(apps.CustomSpec{Title: "Your app"}, "")
+	} else {
+		var err error
+		if app, err = apps.Get(a.Name); err != nil {
+			return nil, err
+		}
 	}
 	discover := app.Game != nil && app.Game.Discover
 	if (a.Port < 1024 || a.Port > 65535) && !(discover && a.Port == 0) {

@@ -58,7 +58,7 @@ func (s *Server) listAppBackups(r *http.Request, p *principal) (any, error) {
 		}
 	})
 	var note string
-	if a, err := apps.Get(rec.Name); err == nil {
+	if a, err := appOf(rec.Name, rec.Custom); err == nil {
 		note = a.Backup.Note
 	}
 	return map[string]any{"backups": snaps, "plan": plan, "note": note}, nil

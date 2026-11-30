@@ -33,6 +33,8 @@ type appArgs struct {
 	Port    int               `json:"port"`
 	Domain  string            `json:"domain"`
 	Secrets map[string]string `json:"secrets,omitempty"`
+	// Your own apps: the compose file and its web service and port.
+	Custom *apps.CustomSpec `json:"custom,omitempty"`
 	// Game servers only.
 	MemoryMB int               `json:"memoryMb,omitempty"`
 	Options  map[string]string `json:"options,omitempty"`
@@ -47,6 +49,21 @@ type AppStatus struct {
 func (a appArgs) check() (*apps.App, error) {
 	if err := validate.ID(a.ID); err != nil {
 		return nil, err
+	}
+	if a.Name == "custom" {
+		if a.Custom == nil {
+			return nil, errors.New("your own app needs its compose file")
+		}
+		if err := a.Custom.Check(); err != nil {
+			return nil, err
+		}
+		if a.Port < 20000 || a.Port > 29999 {
+			return nil, errors.New("app ports are between 20000 and 29999")
+		}
+		if err := validate.Domain(a.Domain); err != nil {
+			return nil, err
+		}
+		return apps.CustomApp(*a.Custom, ""), nil // its compose file is checked once Docker has read it
 	}
 	app, err := apps.Get(a.Name)
 	if err != nil {
@@ -244,6 +261,13 @@ func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
 	if err := writeFileAtomic(filepath.Join(dir, "secrets.json"), secrets, 0o600); err != nil {
 		return err
 	}
+	if app.Custom() {
+		checked, err := customCompose(ctx, a)
+		if err != nil {
+			return err
+		}
+		app = apps.CustomApp(*a.Custom, checked)
+	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
 		return err
 	}
@@ -257,6 +281,34 @@ func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
 		return err
 	}
 	return startApp(ctx, a, app, log)
+}
+
+// customCompose has Docker Compose expand your own app's compose file
+// (filling in its variables and resolving its paths), then holds the result
+// to what an app may do. Compose runs with the helper's bare environment,
+// so a compose file can't read anything from it through ${...}.
+func customCompose(ctx context.Context, a appArgs) (string, error) {
+	dir := appDir(a.ID)
+	src := filepath.Join(dir, "compose.source.yaml")
+	if err := writeFileAtomic(src, []byte(a.Custom.Compose), 0o600); err != nil {
+		return "", err
+	}
+	out := filepath.Join(dir, "compose.expanded.json")
+	defer os.Remove(out)
+	r, err := sysx.Run(ctx, time.Minute, nil, "docker", "compose", "--project-name", "own-"+a.ID, "--project-directory", dir,
+		"-f", src, "config", "--format", "json", "--output", out)
+	if err != nil {
+		return "", fmt.Errorf("Docker Compose couldn't read the compose file: %s", sysx.Tail(r.Output, 4))
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		return "", err
+	}
+	checked, err := apps.CheckCompose(raw, *a.Custom, dir, a.Port)
+	if err != nil {
+		return "", err
+	}
+	return string(checked), nil
 }
 
 // writeAppCompose writes the app's compose file from the catalogue and has
@@ -322,6 +374,13 @@ func appUpdate(ctx context.Context, a appArgs, log *logBuf) error {
 	}
 	oldImages := composeImages(ctx, a.ID)
 	putBack := func() { writeFileAtomic(cur, old, 0o600) }
+	if app.Custom() {
+		checked, err := customCompose(ctx, a)
+		if err != nil {
+			return err
+		}
+		app = apps.CustomApp(*a.Custom, checked)
+	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
 		putBack()
 		return err
