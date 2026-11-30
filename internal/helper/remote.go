@@ -454,6 +454,8 @@ func beforeRemove(ctx context.Context, name string, log *logBuf) error {
 		if entries, _ := os.ReadDir(mail.VmailRoot); len(entries) > 0 {
 			return errors.New("there's still mail on this server; turn email off for each domain first")
 		}
+	case "spam":
+		removeSpamStore(ctx, log)
 	}
 	return nil
 }

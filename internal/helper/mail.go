@@ -246,6 +246,11 @@ func mailFilePerms(path string) (os.FileMode, string) {
 	case mail.PostfixDir + "/sni":
 		return 0o600, ""
 	}
+	for _, p := range mail.LearnPrograms {
+		if path == mail.LearnDir+"/"+p {
+			return 0o755, ""
+		}
+	}
 	return 0o644, ""
 }
 
@@ -274,6 +279,13 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 		}
 	}
 	files := c.Files()
+	if c.Spam {
+		for _, d := range []string{mail.LearnDir, mail.RspamdOverride} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return err
+			}
+		}
+	}
 	old := map[string][]byte{}
 	changed := map[string]bool{}
 	for path, text := range files {
@@ -336,14 +348,30 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 				return fmt.Errorf("the spam filter's Sieve script was refused: %s", sysx.Tail(r.Output, 3))
 			}
 		}
+		// The scripts that report what people move into and out of Junk.
+		for _, name := range []string{"report-spam", "report-ham"} {
+			script := mail.LearnDir + "/" + name + ".sieve"
+			if _, err := os.Stat(mail.LearnDir + "/" + name + ".svbin"); err != nil || changed[script] {
+				// Its plugins and extensions are named here: sievec compiles
+				// a script as a personal one, which may use neither.
+				if r, err := sysx.Run(ctx, time.Minute, nil, "sievec", "-P", "sieve_imapsieve", "-P", "sieve_extprograms",
+					"-x", "+vnd.dovecot.pipe +vnd.dovecot.environment +imapsieve", script); err != nil {
+					undo()
+					return fmt.Errorf("the spam filter's learning script was refused: %s", sysx.Tail(r.Output, 3))
+				}
+			}
+		}
 		for path := range changed {
-			if strings.HasPrefix(path, mail.RspamdLocal+"/") {
+			if strings.HasPrefix(path, mail.RspamdLocal+"/") || strings.HasPrefix(path, mail.RspamdOverride+"/") {
 				spamChanged = true
 			}
 		}
 		if r, err := sysx.Run(ctx, time.Minute, nil, "rspamadm", "configtest"); err != nil {
 			undo()
 			return fmt.Errorf("rspamd refused the settings: %s", sysx.Tail(r.Output, 3))
+		}
+		if err := ensureSpamStore(ctx, log); err != nil {
+			return err
 		}
 	}
 	if changed[mail.DKIMDropIn] {
@@ -362,7 +390,11 @@ func mailApply(ctx context.Context, c *mail.Config, log *logBuf) error {
 		}
 	}
 	for _, s := range []string{"dovecot", "postfix"} {
-		if r, err := sysx.Run(ctx, time.Minute, nil, "systemctl", "reload-or-restart", s); err != nil {
+		how := "reload-or-restart"
+		if s == "dovecot" && c.Spam && changed[mail.DovecotConf] {
+			how = "restart" // its Sieve plugins load only on a full start
+		}
+		if r, err := sysx.Run(ctx, time.Minute, nil, "systemctl", how, s); err != nil {
 			return fmt.Errorf("%s didn't reload: %s", s, sysx.Tail(r.Output, 3))
 		}
 	}

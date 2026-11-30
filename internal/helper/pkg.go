@@ -237,6 +237,9 @@ func installPackages(ctx context.Context, names []string, log *logBuf) error {
 	if err != nil {
 		return err
 	}
+	if contains(all, "valkey") {
+		os.Remove(storeOwns) // Valkey is chosen now: it's no longer only the spam filter's
+	}
 	for _, s := range services {
 		if _, err := sysx.Run(ctx, time.Minute, nil, "systemctl", "enable", "--now", s); err != nil {
 			log.Printf("Couldn't start %s: %v", s, err)
@@ -343,7 +346,13 @@ func allInstalled(ctx context.Context, names []string) bool {
 	return len(names) > 0
 }
 
+// packageInstalled says whether a package is installed as itself. Valkey
+// that the spam filter installed only for its own use doesn't count as the
+// Valkey package.
 func packageInstalled(ctx context.Context, p *pkgs.Package) bool {
+	if p.Name == "valkey" && spamOwnsValkey(ctx) {
+		return false
+	}
 	return allInstalled(ctx, p.Apt) || (len(p.Alt) > 0 && allInstalled(ctx, p.Alt))
 }
 

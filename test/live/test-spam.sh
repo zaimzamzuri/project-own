@@ -45,6 +45,10 @@ IP=$(hostname -I | awk '{print $1}')
 holds(){ local f; f=$(grep -l "$1" "$2"/* 2>/dev/null | head -1); [ -n "$f" ] && { [ -z "${3:-}" ] || grep -q "$3" "$f"; }; }
 
 echo "-- the spam filter"
+# Valkey for apps may already be here (the WordPress starting set has it):
+# the spam filter must leave it as it was.
+APPS_VALKEY=0
+if systemctl is-active -q valkey-server || systemctl is-active -q redis-server; then APPS_VALKEY=1; fi
 if job "$(post POST /api/packages/install '{"names":["mail","spam","fail2ban"]}' | jq -r .job)"; then ok "installed email, the spam filter and fail2ban"; else bad "install"; fi
 check "rspamd runs" "systemctl is-active -q rspamd"
 check "postfix hands mail to rspamd, then opendkim" "postconf -h smtpd_milters | grep -q '^inet:127.0.0.1:11332, inet:127.0.0.1:8891$'"
@@ -93,6 +97,43 @@ check "mail forged as Gmail doesn't reach the inbox" "! holds fake-gmail $M/new 
 check "carol sees Junk over IMAP" "curl -sk 'imaps://$IP/Junk' -u 'carol@$D:$CPW' -X 'STATUS Junk (MESSAGES)' | grep -q 'MESSAGES [1-9]'"
 check "rspamd stays small (one process of each kind)" "[ \"\$(pgrep -c rspamd)\" -le 5 ]"
 echo "     rspamd uses $(for p in $(pgrep rspamd); do awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup; done | awk '{s+=$1} END {printf "%d", s/1024}') MB (PSS, after checking mail)"
+
+echo "-- it learns"
+STORE=/run/own-spam-store/store.sock
+CTL=/run/rspamd/controller.sock
+check "what it learns is kept in a store of its own" "systemctl is-active -q own-spam-store && [ -S $STORE ]"
+STOREPID=$(systemctl show -p MainPID --value own-spam-store)
+check "which runs as the spam filter's user, with no network" "ps -o user= -p $STOREPID | grep -qx _rspamd && grep -q '^PrivateNetwork=yes' /etc/systemd/system/own-spam-store.service && ! ss -ltnp | grep -q 'pid=$STOREPID,'"
+check "and nothing else on the server can open (a site's PHP can't spoil it)" "[ \"\$(stat -c %a /run/own-spam-store)\" = 700 ] && ! runuser -u nobody -- test -x /run/own-spam-store && ! runuser -u www-data -- test -x /run/own-spam-store"
+if [ "$APPS_VALKEY" = 1 ]; then
+  check "the Valkey your apps use runs as it did" "systemctl is-active -q valkey-server || systemctl is-active -q redis-server"
+else
+  check "Valkey's own server-wide instance didn't start" "! systemctl is-active -q valkey-server && ! systemctl is-active -q redis-server && ! ss -ltn | grep -q ':6379 '"
+  check "and the Packages page doesn't list Valkey as installed" "c $P/api/packages | jq -e '.installed.valkey != true' >/dev/null"
+fi
+check "the controller listens only on its own socket, for Rspamd's user" "! ss -ltn | grep -q ':11334 ' && [ -S $CTL ] && [ \"\$(stat -c %a $CTL)\" = 600 ]"
+check "Bayes uses the store" "rspamc -h $CTL stat | grep -q 'Statfile: BAYES_SPAM'"
+learned(){ rspamc -h $CTL stat 2>/dev/null | grep -o "BAYES_$1\b.*learned: [0-9]*" | grep -o '[0-9]*$' | head -1; }
+# Rspamd reads each kind's count from its store about once a minute.
+grows(){ for _ in $(seq 1 "${3:-30}"); do [ "$(learned "$1")" -gt "$2" ] && return 0; sleep 5; done; return 1; }
+imap(){ curl -sk "imaps://$IP/$1" -u "carol@$D:$CPW" -X "$2"; }
+seqof(){ imap "$1" "SEARCH SUBJECT $2" | grep -o '[0-9][0-9]*' | head -1; }
+LONG='Hi Carol, here are the notes from Tuesday. The venue confirmed the booking for the twelfth, the caterer needs the final numbers by Friday, and the projector in the small room still needs a new cable. Could you check the budget sheet and tell me whether we can afford the extra chairs? Thanks, and see you next week.'
+send -s 127.0.0.1 -p 25 --h-Subject learn-one --body "$LONG" >/dev/null
+send -s 127.0.0.1 -p 25 --h-Subject learn-two --body "Second note. $LONG" >/dev/null
+sleep 4
+S0=$(learned SPAM); H0=$(learned HAM)
+imap INBOX "MOVE $(seqof INBOX learn-one) Junk" >/dev/null; sleep 2
+check "moving a message into Junk teaches it spam" "grows SPAM ${S0:-0}"
+imap INBOX "MOVE $(seqof INBOX learn-two) Junk" >/dev/null; sleep 2
+imap Junk "MOVE $(seqof Junk learn-two) INBOX" >/dev/null; sleep 2
+check "moving one out of Junk teaches it not spam" "grows HAM ${H0:-0}"
+H1=$(learned HAM)
+imap Junk "MOVE $(seqof Junk learn-one) Trash" >/dev/null; sleep 2
+check "moving spam from Junk to the trash teaches nothing" "! grows HAM ${H1:-0} 15"
+check "the moves themselves worked" "holds learn-two $M/cur || holds learn-two $M/new"
+check "the Email page says what it has learned" "c $P/api/mail | jq -e '.learned.spam >= 1 and .learned.ham >= 1 and .learned.needed == 200' >/dev/null"
+echo "     the store uses $(awk '/^Pss:/ {print int($2/1024)}' /proc/"$(systemctl show -p MainPID --value own-spam-store)"/smaps_rollup) MB; rspamd now $(for p in $(pgrep rspamd); do awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup; done | awk '{s+=$1} END {printf "%d", s/1024}') MB (PSS)"
 if [ -e $LUA.own-test ]; then mv $LUA.own-test $LUA; else rm -f $LUA; fi
 systemctl restart rspamd
 check "mail carol sends still goes, signed" "swaks -t carol@$D -f carol@$D -s $IP -p 465 -tlsc -au carol@$D -ap '$CPW' --h-Subject self-note 2>&1 | grep -q queued && sleep 3 && holds self-note $M/new '^DKIM-Signature'"
@@ -144,6 +185,12 @@ echo "-- removing the filter"
 if job "$(post POST /api/packages/remove '{"name":"spam"}' | jq -r .job)" >/dev/null; then ok "removed the spam filter"; else bad "remove the spam filter"; fi
 check "postfix no longer uses rspamd" "postconf -h smtpd_milters | grep -vq 11332"
 check "dovecot runs without Sieve" "systemctl is-active -q dovecot && ! doveconf -n | grep -q sieve"
+check "its store is gone, with what it learned" "[ ! -e /etc/systemd/system/own-spam-store.service ] && [ ! -e /var/lib/own-spam-store ] && [ ! -e /etc/own/spam-store.conf ]"
+if [ "$APPS_VALKEY" = 1 ]; then
+  check "the Valkey your apps use is still there and running" "systemctl is-active -q valkey-server || systemctl is-active -q redis-server"
+else
+  check "and the store's program, which only it used" "! dpkg-query -W -f='\${Status}' valkey-server redis-server 2>/dev/null | grep -q 'install ok installed'"
+fi
 check "mail still arrives" "send -s $IP -p 25 --h-Subject after-removal --body 'Still here.' | grep -q queued && sleep 3 && holds after-removal $M/new"
 post DELETE "/api/mail/domains/$D?deleteMail=1" '{}' >/dev/null
 post DELETE "/api/sites/$SITE" '{}' >/dev/null

@@ -65,11 +65,11 @@ var catalog = map[string]*Package{
 	},
 	"spam": {
 		Name: "spam", Title: "Spam filter (Rspamd)", Group: "mail",
-		Purpose:  "Checks the mail that arrives: spam goes to each mailbox's Junk folder and obvious spam is refused. Rspamd, with Dovecot's Sieve to file it.",
+		Purpose:  "Checks the mail that arrives: spam goes to each mailbox's Junk folder and obvious spam is refused. It learns, from mail that is clearly spam or clearly not and from what people move into and out of Junk. Rspamd, with Dovecot's Sieve to file it.",
 		Apt:      []string{"rspamd", "dovecot-sieve"},
 		Services: []string{"rspamd"},
 		Requires: []string{"mail"},
-		MemoryMB: 100, DiskMB: 60, MinMemoryMB: 1024, // 93 to 103 MB (PSS) after checking mail, Ubuntu 22.04 and Debian 13 (2026-11-30)
+		MemoryMB: 150, DiskMB: 70, MinMemoryMB: 1024, // 93 to 103 MB (PSS) after checking mail before learning; the controller and the store add about 40 MB
 	},
 	"mariadb": {
 		Name: "mariadb", Title: "MariaDB", Group: "database",

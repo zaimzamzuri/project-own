@@ -38,6 +38,16 @@ const (
 	RspamdPort  = 11332
 	RspamdLocal = "/etc/rspamd/local.d"
 	SpamSieve   = "/etc/dovecot/own-spam.sieve"
+	// It learns: Bayes statistics in a store of its own (Valkey or Redis
+	// on a socket only Rspamd can open), from mail that's clearly spam or
+	// clearly not, and from what people move into and out of Junk. Moves
+	// reach Rspamd's controller, which listens only on a socket of its own,
+	// through two Dovecot services that run as Rspamd's user.
+	RspamdOverride = "/etc/rspamd/override.d"
+	RspamdUser     = "_rspamd"
+	StoreSocket    = "/run/own-spam-store/store.sock"
+	ControllerSock = "/run/rspamd/controller.sock"
+	LearnDir       = "/etc/dovecot/own-learn" // the Sieve scripts and the programs they reach
 )
 
 // Config is all of the server's email.
@@ -238,22 +248,74 @@ func (c *Config) Files() map[string]string {
 		for name, text := range rspamdFiles {
 			files[RspamdLocal+"/"+name] = head + text
 		}
+		files[RspamdOverride+"/worker-controller.inc"] = head + controllerConf
 		files[SpamSieve] = spamSieve
+		for name, text := range learnFiles {
+			files[LearnDir+"/"+name] = text
+		}
 	}
 	return files
 }
 
-// Rspamd's settings, on top of its own defaults. No Redis, so no learning
-// and no greylisting: mail that looks like spam is marked and goes to Junk,
-// and only obvious spam is refused.
+// LearnPrograms are the files in LearnDir that are programs, not scripts.
+var LearnPrograms = []string{"learn-spam.sh", "learn-ham.sh"}
+
+// The controller (which takes what to learn) only on a socket of its own,
+// which only Rspamd's user can open: no web interface, no port. This file
+// replaces Rspamd's own controller settings rather than adding to them.
+const controllerConf = `enabled = true;
+bind_socket = "` + ControllerSock + ` mode=0600";
+`
+
+// What people move into Junk is learned as spam; what they move out of it,
+// except to the trash, as not spam.
+var learnFiles = map[string]string{
+	"report-spam.sieve": `# Written by Project OWN. Don't edit: the panel rewrites this file.
+require ["vnd.dovecot.pipe", "copy", "imapsieve"];
+pipe :copy "learn-spam";
+`,
+	"report-ham.sieve": `# Written by Project OWN. Don't edit: the panel rewrites this file.
+require ["vnd.dovecot.pipe", "copy", "imapsieve", "environment", "variables"];
+if environment :matches "imap.mailbox" "*" {
+  set "mailbox" "${1}";
+}
+if string "${mailbox}" ["Trash", "Junk"] {
+  stop;
+}
+pipe :copy "learn-ham";
+`,
+	// Dovecot hands each moved message to these on their input. They must
+	// read it all and succeed even when Rspamd is down, or the move fails.
+	"learn-spam.sh": "#!/bin/sh\n# Written by Project OWN. Don't edit: the panel rewrites this file.\n/usr/bin/rspamc -h " + ControllerSock + " learn_spam >/dev/null 2>&1 || cat >/dev/null\nexit 0\n",
+	"learn-ham.sh":  "#!/bin/sh\n# Written by Project OWN. Don't edit: the panel rewrites this file.\n/usr/bin/rspamc -h " + ControllerSock + " learn_ham >/dev/null 2>&1 || cat >/dev/null\nexit 0\n",
+}
+
+// Rspamd's settings, on top of its own defaults. Mail that looks like spam
+// is marked and goes to Junk, and only obvious spam is refused. No
+// greylisting: the store is for Bayes only, so it's set there, not as
+// Rspamd's Redis for everything.
 var rspamdFiles = map[string]string{
 	"actions.conf": `reject = 15;
 add_header = 6;
 greylist = null;
 `,
-	// Its web interface would let anyone on the server change its settings
-	// (it trusts 127.0.0.1); the panel doesn't need it.
-	"worker-controller.inc": `enabled = false;
+	// The controller's settings are in override.d (controllerConf): one
+	// here would be added to Rspamd's own, which listen on a port.
+	"worker-controller.inc": "",
+	// Bayes learns by itself only from what's certain: mail Rspamd refuses
+	// (15 points or more) as spam, and mail with a score at or below -0.5
+	// as not spam. It says nothing until it has learned 200 of each.
+	"classifier-bayes.conf": `backend = "redis";
+servers = "` + StoreSocket + `";
+new_schema = true;
+expire = 8640000;
+min_learns = 200;
+autolearn {
+  spam_threshold = 6.0;
+  ham_threshold = -0.5;
+  check_balance = true;
+  min_balance = 0.9;
+}
 `,
 	// One process each, not one per processor: about 95 MB in all.
 	"worker-normal.inc": `count = 1;
@@ -463,17 +525,71 @@ mailbox_list_index = yes
 	}
 	b.WriteString("}\n\n")
 	if v24 {
-		b.WriteString("mail_plugins {\n  quota = yes\n}\nprotocol imap {\n  mail_plugins {\n    imap_quota = yes\n  }\n}\nquota \"User quota\" {\n}\n\n")
+		imapSieve := ""
+		if c.Spam {
+			imapSieve = "    imap_sieve = yes\n"
+		}
+		b.WriteString("mail_plugins {\n  quota = yes\n}\nprotocol imap {\n  mail_plugins {\n    imap_quota = yes\n" + imapSieve + "  }\n}\nquota \"User quota\" {\n}\n\n")
 	} else {
-		b.WriteString("mail_plugins = $mail_plugins quota\nprotocol imap {\n  mail_plugins = $mail_plugins imap_quota\n}\nplugin {\n  quota = count:User quota\n  quota_vsizes = yes\n}\n\n")
+		imapSieve := ""
+		if c.Spam {
+			imapSieve = " imap_sieve"
+		}
+		b.WriteString("mail_plugins = $mail_plugins quota\nprotocol imap {\n  mail_plugins = $mail_plugins imap_quota" + imapSieve + "\n}\nplugin {\n  quota = count:User quota\n  quota_vsizes = yes\n}\n\n")
 	}
 	if c.Spam {
 		// Delivery runs the spam script before anything else.
 		if v24 {
 			fmt.Fprintf(&b, "protocol lmtp {\n  mail_plugins {\n    sieve = yes\n  }\n}\nsieve_script own_spam {\n  type = before\n  path = %s\n}\n\n", SpamSieve)
+			// Moving into Junk, and out of it, is learned.
+			fmt.Fprintf(&b, `sieve_plugins {
+  sieve_imapsieve = yes
+  sieve_extprograms = yes
+}
+sieve_global_extensions {
+  vnd.dovecot.pipe = yes
+  vnd.dovecot.environment = yes
+}
+sieve_pipe_socket_dir = sieve-pipe
+mailbox Junk {
+  sieve_script own_report_spam {
+    type = before
+    cause = copy
+    path = %[1]s/report-spam.sieve
+  }
+}
+imapsieve_from Junk {
+  sieve_script own_report_ham {
+    type = before
+    cause = copy
+    path = %[1]s/report-ham.sieve
+  }
+}
+
+`, LearnDir)
 		} else {
 			fmt.Fprintf(&b, "protocol lmtp {\n  mail_plugins = $mail_plugins sieve\n}\nplugin {\n  sieve_before = %s\n}\n\n", SpamSieve)
+			fmt.Fprintf(&b, `plugin {
+  sieve_plugins = sieve_imapsieve sieve_extprograms
+  sieve_global_extensions = +vnd.dovecot.pipe +vnd.dovecot.environment
+  sieve_pipe_socket_dir = sieve-pipe
+  imapsieve_mailbox1_name = Junk
+  imapsieve_mailbox1_causes = COPY
+  imapsieve_mailbox1_before = file:%[1]s/report-spam.sieve
+  imapsieve_mailbox2_name = *
+  imapsieve_mailbox2_from = Junk
+  imapsieve_mailbox2_causes = COPY
+  imapsieve_mailbox2_before = file:%[1]s/report-ham.sieve
+}
+
+`, LearnDir)
 		}
+		// Each runs as Rspamd's user, the only one that can reach its
+		// controller; Dovecot's mail processes (vmail) reach only these.
+		for _, kind := range []string{"spam", "ham"} {
+			fmt.Fprintf(&b, "service own-learn-%[1]s {\n  executable = script %[2]s/learn-%[1]s.sh\n  user = %[3]s\n  unix_listener sieve-pipe/learn-%[1]s {\n    user = %[4]s\n    mode = 0600\n  }\n}\n", kind, LearnDir, RspamdUser, VmailUser)
+		}
+		b.WriteString("\n")
 	}
 	certSetting := func(indent, cert, key string) string {
 		if v24 {

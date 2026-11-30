@@ -265,6 +265,8 @@ func (s *Server) refreshWebConfig(ctx context.Context) {
 		if _, err := s.call(cctx, nil, "tune.server", nil); err != nil {
 			log.Printf("couldn't tune the server: %v", err)
 		}
+		// And the mail settings, so an existing spam filter starts learning.
+		s.refreshMail(cctx, nil)
 		cancel()
 		s.store.Update(func(st *store.State) error {
 			st.Settings.WebConfigFor = s.cfg.Version

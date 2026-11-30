@@ -228,6 +228,11 @@ func tuneValkey(ctx context.Context, log *logBuf) {
 	if cli == "" {
 		return
 	}
+	// Only the Valkey that apps use: the spam filter's own store (with this
+	// package's service masked) has a limit of its own.
+	if p, err := pkgs.Get("valkey"); err != nil || !packageInstalled(ctx, p) {
+		return
+	}
 	memMB := meminfo()["MemTotal"] / 1024
 	limit := "64mb"
 	switch {

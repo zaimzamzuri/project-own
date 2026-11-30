@@ -1728,12 +1728,16 @@ function mailExtras(d, admin, err) {
     : [h('span', { class: 'badge' }, 'Spam filter off'), ' Every message that arrives lands in the inbox.'];
   const install = !d.spam && admin ? h('div', { class: 'actions', style: 'justify-content:flex-start;margin-top:0' }, h('button', { onclick: async () => {
     try { const r = await api('POST', '/api/packages/install', { names: ['spam'] }); await runJob(r.job, 'Installing the spam filter'); render(); } catch (e) { err.show(e); }
-  } }, 'Install the spam filter'), h('span', { class: 'small muted' }, 'Rspamd, about 100 MB of memory.')) : null;
+  } }, 'Install the spam filter'), h('span', { class: 'small muted' }, 'Rspamd, about 150 MB of memory. It learns from what people mark as spam.')) : null;
   const webmail = d.webmail
     ? ['Webmail: ', h('a', { href: d.webmail, target: '_blank', rel: 'noopener noreferrer' }, d.webmail), h('span', { class: 'small muted' }, ' (Roundcube). Sign in with a mailbox\'s full address and its password.')]
     : admin ? ['No webmail yet. ', h('a', { href: '#/apps' }, 'Add Roundcube from Apps'), h('span', { class: 'small muted' }, ' to read and send mail in the browser.')]
       : ['No webmail on this server.'];
-  return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Spam filter and webmail'), h('p', {}, ...spam), install, h('p', {}, ...webmail));
+  const l = d.spam && d.learned;
+  const learn = l ? h('p', { class: 'small muted' }, 'It learns: from mail that is clearly spam or clearly not, and from what people move into Junk (spam) or out of it (not spam), in any mail app. ',
+    l.spam >= l.needed && l.ham >= l.needed ? `It's using what it learned from ${l.spam} spam and ${l.ham} good messages.`
+      : `So far ${l.spam} spam and ${l.ham} good messages; it starts using what it learned after ${l.needed} of each.`) : null;
+  return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Spam filter and webmail'), h('p', {}, ...spam), learn, install, h('p', {}, ...webmail));
 }
 
 function mailDomainCard(dom, err) {

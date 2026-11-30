@@ -157,6 +157,12 @@ func (s *Server) getMail(r *http.Request, p *principal) (any, error) {
 		}
 	}
 	out := map[string]any{"installed": installed, "spam": installed && si.Packages["spam"]}
+	if installed && si.Packages["spam"] {
+		var learned helper.SpamLearned
+		if resp, err := s.call(ctx, nil, "spam.learned", nil); err == nil && json.Unmarshal(resp.Result, &learned) == nil {
+			out["learned"] = learned
+		}
+	}
 	var doms []mailDomainView
 	s.store.View(func(st *store.State) {
 		out["host"] = mailHost(st)

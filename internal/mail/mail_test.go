@@ -139,9 +139,41 @@ func TestSpamFilter(t *testing.T) {
 		if !strings.Contains(conf, want) || !strings.Contains(conf, "protocol lmtp {") {
 			t.Errorf("v24=%v: the spam script isn't run on delivery:\n%s", v24, conf)
 		}
-		if !strings.Contains(f[SpamSieve], `fileinto :create "Junk"`) || !strings.Contains(f[RspamdLocal+"/worker-controller.inc"], "enabled = false") {
+		if !strings.Contains(f[SpamSieve], `fileinto :create "Junk"`) {
 			t.Errorf("spam files: %v", f[SpamSieve])
 		}
+		// It learns: Bayes in its own store, the controller only on a socket
+		// (in override.d, so it replaces Rspamd's own port), never a port.
+		ctl := f[RspamdOverride+"/worker-controller.inc"]
+		if !strings.Contains(ctl, `bind_socket = "`+ControllerSock+` mode=0600"`) || strings.Contains(f[RspamdLocal+"/worker-controller.inc"], "bind") {
+			t.Errorf("controller:\n%s", ctl)
+		}
+		for path, text := range f {
+			if strings.Contains(text, "11334") || strings.Contains(text, "localhost:") {
+				t.Errorf("%s opens a port: %s", path, text)
+			}
+		}
+		if bayes := f[RspamdLocal+"/classifier-bayes.conf"]; !strings.Contains(bayes, `servers = "`+StoreSocket+`"`) || !strings.Contains(bayes, "autolearn {") {
+			t.Errorf("bayes:\n%s", bayes)
+		}
+		if !strings.Contains(f[LearnDir+"/learn-spam.sh"], "rspamc -h "+ControllerSock+" learn_spam") || !strings.Contains(f[LearnDir+"/learn-ham.sh"], "learn_ham") ||
+			!strings.Contains(f[LearnDir+"/report-ham.sieve"], `["Trash", "Junk"]`) {
+			t.Error("the learning scripts are missing")
+		}
+		from := "imapsieve_mailbox2_from = Junk"
+		if v24 {
+			from = "imapsieve_from Junk {"
+		}
+		for _, w := range []string{from, "imap_sieve", "service own-learn-spam {", "user = " + RspamdUser, "unix_listener sieve-pipe/learn-ham {\n    user = " + VmailUser} {
+			if !strings.Contains(conf, w) {
+				t.Errorf("v24=%v: Dovecot doesn't learn: no %q", v24, w)
+			}
+		}
+		c.Spam = false
+		if conf := c.Files()[DovecotConf]; strings.Contains(conf, "imap_sieve") || strings.Contains(conf, "own-learn") {
+			t.Errorf("v24=%v: learning set up without the spam filter", v24)
+		}
+		c.Spam = true
 		m := strings.Join(c.PostfixMain(), "\n") + "\n"
 		// Rspamd checks before OpenDKIM signs; the server's own mail isn't checked
 		if !strings.Contains(m, "smtpd_milters = inet:127.0.0.1:11332, inet:127.0.0.1:8891") || !strings.Contains(m, "non_smtpd_milters = inet:127.0.0.1:8891\n") {
