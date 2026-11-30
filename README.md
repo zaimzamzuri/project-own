@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="site/icon.svg" width="76" height="76" alt="">
+<img src="site/own-mark.svg" width="76" height="76" alt="">
 
 # Project OWN · Open Web Node
 
