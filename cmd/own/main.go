@@ -63,6 +63,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	helper.RunningVersion = Version
 	var err error
 	switch os.Args[1] {
 	case "version", "--version", "-v":

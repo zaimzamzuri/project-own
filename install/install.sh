@@ -59,24 +59,71 @@ STATE_DIR=/var/lib/own
 MARK="$STATE_DIR/.installed"
 case "$OWN_VERSION" in latest|v*) ;; *) OWN_VERSION="v$OWN_VERSION" ;; esac
 
+# Releases from v0.20.0 on are signed with Project OWN's release key, an
+# Ed25519 key that only the release workflow holds; this is its public half
+# (also in install/release-key.pem and in the program itself). The checksum
+# list must carry a good signature before anything in it is trusted.
+OWN_RELEASE_KEY='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAsCNPufe4G7JEZIKKMgHQuczsHUUqMan48y3Ni6LP94o=
+-----END PUBLIC KEY-----'
+FIRST_SIGNED="v0.20.0"
+OWN_TAG=""
+SIGNED=0
+
+# older A B: is release A older than release B (v0.19.1, v0.20.0)?
+older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
+
 # fetch_own DIR: download this server's program and the release's checksum
-# list into DIR, and refuse a download that doesn't match its checksum.
+# list into DIR, check the list's signature, and refuse a download that
+# doesn't match its checksum.
 fetch_own() {
-  local dir=$1 base_url want got
-  base_url="https://github.com/$OWN_REPO/releases/latest/download"
-  [ "$OWN_VERSION" = "latest" ] || base_url="https://github.com/$OWN_REPO/releases/download/$OWN_VERSION"
-  curl -fsSL -o "$dir/own" "$base_url/own-linux-$ARCH" || fail "couldn't download Project OWN ($OWN_VERSION, $ARCH)"
+  local dir=$1 tag=$OWN_VERSION base_url want got key
+  if [ "$tag" = "latest" ]; then
+    # GitHub's "latest release" page leads to the release by name.
+    tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$OWN_REPO/releases/latest") ||
+      fail "couldn't reach GitHub to find the latest release"
+    tag=${tag##*/}
+  fi
+  case "$tag" in
+    *[!0-9A-Za-z.-]*) fail "couldn't tell which release to install ($tag)" ;;
+    v[0-9]*.[0-9]*.[0-9]*) ;;
+    *) fail "couldn't tell which release to install ($tag)" ;;
+  esac
+  base_url="https://github.com/$OWN_REPO/releases/download/$tag"
+  curl -fsSL -o "$dir/own" "$base_url/own-linux-$ARCH" || fail "couldn't download Project OWN ($tag, $ARCH)"
   curl -fsSL -o "$dir/SHA256SUMS" "$base_url/SHA256SUMS" || fail "couldn't download the checksum list"
+  if curl -fsSL -o "$dir/SHA256SUMS.sig" "$base_url/SHA256SUMS.sig" 2>/dev/null; then
+    command -v openssl >/dev/null 2>&1 || fail "openssl is needed to check the release's signature: apt-get install openssl"
+    key=$(mktemp)
+    printf '%s\n' "$OWN_RELEASE_KEY" > "$key"
+    if ! openssl pkeyutl -verify -pubin -inkey "$key" -rawin -in "$dir/SHA256SUMS" -sigfile "$dir/SHA256SUMS.sig" >/dev/null 2>&1; then
+      rm -f "$key"
+      fail "the release's signature doesn't match Project OWN's release key, so nothing was installed"
+    fi
+    rm -f "$key"
+    SIGNED=1
+  elif older "$tag" "$FIRST_SIGNED"; then
+    SIGNED=0 # made before releases were signed: its checksum list is all there is
+  else
+    fail "$tag has no signature, so it wasn't installed"
+  fi
   want=$(awk -v f="own-linux-$ARCH" '$2==f {print $1}' "$dir/SHA256SUMS")
   got=$(sha256sum "$dir/own" | awk '{print $1}')
   if [ -z "$want" ] || [ "$want" != "$got" ]; then fail "the download didn't match its checksum, so it wasn't installed"; fi
   chmod 0755 "$dir/own"
+  OWN_TAG=$tag
+}
+
+# checked: how the download was checked, for the messages below.
+checked() {
+  if [ "$SIGNED" = 1 ]; then echo "signature and checksum checked"
+  else echo "checksum checked; $OWN_TAG was made before releases were signed"; fi
 }
 
 if [ -n "$DOWNLOAD_ONLY" ]; then
   ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
   mkdir -p "$DOWNLOAD_ONLY" && fetch_own "$DOWNLOAD_ONLY"
-  ok "Downloaded and checked: $DOWNLOAD_ONLY/own ($OWN_VERSION, $ARCH). Copy it to the server and run this installer with --binary=PATH."
+  ok "Downloaded $DOWNLOAD_ONLY/own ($OWN_TAG, $ARCH; $(checked)). Copy it to the server and run this installer with --binary=PATH."
   exit 0
 fi
 
@@ -189,7 +236,7 @@ if [ -n "$BINARY" ]; then
   cp "$BINARY" "$tmp/own"
 else
   fetch_own "$tmp"
-  ok "Download checked"
+  ok "Downloaded $OWN_TAG ($(checked))"
 fi
 chmod 0755 "$tmp/own"
 "$tmp/own" version >/dev/null || fail "the program doesn't run on this server"
