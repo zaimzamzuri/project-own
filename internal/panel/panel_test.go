@@ -28,6 +28,7 @@ import (
 	"github.com/projectownhq/own/internal/cpanel"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/mail"
+	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/store"
 )
@@ -42,6 +43,8 @@ type fakeHelper struct {
 
 	mailCfg  mail.Config // the last email settings applied
 	mailFail bool        // the mail servers refuse the next settings
+
+	optimized []string // optimize.apply calls, as item:on
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -95,6 +98,31 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.shares = append(f.shares, sh)
 		f.mu.Unlock()
 		res = sh
+	case "optimize.status":
+		var a struct{ Site ols.Site }
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		f.mu.Lock()
+		on := map[string]bool{}
+		for _, o := range f.optimized {
+			item, v, _ := strings.Cut(o, ":")
+			on[item] = v == "true"
+		}
+		f.mu.Unlock()
+		res = map[string]any{"app": "wordpress", "states": map[string]helper.ItemState{
+			"wp-cache": {On: on["wp-cache"]}, "wp-cron": {On: on["wp-cron"] && a.Site.Cron == "wordpress"}, "wp-file-edit": {On: true},
+			"wp-revisions": {On: on["wp-revisions"]}, "wp-pingbacks": {On: on["wp-pingbacks"]}, "wp-xmlrpc": {On: a.Site.BlockXMLRPC},
+			"wp-autoload": {Value: "900 KB", Warn: true}, "php-warm": {On: a.Site.KeepWarm}}}
+	case "optimize.apply":
+		var a struct {
+			Item string
+			On   bool
+		}
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		f.mu.Lock()
+		f.optimized = append(f.optimized, fmt.Sprintf("%s:%v", a.Item, a.On))
+		f.mu.Unlock()
 	case "app.status":
 		res = helper.AppStatus{Running: true, Services: []string{"web: running"}}
 	case "app.logs":
@@ -2103,4 +2131,100 @@ func TestDesktop(t *testing.T) {
 	// On a server, none of it exists.
 	_, _, _, owner := setup(t)
 	owner.must("POST", "/api/login/link", map[string]string{"token": token}, 404)
+}
+
+func TestOptimize(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "blog.example.com", "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	site := func() store.Site {
+		var x store.Site
+		s.store.View(func(st *store.State) { x = *st.SiteByID(id) })
+		return x
+	}
+	optimized := func() []string {
+		fh.mu.Lock()
+		defer fh.mu.Unlock()
+		return append([]string(nil), fh.optimized...)
+	}
+	card := owner.must("GET", "/api/sites/"+id+"/optimize", nil, 200)
+	items := card["items"].([]any)
+	first := items[0].(map[string]any)
+	if card["app"] != "wordpress" || len(items) < 8 || first["title"] == "" || first["why"] == "" || first["recommended"] != true {
+		t.Fatalf("card = %v", card)
+	}
+	run := func(body map[string]any) {
+		t.Helper()
+		waitJob(t, owner, owner.must("POST", "/api/sites/"+id+"/optimize", body, 200)["job"].(string))
+	}
+	// XML-RPC is the web server's: the site's setting, applied
+	run(map[string]any{"item": "wp-xmlrpc", "on": true})
+	if !site().BlockXMLRPC || slices.Contains(optimized(), "wp-xmlrpc:true") {
+		t.Error("XML-RPC is blocked at the web server, without the helper changing WordPress")
+	}
+	// background jobs are both: the timer (the site's Cron) and WordPress's own setting
+	run(map[string]any{"item": "wp-cron", "on": true})
+	if site().Cron != "wordpress" || !slices.Contains(optimized(), "wp-cron:true") {
+		t.Errorf("cron on: %q %v", site().Cron, optimized())
+	}
+	run(map[string]any{"item": "wp-cron", "on": false})
+	if site().Cron != "" || !slices.Contains(optimized(), "wp-cron:false") {
+		t.Errorf("cron off: %q %v", site().Cron, optimized())
+	}
+	// Apply recommended: the recommended switches that are off, and the
+	// recommended actions; never the ones with a trade-off
+	before := len(optimized())
+	run(map[string]any{"recommended": true})
+	got := optimized()[before:]
+	for _, want := range []string{"wp-cache:true", "wp-cron:true", "wp-revisions:true", "wp-pingbacks:true", "wp-transients:true"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("recommended didn't do %s: %v", want, got)
+		}
+	}
+	for _, o := range got {
+		if strings.HasPrefix(o, "wp-file-edit") || strings.HasPrefix(o, "wp-cleanup") {
+			t.Errorf("recommended did %s (already on, or not recommended)", o)
+		}
+	}
+	if x := site(); x.KeepWarm || x.Cron != "wordpress" {
+		t.Errorf("after recommended: %+v", x.Tune)
+	}
+	// the clean-up deletes for good, so the site is backed up first
+	bk := fh.count("backup.run")
+	run(map[string]any{"item": "wp-cleanup"})
+	if fh.count("backup.run") != bk+1 || !slices.Contains(optimized(), "wp-cleanup:true") {
+		t.Error("the clean-up ran without a backup first")
+	}
+	// a measurement isn't a setting; unknown items, and sites that aren't PHP, are refused
+	r := owner.must("POST", "/api/sites/"+id+"/optimize", map[string]any{"item": "wp-autoload", "on": true}, 200)
+	for i := 0; i < 200; i++ {
+		if j := owner.must("GET", "/api/jobs/"+r["job"].(string), nil, 200); j["status"] != "running" {
+			if j["status"] == "done" {
+				t.Error("a measurement was turned on")
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	owner.must("POST", "/api/sites/"+id+"/optimize", map[string]any{"item": "nope"}, 400)
+	st := owner.must("POST", "/api/sites", map[string]any{"domain": "static.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, st["job"].(string))
+	owner.must("GET", "/api/sites/"+st["siteId"].(string)+"/optimize", nil, 400)
+	// the recovery kit keeps a site's tuning, so its background jobs come back with it
+	fh.mu.Lock()
+	fh.keys = map[string]string{id: "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3y"}
+	fh.mu.Unlock()
+	kit := owner.must("GET", "/api/backups/kit", nil, 200)
+	found := false
+	for _, x := range kit["sites"].([]any) {
+		ks := x.(map[string]any)
+		if ks["domain"] == "blog.example.com" {
+			tune, _ := ks["tune"].(map[string]any)
+			found = tune["cron"] == "wordpress" && tune["blockXmlrpc"] == true
+		}
+	}
+	if !found {
+		t.Errorf("the kit lost the tuning: %v", kit["sites"])
+	}
 }

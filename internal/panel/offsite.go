@@ -40,6 +40,8 @@ type kitSite struct {
 	Env     map[string]string `json:"env,omitempty"`
 	Runtime string            `json:"runtime,omitempty"` // its runtime version, such as node@22
 	Worker  bool              `json:"worker,omitempty"`  // no website
+	// PHP sites: their Optimize settings (background jobs, XML-RPC and so on).
+	Tune ols.Tune `json:"tune,omitempty"`
 }
 
 // recoveryKit is the file the owner keeps somewhere safe, off the server.
@@ -271,7 +273,7 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 				continue
 			}
 			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start,
-				Runtime: site.Runtime, Worker: site.Worker}
+				Runtime: site.Runtime, Worker: site.Worker, Tune: site.Tune}
 			for _, d := range st.Databases {
 				if d.SiteID == site.ID {
 					ks.Databases = append(ks.Databases, d.Name)
@@ -447,6 +449,11 @@ func checkKitSite(ks kitSite) error {
 			return err
 		}
 	}
+	if ks.Tune != (ols.Tune{}) {
+		if err := (ols.Site{ID: ks.ID, Domain: ks.Domain, Kind: ks.Kind, PHPVersion: ks.PHPVersion, SysUser: ols.SysUser(ks.ID), Tune: ks.Tune}).Validate(); err != nil {
+			return err
+		}
+	}
 	switch ks.Kind {
 	case "php":
 		if err := validate.PHPVersion(ks.PHPVersion); err != nil {
@@ -504,6 +511,9 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	}
 	site := &store.Site{ID: ks.ID, Domain: strings.ToLower(ks.Domain), Aliases: ks.Aliases, Kind: ks.Kind, PHPVersion: ks.PHPVersion,
 		SysUser: ols.SysUser(ks.ID), Root: ols.Site{Domain: ks.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
+	if ks.Kind == "php" {
+		site.Tune = ks.Tune
+	}
 	if runsApp {
 		site.Runtime, site.Worker = ks.Runtime, ks.Worker
 		// An app gets a free port here; the old one may be taken.

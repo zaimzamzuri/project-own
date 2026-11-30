@@ -234,6 +234,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/runtimes", s.h(s.listRuntimes))
 	m.HandleFunc("GET /api/phpapps", s.h(s.listPHPApps))
 	m.HandleFunc("POST /api/sites/{id}/phpapp", s.h(s.installPHPApp))
+	m.HandleFunc("GET /api/sites/{id}/optimize", s.h(s.getOptimize))
+	m.HandleFunc("POST /api/sites/{id}/optimize", s.h(s.setOptimize))
 	m.HandleFunc("GET /api/apps/{id}/backups", s.h(s.listAppBackups))
 	m.HandleFunc("POST /api/apps/{id}/backups", s.h(s.runAppBackup))
 	m.HandleFunc("POST /api/apps/{id}/restore", s.h(s.restoreAppBackup))

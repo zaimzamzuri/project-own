@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/apps"
+	"github.com/projectownhq/own/internal/ols"
 )
 
 type Role string
@@ -96,6 +97,9 @@ type Site struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	DeletedAt  *time.Time `json:"deletedAt,omitempty"` // in the bin
 	Trash      string     `json:"trash,omitempty"`     // where the files wait in the bin
+	// A PHP site's tuning from its Optimize card: XML-RPC, keeping PHP
+	// warm, PHP's memory limit and its app's background jobs.
+	ols.Tune
 }
 
 type Database struct {

@@ -83,6 +83,18 @@ func (s *Server) installPHPApp(r *http.Request, p *principal) (any, error) {
 			}
 			return nil
 		})
+		// The installer tuned the app (see helper.tuneNewApp); its background
+		// jobs and PHP memory are the site's settings, applied here.
+		if cur := s.liveSite(site.ID); cur != nil && (out["cron"] != "" || out["phpMemoryMb"] != "") {
+			tune := cur.Tune
+			tune.Cron = out["cron"]
+			if out["phpMemoryMb"] == "512" {
+				tune.PHPMemoryMB = 512
+			}
+			if err := s.applyTune(ctx, j, site.ID, tune); err != nil {
+				j.logf("Its background jobs couldn't be set up (%v): turn them on from the site's Optimize card", err)
+			}
+		}
 		s.audited(r, p, "phpapp.install", app.Name+" on "+site.Domain, nil)
 		res := map[string]any{"app": app.Title, "version": app.Version, "url": out["url"], "admin": out["admin"], "finish": app.Finish}
 		if app.Finish == "browser" {

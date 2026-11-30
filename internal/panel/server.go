@@ -259,6 +259,12 @@ func (s *Server) refreshWebConfig(ctx context.Context) {
 				continue
 			}
 		}
+		// The server-wide tuning (OPcache, MariaDB, Valkey) may be newer too.
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+		if _, err := s.call(cctx, nil, "tune.server", nil); err != nil {
+			log.Printf("couldn't tune the server: %v", err)
+		}
+		cancel()
 		s.store.Update(func(st *store.State) error {
 			st.Settings.WebConfigFor = s.cfg.Version
 			return nil
