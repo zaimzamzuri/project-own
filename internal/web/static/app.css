@@ -207,3 +207,6 @@ button.busy::before { content: ''; display: inline-block; width: .9em; height: .
 
 /* phones: two tiles a row */
 @media (max-width: 860px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .tile { padding: .9rem; } .tile .big { font-size: 1.75rem; } .topline { align-items: flex-start; } }
+
+/* A field holding more than one control, such as a search box over a list. */
+.stack { display: grid; gap: 8px; }
