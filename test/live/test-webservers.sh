@@ -19,8 +19,8 @@ job(){
   local id=$1 st
   # (an answer that doesn't come, or isn't a job, is asked again)
   for _ in $(seq 1 1800); do
-    st=$(c --max-time 10 "$P/api/jobs/$id" | jq -r '.status // empty' 2>/dev/null)
-    case "$st" in done|failed) break ;; esac
+    st=$(c --max-time 10 "$P/api/jobs/$id" | jq -r 'if .error then "gone" else (.status // empty) end' 2>/dev/null)
+    case "$st" in done|failed|gone) break ;; esac
     sleep 1
   done
   [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // ""), ((.log // "") | split("\n") | .[-12:][] | "     log: " + .)'
@@ -68,6 +68,9 @@ sleep 1
 mkdir -p /srv/own/acme/php.web.test && echo "acme-token-ok" > /srv/own/acme/php.web.test/own-test-token
 
 # serves SERVER SAPI: the checks every web server must pass
+# OpenLiteSpeed's main process: its LSB service shows inactive after a graceful
+# restart (systemd loses track of the new main process), so this is what counts.
+ols_runs(){ pgrep -f 'lshttpd - main' >/dev/null; }
 serves(){
   local name=$1 sapi=$2
   check "$name: only $name runs" "$3"
@@ -88,28 +91,29 @@ switch(){
 }
 
 echo "-- OpenLiteSpeed"
-serves openlitespeed litespeed "systemctl is-active -q lsws && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
+serves openlitespeed litespeed "ols_runs && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
 
 echo "-- Nginx"
 start=$(date +%s); switch nginx; echo "     ($(( $(date +%s) - start )) s, installing Nginx and PHP-FPM included)"
-serves nginx fpm-fcgi "systemctl is-active -q nginx && ! systemctl is-active -q lsws && ! systemctl is-active -q apache2"
+serves nginx fpm-fcgi "systemctl is-active -q nginx && ! ols_runs && ! systemctl is-active -q apache2"
 check "nginx: each PHP site has a pool of its own, as its own user" "grep -q '^user = $OWNER' /etc/php/8.4/fpm/pool.d/own-$PHPS.conf && ps -o user= -C php-fpm8.4 | grep -qx '$OWNER'"
 check "nginx: it runs as nobody, like OpenLiteSpeed (site files need no change)" "ps -o user= -C nginx | grep -qx nobody"
 check "nginx: it doesn't read .htaccess" "! curl -skI --resolve php.web.test:443:127.0.0.1 https://php.web.test/ | grep -qi x-own-htaccess"
 
 echo "-- Apache"
 switch apache
-serves apache fpm-fcgi "systemctl is-active -q apache2 && ! systemctl is-active -q nginx && ! systemctl is-active -q lsws"
+serves apache fpm-fcgi "systemctl is-active -q apache2 && ! systemctl is-active -q nginx && ! ols_runs"
 check "apache: it reads .htaccess" "curl -skI --resolve php.web.test:443:127.0.0.1 https://php.web.test/ | grep -qi 'x-own-htaccess: yes'"
 check "apache: it runs as nobody, like OpenLiteSpeed" "ps -o user= -C apache2 | grep -qx nobody"
 
 echo "-- back to OpenLiteSpeed"
 switch openlitespeed
-serves openlitespeed litespeed "systemctl is-active -q lsws && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
+serves openlitespeed litespeed "ols_runs && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
 check "the PHP-FPM pools are gone with the switch back" "[ -z \"\$(ls /etc/php/*/fpm/pool.d/own-*.conf 2>/dev/null)\" ] || ! systemctl is-active -q php8.4-fpm"
 
 echo "-- removing"
 kill $APPPID 2>/dev/null
-for id in $PHPS $STAT $APP; do RJ=$(c -X DELETE -H "X-CSRF-Token: $CSRF" "$P/api/sites/$id" | jq -r .job); job "$RJ" >/dev/null; done
+# (deleting a site answers straight away, with no job to follow)
+for id in $PHPS $STAT $APP; do c -X DELETE -H "X-CSRF-Token: $CSRF" "$P/api/sites/$id" >/dev/null; done
 rm -rf /tmp/own-web-app /srv/own/acme/php.web.test
 echo "== $pass passed, $fail failed"
