@@ -230,6 +230,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/apps/{id}/update", s.h(s.updateApp))
 	m.HandleFunc("POST /api/apps/{id}/command", s.h(s.gameCommand))
 	m.HandleFunc("GET /api/apps/{id}/relay-code", s.h(s.gameRelayCode))
+	m.HandleFunc("GET /api/apps/community", s.h(s.communityApps))
 	m.HandleFunc("GET /api/runtimes", s.h(s.listRuntimes))
 	m.HandleFunc("GET /api/phpapps", s.h(s.listPHPApps))
 	m.HandleFunc("POST /api/sites/{id}/phpapp", s.h(s.installPHPApp))

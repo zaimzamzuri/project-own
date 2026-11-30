@@ -48,21 +48,25 @@ type Config struct {
 	// Desktop is Project OWN Desktop: the panel on your own PC, listening
 	// only on localhost, signed in to with one-time links (see desktop.go).
 	Desktop bool
+	// CommunityIndex is where the community app catalogue is read from
+	// (community.go); empty means the usual place.
+	CommunityIndex string
 }
 
 // Server is the running panel.
 type Server struct {
-	cfg      Config
-	store    *store.Store
-	audit    *store.Audit
-	helper   HelperClient
-	mux      *http.ServeMux
-	sessions *sessionStore
-	limiter  *loginLimiter
-	jobs     *jobStore
-	updates  updateCache
-	setupMu  sync.Mutex
-	setups   map[string]time.Time // setup cookie hash -> expiry
+	cfg       Config
+	store     *store.Store
+	audit     *store.Audit
+	helper    HelperClient
+	mux       *http.ServeMux
+	sessions  *sessionStore
+	limiter   *loginLimiter
+	jobs      *jobStore
+	updates   updateCache
+	community communityCache
+	setupMu   sync.Mutex
+	setups    map[string]time.Time // setup cookie hash -> expiry
 	// desktopLinks: one-time sign-in link hash -> expiry (desktop only)
 	desktopLinks map[string]time.Time
 	appMu        sync.Mutex

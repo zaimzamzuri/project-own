@@ -1478,6 +1478,29 @@ func TestCustomApp(t *testing.T) {
 	}
 }
 
+func TestCommunityApps(t *testing.T) {
+	s, _, _, owner := setup(t)
+	idx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"apps": [
+			{"name": "it-tools", "title": "IT Tools", "description": "Handy tools", "category": "Tools", "homepage": "https://it-tools.tech", "service": "it-tools", "port": 80, "compose": "services:\n  it-tools:\n    image: corentinth/it-tools:2024.10.22-7ca5933\n"},
+			{"name": "Bad Name", "title": "x", "service": "web", "port": 80, "compose": "x"},
+			{"name": "no-port", "title": "No port", "service": "web", "port": 0, "compose": "x"},
+			{"name": "js", "title": "Bad link", "homepage": "javascript:alert(1)", "service": "web", "port": 80, "compose": "x"}
+		]}`))
+	}))
+	defer idx.Close()
+	s.cfg.CommunityIndex = idx.URL
+	out := owner.must("GET", "/api/apps/community", nil, 200)
+	list := out["apps"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "it-tools" {
+		t.Fatalf("community = %v", out)
+	}
+	s.community.apps = nil
+	s.cfg.CommunityIndex = idx.URL + "/nothing-here"
+	idx.Close()
+	owner.must("GET", "/api/apps/community", nil, 502)
+}
+
 func TestRuntimesAndWorkers(t *testing.T) {
 	s, fh, _, owner := setup(t)
 	kinds := owner.must("GET", "/api/runtimes", nil, 200)["kinds"].([]any)
