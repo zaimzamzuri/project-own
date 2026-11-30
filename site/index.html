@@ -975,9 +975,10 @@ footer a { color: var(--paper); }
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
           <li>Every push: unit tests on amd64 and arm64, shellcheck, and builds for both.</li>
+          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and ten live suites, as root.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
-          <li>Real arm64 hardware (it's built and unit-tested under emulation).</li>
+          <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
           <li>Tailscale and Cloudflare Tunnel with real accounts (tested up to signing in).</li>
           <li>Ubuntu 26.04, which isn't supported yet.</li>
           <li>An outside security review. It's an early beta: try it on a spare machine first.</li>
