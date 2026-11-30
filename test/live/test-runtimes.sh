@@ -131,7 +131,7 @@ push py "first"
 connect "$PY" py "pip install -r requirements.txt"
 if deploy "$PY"; then ok "deployed, with pip installing into the site's environment"; else bad "deploy the Python app"; fi
 check "it answers through its site, from its own environment" "via py.example.test / | grep -q 'hello from python 3 prefix=/srv/own/sites/py.example.test/venv'"
-check "the two apps have different ports" "[ \"\$(jq -r '[.sites[] | select(.kind==\"node\" or .kind==\"python\") | .proxyPort] | unique | length' /var/lib/own/state.json)\" = 2 ]"
+check "the two apps have different ports" "[ \"\$(jq -r '[.sites[] | select((.kind==\"node\" or .kind==\"python\") and .deletedAt == null) | .proxyPort] | unique | length' /var/lib/own/state.json)\" = 2 ]"
 check "Doctor sees both running" "! c $P/api/doctor | jq -e '.[] | select(.id==\"site-apps-down\")' >/dev/null"
 
 echo "-- memory (RSS, MB):"
