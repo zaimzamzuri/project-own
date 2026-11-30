@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Email for your domains with Project OWN (Open Web Node): mailboxes, forwards, DNS records, a spam filter that learns, and Roundcube webmail.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Email · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Email for your domains with Project OWN (Open Web Node): mailboxes, forwards, DNS records, a spam filter that learns, and Roundcube webmail.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>05</b>Hosting</p>
+      <h1>Email</h1>
+      <p class="lead">Project OWN (Open Web Node) can host email for your sites' domains: mailboxes, forwards, mail signed so it arrives, a spam filter that learns, and webmail. It's optional, and uses about 40 MB of memory.</p>
+
+      <h2 id="what">What you get</h2>
+      <ul>
+      <li><b>Postfix</b> sends and receives, <b>Dovecot</b> keeps the mailboxes, and <b>OpenDKIM</b> signs outgoing mail. All three come from the system's own packages, so they get its security updates.</li>
+      <li>A mail domain is a site's domain: <code>you@shop.example.com</code> belongs to the site <code>shop.example.com</code>.</li>
+      <li>Any mail app works, with the site's own certificate.</li>
+      <li>Mail is part of the site's backups, and can be restored on its own.</li>
+      </ul>
+
+      <h2 id="before">Before you rely on it</h2>
+      <p>Mail your server sends only arrives if other mail servers trust it. Check first:</p>
+      <ol class="steps">
+      <li>Open <b>Doctor</b> and click <b>Check email sending</b> under <b>Email</b>. It checks that port 25 is open for sending, that the server's address has a reverse DNS name, and that it isn't on spam blocklists. To do that, it asks a few outside services: OpenDNS (for the server's public address), Gmail's mail server and three spam blocklists.</li>
+      <li>Many cloud providers block port 25 at first. If the check says so, ask your provider to open it.</li>
+      <li>Ask your provider to set the <b>reverse DNS</b> (PTR) of the server's IP address to the mail server's name. On the <b>Email</b> page, admins can set that name under <b>Mail server name</b>; empty means the first domain with email.</li>
+      </ol>
+
+      <h2 id="install">Install email</h2>
+      <p>Open <b>Email</b> and click <b>Install email</b> (or install <b>Email</b> from <b>Packages</b>). It opens ports 25, 465, 587 and 993 in the firewall. On a cloud server, open them in the <a href="install.html#cloud-firewalls">provider's firewall</a> too.</p>
+
+      <h2 id="turn-on">Turn on email for a site</h2>
+      <ol class="steps">
+      <li>On <b>Email</b>, under <b>Turn on email for a site</b>, pick the site and click <b>Turn on</b>.</li>
+      <li>Add the DNS records the page shows (below), so mail finds its way.</li>
+      <li>Add mailboxes.</li>
+      </ol>
+      <p>The site needs a certificate for mail apps to trust it: <a href="sites.html#https">get a free one</a> if it hasn't got one yet.</p>
+
+      <h2 id="dns">DNS records</h2>
+      <p>Each mail domain's card has a <b>DNS records</b> section. Add each record at the company that runs the domain's DNS, using the copy buttons, then click <b>Check DNS</b>: each one shows <b>Found</b>, <b>Missing</b> or <b>Different</b>.</p>
+      <div class="tw"><table>
+      <thead><tr><th>Record</th><th>What it does</th></tr></thead>
+      <tbody>
+      <tr><td><b>MX</b></td><td>Tells other servers to deliver the domain's mail here. Mail needs this one.</td></tr>
+      <tr><td><b>SPF</b></td><td>Says which servers may send the domain's mail.</td></tr>
+      <tr><td><b>DKIM</b></td><td>The public key that proves the domain's mail is signed by this server.</td></tr>
+      <tr><td><b>DMARC</b></td><td>Tells other servers what to do with mail that fails those checks.</td></tr>
+      </tbody>
+      </table></div>
+      <p>The others make sure mail from the domain arrives instead of landing in spam. <b>Doctor</b> warns when the MX record is missing ("Mail for <i>DOMAIN</i> doesn't come here") or the DKIM record is ("Mail from <i>DOMAIN</i> isn't signed in DNS").</p>
+
+      <h2 id="mailboxes">Mailboxes</h2>
+      <ol class="steps">
+      <li>In the domain's card, under <b>Mailboxes</b>, type the part before the <code>@</code> (such as <code>alice</code>) and pick a size limit: 1 GB, 5 GB, 10 GB or <b>No limit</b>.</li>
+      <li>Click <b>Add mailbox</b>.</li>
+      <li>Save the password shown, with the settings for mail apps: it isn't shown again. You can always make a new one.</li>
+      </ol>
+      <ul>
+      <li>The list shows how full each mailbox is.</li>
+      <li><b>New password</b> makes a new one. The old one stops working at once, in every mail app that uses it.</li>
+      <li><b>Size limit</b> changes the limit.</li>
+      <li><b>Delete</b> deletes the mailbox and its mail (the site's backups still have it). Mail sent to it afterwards bounces.</li>
+      </ul>
+
+      <h2 id="mail-apps">Set up a mail app</h2>
+      <p>Outlook, Apple Mail, Thunderbird, a phone's mail app: any of them works with these settings. The username is always the whole address.</p>
+      <div class="tw"><table>
+      <thead><tr><th></th><th>Server</th><th>Port and security</th></tr></thead>
+      <tbody>
+      <tr><td><b>Reading mail (IMAP)</b></td><td>The domain, such as <code>shop.example.com</code></td><td>993, SSL/TLS</td></tr>
+      <tr><td><b>Sending mail (SMTP)</b></td><td>The same</td><td>465, SSL/TLS (or 587, STARTTLS)</td></tr>
+      </tbody>
+      </table></div>
+      <p>Signing in needs TLS. Signed-in people can send only as their own address, or as a forward that comes to them, so one mailbox can't pretend to be another. Strangers can't send mail through the server.</p>
+
+      <h2 id="forwards">Forwards</h2>
+      <p>A forward sends an address on to mailboxes here or to addresses anywhere, such as <code>info@</code> to two people.</p>
+      <ol class="steps">
+      <li>In the domain's card, open <b>Add a forward</b>.</li>
+      <li>Type the address (such as <code>info</code>) and, under <b>Goes to</b>, one or more addresses separated by commas.</li>
+      <li>Click <b>Add forward</b>.</li>
+      </ol>
+      <p>The mailboxes here that a forward goes to can also send as its address. <b>Remove</b> deletes a forward; mail sent to it afterwards bounces.</p>
+
+      <h2 id="spam">The spam filter</h2>
+      <p>Without it, every message that arrives lands in the inbox. With it, Rspamd checks the mail that arrives:</p>
+      <ul>
+      <li>mail that looks like spam goes to the mailbox's <b>Junk</b> folder;</li>
+      <li>obvious spam is refused;</li>
+      <li>every message gets an <code>X-Spam-Status</code> header with its score.</li>
+      </ul>
+      <p>It checks block lists, SPF, DKIM, DMARC and Rspamd's shared fingerprints of known spam (fingerprints only, never the mail itself). Mail you send, and mail the server makes itself, isn't held back.</p>
+      <p>To add it, click <b>Install the spam filter</b> under <b>Spam filter and webmail</b> on the <b>Email</b> page, or install <b>Spam filter (Rspamd)</b> from <b>Packages</b>. It takes about 100 MB of memory, and isn't offered on servers with less than 1 GB.</p>
+
+      <h3 id="spam-learning">How it learns</h3>
+      <p>The spam filter learns what spam looks like for your server, from two things:</p>
+      <ul>
+      <li>mail that's clearly spam, or clearly not;</li>
+      <li>what people move in any mail app: moving a message into <b>Junk</b> teaches it "spam", and moving one out of Junk teaches it "not spam".</li>
+      </ul>
+      <p>What it learns stays in a store only the spam filter can open. It starts using what it learned once it has seen 200 of each, spam and not spam, and the <b>Email</b> page shows how far along it is.</p>
+      <p>Rspamd's own web interface stays off, since it trusts anyone on the server.</p>
+
+      <h2 id="webmail">Webmail</h2>
+      <p>Webmail lets people read and send mail in the browser. It's <b>Roundcube webmail</b>, from the app catalogue.</p>
+      <ol class="steps">
+      <li>On the <b>Email</b> page, click <b>Add Roundcube from Apps</b> (or find it on <b>Apps</b>, under Email).</li>
+      <li>Click <b>Install</b>, give it an address such as <code>webmail.example.com</code>, and point that at the server.</li>
+      <li>Get its site a <a href="sites.html#https">free certificate</a>.</li>
+      </ol>
+      <p>The <b>Email</b> page then shows where webmail is. People sign in with their mailbox's full address and its password. It needs email installed, and a server has one. Wrong passwords typed into it ban the person typing them (with fail2ban), never the webmail itself.</p>
+
+      <h2 id="mail-log">The mail log</h2>
+      <p>Each domain's card has a <b>Mail log</b> button for people who manage its site: what the mail servers did with mail to and from the domain, newest at the bottom. Look here when a message didn't arrive.</p>
+
+      <h2 id="backups">Backups of mail</h2>
+      <p>A site's email is in its backups. To bring mail back, restore a backup of the site and choose <b>Email only</b>: the domain's mailboxes come back as they were then, and mail that came since is lost. Restoring the site itself never touches its email. See <a href="backups.html#restore">Restore a backup</a>.</p>
+
+      <h2 id="turn-off">Turn email off for a domain</h2>
+      <p>Click <b>Turn off email</b> on the domain's card. Its mailboxes and forwards are removed, and mail sent to the domain bounces. Its mail stays on the server, and comes back if you turn email on again, unless you tick the box to delete it now.</p>
+
+      <h2 id="security">Keeping it safe</h2>
+      <ul>
+      <li>Only mailboxes made in the panel can sign in, never the server's own Linux accounts.</li>
+      <li>Passwords are stored only as hashes, in a file only Dovecot can read.</li>
+      <li>With <a href="security.html#fail2ban">fail2ban</a> installed, addresses that keep guessing mail passwords are banned.</li>
+      <li>Every change (domains, mailboxes, new passwords, size limits, forwards) is in the activity log. Changing a domain's email needs manage access to its site.</li>
+      </ul>
+      <p>Moving from cPanel? Mail accounts come over with their passwords and mail: see <a href="backups.html#cpanel">Moving in from cPanel</a>.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="load-balancers.html"><span>Previous</span><b>Load balancers</b></a>
+      <a class="next" href="backups.html"><span>Next</span><b>Backups</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#what">What you get</a></li>
+      <li><a href="#before">Before you rely on it</a></li>
+      <li><a href="#install">Install email</a></li>
+      <li><a href="#turn-on">Turn on email for a site</a></li>
+      <li><a href="#dns">DNS records</a></li>
+      <li><a href="#mailboxes">Mailboxes</a></li>
+      <li><a href="#mail-apps">Set up a mail app</a></li>
+      <li><a href="#forwards">Forwards</a></li>
+      <li><a href="#spam">The spam filter</a></li>
+      <li><a href="#webmail">Webmail</a></li>
+      <li><a href="#mail-log">The mail log</a></li>
+      <li><a href="#backups">Backups of mail</a></li>
+      <li><a href="#turn-off">Turn email off for a domain</a></li>
+      <li><a href="#security">Keeping it safe</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

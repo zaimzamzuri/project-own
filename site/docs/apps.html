@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apps · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Run Node.js, Python, Ruby, Bun, Deno, Go and Java apps and bots with Project OWN (Open Web Node), deploy from Git, install PHP apps in one click, and add apps and game servers from the catalogue.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Apps · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Run Node.js, Python, Ruby, Bun, Deno, Go and Java apps and bots with Project OWN (Open Web Node), deploy from Git, install PHP apps in one click, and add apps and game servers from the catalogue.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>03</b>Hosting</p>
+      <h1>Apps</h1>
+      <p class="lead">Project OWN (Open Web Node) runs apps in two ways. <b>App sites</b> run your own code, such as a Node.js, Python or Ruby app, and keep it running. <b>The app catalogue</b> installs ready-made open-source apps, such as Nextcloud or Immich, with one click. This page covers both, plus Git deploys and one-click PHP apps.</p>
+
+      <h2 id="which">Which one do you need?</h2>
+      <div class="tw"><table>
+      <thead><tr><th>You want to</th><th>Use</th></tr></thead>
+      <tbody>
+      <tr><td>Run your own Node.js, Python, Ruby, Bun, Deno, Go or Java app, or a bot</td><td>An <a href="#app-sites">app site</a>, from <b>Sites</b> → <b>Add a site</b></td></tr>
+      <tr><td>Install WordPress, Joomla, MediaWiki, Nextcloud, Drupal or Matomo as PHP</td><td>A <a href="#php-apps">one-click PHP app</a>, on a PHP site's page</td></tr>
+      <tr><td>Install a ready-made app such as Immich, Vaultwarden or a Minecraft server</td><td>The <a href="#catalogue">app catalogue</a>, on the <b>Apps</b> page</td></tr>
+      <tr><td>Run a Docker app of your own, from a compose file or an image</td><td><a href="#own-apps">Your own app</a>, on the <b>Apps</b> page</td></tr>
+      <tr><td>Put a site in front of a program you already run</td><td>A <a href="sites.html#forward">forward</a></td></tr>
+      </tbody>
+      </table></div>
+
+      <h2 id="app-sites">App sites and their versions</h2>
+      <p>An app site runs your code as the site's own Linux user, restarts it if it stops, and puts the site, with HTTPS, in front of it. There are eight kinds, each with a start command filled in for you:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Kind</th><th>Versions</th><th>Starts with</th></tr></thead>
+      <tbody>
+      <tr><td><b>Node.js app</b></td><td>20, 22 or 24, or the server's own Node.js 22</td><td><code>npm start</code></td></tr>
+      <tr><td><b>Python app</b></td><td>3.11 to 3.14, or the server's own Python 3</td><td><code>python app.py</code></td></tr>
+      <tr><td><b>Ruby app</b></td><td>3.3, 3.4 or 4.0, or the server's own Ruby</td><td><code>bundle exec puma -b tcp://127.0.0.1:$PORT</code></td></tr>
+      <tr><td><b>Bun app</b></td><td>Bun 1</td><td><code>bun run start</code></td></tr>
+      <tr><td><b>Deno app</b></td><td>Deno 2</td><td><code>deno task start</code></td></tr>
+      <tr><td><b>Go app</b></td><td>1.26 or 1.27, the two newest</td><td><code>./app</code></td></tr>
+      <tr><td><b>Java app</b></td><td>17, 21 or 25 (Eclipse Temurin)</td><td><code>java -jar app.jar</code></td></tr>
+      <tr><td><b>Any command</b></td><td>Anything the server can run</td><td><code>./start.sh</code></td></tr>
+      </tbody>
+      </table></div>
+      <p>That covers Express, Next.js, NestJS, Django, FastAPI, Rails, Sinatra, Elysia, Spring Boot and the like.</p>
+      <p>Each version is an official build, downloaded the first time a site needs it, checked against its published SHA-256, and kept where only root can change it. Sites on the same version share it. Node.js, Python and Ruby can also run on the server's own packages, from <b>Packages</b>.</p>
+
+      <h3 id="ruby">Ruby</h3>
+      <p>Ruby has no official builds for Linux, so the version a site picks (3.3, 3.4 or 4.0) is built on the server from ruby-lang.org's official source. The source is checked against its published SHA-256 and compiled as the unprivileged <code>nobody</code> user, once for every site that uses that version. The first time takes 5 to 15 minutes. Or choose the server's own Ruby package instead.</p>
+      <ul>
+      <li>Each Ruby site keeps its gems in its own folder (<code>GEM_HOME</code>), so <code>bundle install</code> needs no root, and gems with native parts, such as Puma, compile.</li>
+      <li>Rails and Rack apps run in production (<code>RAILS_ENV</code> and <code>RACK_ENV</code>), with a secret key (<code>SECRET_KEY_BASE</code>) made for each site.</li>
+      <li>It starts with <code>bundle exec puma -b tcp://127.0.0.1:$PORT</code> unless you change it; <code>bin/rails server</code> works too.</li>
+      </ul>
+
+      <h2 id="add-app">Add an app site</h2>
+      <ol class="steps">
+      <li>Open <b>Sites</b> and click <b>Add a site</b>. Under <b>Which domain?</b>, type the domain. (For a bot with no website, see <a href="#workers">Bots and workers</a>.)</li>
+      <li>Under <b>What kind of site?</b>, pick the kind, such as <b>Node.js app</b>.</li>
+      <li>Choose the <b>Version</b> and check the <b>Start command</b>. Tick <b>Create a database for this app</b> if it needs one: its password is shown once at the end, for the app's <a href="#settings">settings</a>.</li>
+      <li>Check the summary under <b>Ready to add</b> and click <b>Add the site</b>.</li>
+      </ol>
+      <p>The site is there, but your code isn't yet. Deploy it <a href="#git">from Git</a>, or upload it over <a href="sites.html#sftp">SFTP</a> and click <b>Restart</b>.</p>
+
+      <h3 id="port">Listen on the right port</h3>
+      <p>Each app gets a private port between 30000 and 39999, in the <code>PORT</code> setting. A website must listen on <code>127.0.0.1</code> and that port; the site forwards visitors to it, with HTTPS in front and WebSockets included.</p>
+      <div class="tw"><table>
+      <thead><tr><th>Kind</th><th>How the app finds its port</th></tr></thead>
+      <tbody>
+      <tr><td>Node.js, Bun</td><td><code>process.env.PORT</code></td></tr>
+      <tr><td>Python</td><td><code>$PORT</code>, for example <code>gunicorn --bind 127.0.0.1:$PORT app:app</code></td></tr>
+      <tr><td>Ruby</td><td><code>$PORT</code>, for example <code>bundle exec puma -b tcp://127.0.0.1:$PORT</code></td></tr>
+      <tr><td>Deno</td><td><code>Deno.env.get("PORT")</code></td></tr>
+      <tr><td>Go, any command</td><td><code>$PORT</code></td></tr>
+      <tr><td>Java</td><td><code>$PORT</code> (<code>server.port=${PORT}</code> for Spring Boot)</td></tr>
+      </tbody>
+      </table></div>
+      <p>An app that listens on every address instead still can't be reached directly: the firewall blocks its port, so visitors only get in through its site.</p>
+
+      <h2 id="app-card">Running, stopping and switching versions</h2>
+      <p>Each app site's page has a card for its app. It shows whether the app is <b>Running</b> (with how long, its memory and how often it restarted), <b>Starting</b>, <b>Stopped after errors</b> or <b>Not running</b>.</p>
+      <ul>
+      <li><b>Version</b>: switching restarts the app on the new version. A Python site's environment is made again, so deploy again to put its packages back.</li>
+      <li><b>Start command</b>: change it and click <b>Save and restart</b>.</li>
+      <li><b>Restart</b> and <b>Stop</b>.</li>
+      <li><b>Log</b>: what the app printed. Look here first when it won't start.</li>
+      <li><b>Settings</b>: its environment variables, below.</li>
+      </ul>
+      <p>The app runs as the site's own Linux user, in a locked-down service that can write only to its own folder, with a private temporary folder and no access to devices or home folders. It restarts by itself if it stops, and after each deploy.</p>
+
+      <h2 id="settings">Settings (environment variables)</h2>
+      <p>Apps read their settings, such as passwords and API keys, from environment variables. Click <b>Settings</b> on the app's card and write one per line, as <code>NAME=value</code>:</p>
+      <div class="code" data-lang="settings"><pre><code>DB_PASSWORD=the-password-shown-once
+BOT_TOKEN=paste-it-here</code></pre></div>
+      <p>Click <b>Save and restart</b>. The app reads them as environment variables, such as <code>process.env.DB_PASSWORD</code> or <code>os.environ["DB_PASSWORD"]</code>. Lines starting with <code>#</code> are skipped.</p>
+      <ul>
+      <li><code>PORT</code>, <code>HOST</code>, <code>HOME</code> and <code>PATH</code> are set by Project OWN.</li>
+      <li>Settings are kept in a file only root can read, and handed to the app when it starts. They're never put in the panel's own data or the activity log (the log only says how many there were).</li>
+      <li>Viewing or changing them needs manage access to the site.</li>
+      </ul>
+
+      <h2 id="workers">Bots and workers</h2>
+      <p>Some apps have no website: a Discord or Telegram bot, or a queue worker. Add one as an app site with no domain:</p>
+      <ol class="steps">
+      <li><b>Sites</b> → <b>Add a site</b>. Tick <b>It has no website: a bot or a worker</b>. The domain becomes a short <b>Name</b>: letters, digits and <code>-</code>, such as <code>mybot</code>.</li>
+      <li>Pick its kind, such as <b>Python app</b>, and its start command, such as <code>python bot.py</code>. A worker needs no port.</li>
+      <li>Add it, then put its token in <a href="#settings">Settings</a>.</li>
+      </ol>
+      <p>It runs, restarts and deploys from Git like any app, with no domain, DNS check or certificate.</p>
+
+      <h2 id="git">Deploy from Git</h2>
+      <p>Any site with files (PHP, static and app sites) can deploy from GitHub, GitLab, Gitea, Forgejo or any Git server. Each deploy goes into a fresh release folder and the site switches over in one step, so visitors never see a half-finished site, and you can roll back with one click.</p>
+
+      <h3 id="connect">Connect a repository</h3>
+      <ol class="steps">
+      <li>Open the site. In <b>Deploy from Git</b>, open <b>Connect a repository</b>.</li>
+      <li><b>Repository</b>: the SSH address (<code>git@github.com:you/app.git</code>) works for private repositories, with a deploy key. Public ones can use <code>https://</code>.</li>
+      <li><b>Branch</b>: <code>main</code> unless you change it.</li>
+      <li><b>Quick settings</b> fill in the rest for <b>Laravel</b>, <b>WordPress</b>, a <b>Built front-end (dist)</b> or <b>Plain files</b>. Or set them yourself:
+      <ul>
+      <li><b>Folder the site serves</b>: inside the repository, such as <code>public</code> (Laravel) or <code>dist</code> (a built front-end). Empty means the top folder.</li>
+      <li><b>Build commands</b>: one per line, run in the new release as the site's own user, never as root. If one fails, the deploy stops and the site isn't changed.</li>
+      <li><b>Kept between deploys</b>: files and folders that aren't in Git and must survive each deploy, such as <code>.env</code> or uploads.</li>
+      </ul></li>
+      <li>Leave <b>Deploy when the branch gets a push</b> ticked to deploy on every push (it needs the webhook, below). Click <b>Connect the repository</b>.</li>
+      <li>For a private repository, add the deploy key it shows (below). Then click <b>Deploy now</b>.</li>
+      </ol>
+      <p>Typical build commands:</p>
+      <div class="code" data-lang="build commands"><pre><code>composer install --no-dev --optimize-autoloader
+php artisan migrate --force</code></pre></div>
+      <p>For apps: <code>npm ci</code> and <code>npm run build</code> for Node.js, <code>pip install -r requirements.txt</code> for Python (into the site's own environment), <code>bundle install</code> for Ruby. A Go app is built with <code>go build -o app .</code>.</p>
+
+      <h3 id="deploy-key">The deploy key (private repositories)</h3>
+      <p>Each site has its own read-only deploy key. Open <b>Deploy key (for private repositories)</b>, copy it, and add it to the repository. On GitHub: the repository's <b>Settings</b>, <b>Deploy keys</b>, <b>Add deploy key</b>. Leave "Allow write access" off.</p>
+
+      <h3 id="webhook">Deploy on every push</h3>
+      <p>Open <b>Deploy on every push (webhook)</b> on the site's page. It shows a <b>Payload URL</b> and a <b>Secret</b>.</p>
+      <ul>
+      <li><b>GitHub:</b> the repository's <b>Settings</b>, <b>Webhooks</b>, <b>Add webhook</b>. Paste both, choose content type <code>application/json</code> and just the push event. Since the panel's certificate is its own for now, choose "Disable SSL verification"; the secret still proves each request is genuine.</li>
+      <li><b>GitLab:</b> <b>Settings</b>, <b>Webhooks</b>, with the secret as the "Secret token".</li>
+      <li><b>Gitea and Forgejo:</b> <b>Settings</b>, <b>Webhooks</b>.</li>
+      </ul>
+      <p>Webhooks are accepted only when signed with the site's secret, and only a push to the connected branch deploys. Refused webhooks go in the activity log. The Git server must be able to reach the panel; if the panel is open only to Tailscale, deploy from CI instead.</p>
+
+      <h3 id="ci">Deploy from CI</h3>
+      <p>Make an <a href="api.html#tokens">API token</a> with deploy access to the site, then have your CI call:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -X POST -H "Authorization: Bearer own_..." https://your-server:8443/api/sites/SITE-ID/deploy</code></pre></div>
+      <p>The site's ID is in its address in the panel (<code>#/site/SITE-ID</code>). The panel's certificate is its own, not from a public authority, so your CI has to be told to trust it.</p>
+
+      <h3 id="rollback">Releases and rollback</h3>
+      <ul>
+      <li>The last five releases are kept. Open <b>Releases and rollback</b> and click <b>Use this one</b> next to a release: the site switches to it at once. "before Git" holds the files from before the first deploy.</li>
+      <li><b>Recent deploys</b> lists each deploy, who started it, the commit and whether it worked.</li>
+      <li>For app sites, a deploy restarts the app on the new code. If the new version won't start, the site goes back to the release that worked.</li>
+      <li>The <code>.git</code> folder is removed from each release, so a site never serves its history.</li>
+      <li><b>Change settings</b> edits the above; <b>Disconnect</b> stops deploys and the webhook, and the site keeps its current files.</li>
+      </ul>
+
+      <h2 id="php-apps">One-click PHP apps</h2>
+      <p>Popular PHP software, installed into an empty PHP site: the official release, checked against a pinned SHA-256, with a database made for you.</p>
+      <ol class="steps">
+      <li>Add a <a href="sites.html#add">PHP site</a> and leave its folder empty.</li>
+      <li>On its page, in <b>Install an app</b>, click <b>Install</b> under the app you want.</li>
+      <li>Enter the <b>Site title</b> (and, where asked, the <b>Admin email</b>) and click <b>Install</b>.</li>
+      <li>Save the sign-in shown: it isn't shown again. Then <a href="sites.html#https">get the site a free certificate</a>, so you sign in over HTTPS.</li>
+      </ol>
+      <div class="tw"><table>
+      <thead><tr><th>App</th><th>What you get</th></tr></thead>
+      <tbody>
+      <tr><td><b>WordPress</b>, <b>Joomla</b>, <b>MediaWiki</b>, <b>Nextcloud</b></td><td>Installed completely, with an admin account (user <code>admin</code>) and its password, shown once.</td></tr>
+      <tr><td><b>Drupal</b>, <b>Matomo</b></td><td>Unpacked with the database ready. Finish in the browser: the database details are shown once, for its installer.</td></tr>
+      </tbody>
+      </table></div>
+      <p>Installers get their passwords on standard input, never on a command line, where other users on the server could see them. Afterwards the card says which app the site runs; update it from the app's own admin pages. Its <a href="sites.html#optimize">Optimize</a> tune-ups start switched on.</p>
+
+      <h2 id="catalogue">The app catalogue</h2>
+      <p>Open <b>Apps</b> for popular open-source apps, each installed with one click. Each gets its own address with HTTPS, like any site.</p>
+      <div class="tw"><table>
+      <thead><tr><th>App</th><th>What it's for</th><th class="nw">Least memory</th></tr></thead>
+      <tbody>
+      <tr><td><b>Immich</b></td><td>Photo and video backup from your phone</td><td class="nw">4 GB</td></tr>
+      <tr><td><b>Nextcloud</b></td><td>Files, calendar and contacts</td><td class="nw">1.5 GB</td></tr>
+      <tr><td><b>OnlyOffice Docs</b></td><td>Documents, spreadsheets and slides in the browser</td><td class="nw">2 GB</td></tr>
+      <tr><td><b>Paperless-ngx</b></td><td>A searchable archive of scanned papers</td><td class="nw">2 GB</td></tr>
+      <tr><td><b>Jellyfin</b></td><td>Your films, shows and music</td><td class="nw">1.5 GB</td></tr>
+      <tr><td><b>VS Code in the browser (code-server)</b></td><td>The VS Code editor, from any browser</td><td class="nw">1 GB</td></tr>
+      <tr><td><b>Forgejo</b></td><td>Git hosting for your code</td><td class="nw">1 GB</td></tr>
+      <tr><td><b>n8n</b></td><td>Workflow automation</td><td class="nw">2 GB</td></tr>
+      <tr><td><b>Vaultwarden</b></td><td>Passwords, with the Bitwarden apps</td><td class="nw">512 MB</td></tr>
+      <tr><td><b>Uptime Kuma</b></td><td>Alerts when a site or service goes down</td><td class="nw">768 MB</td></tr>
+      <tr><td><b>Roundcube webmail</b></td><td>Webmail for the mailboxes on this server (see <a href="email.html#webmail">Email</a>)</td><td class="nw">768 MB</td></tr>
+      <tr><td><b>Minecraft: Java Edition</b></td><td>A game server for PCs and Macs</td><td class="nw">2 GB</td></tr>
+      <tr><td><b>Minecraft: Bedrock Edition</b></td><td>A game server for phones, tablets, Windows and consoles</td><td class="nw">1 GB</td></tr>
+      <tr><td><b>Game server (LinuxGSM)</b></td><td>Over a hundred dedicated game servers</td><td class="nw">varies</td></tr>
+      <tr><td><b>Riftline relay</b></td><td>Lower ping in online games, with the Riftline app for Windows</td><td class="nw">512 MB</td></tr>
+      </tbody>
+      </table></div>
+      <p>Each card shows the memory and disk the app needs. The panel warns when the server has too little memory (you can still <b>Install anyway</b>), and won't fill the disk: it keeps 1 GB spare.</p>
+
+      <h3 id="install-app">Install an app</h3>
+      <ol class="steps">
+      <li>On <b>Apps</b>, click <b>Install</b> on the app's card.</li>
+      <li>Under <b>Address</b>, enter a domain or subdomain for it, such as <code>photos.example.com</code>, and click <b>Install</b>. The first app also installs Docker.</li>
+      <li>When it's ready, save any sign-in details shown: they aren't shown again.</li>
+      <li>Point the address at the server, then click <b>Its site</b> and <a href="sites.html#https">get a free certificate</a>.</li>
+      </ol>
+      <p>Some apps need something first, or allow only one per server. The card then says <b>Not yet:</b> and why, such as webmail needing email. Apps already installed show <b>Install another</b>.</p>
+
+      <h3 id="manage-apps">Updating and removing apps</h3>
+      <p>Installed apps are listed at the top of <b>Apps</b>, with <b>Backups</b>, <b>Log</b> and <b>Remove</b>, and <b>Console</b> or <b>Relay code</b> for games.</p>
+      <ul>
+      <li>Apps run at pinned versions. Newer ones arrive with Project OWN's updates, and you choose when to apply them: click <b>Update to</b> the new version. It keeps its data and passwords, and is offline for a minute or two. If the download fails, nothing changes. A backup first is wise.</li>
+      <li><b>Remove</b> frees the disk its program took. Leave <b>Keep its data on the server</b> ticked to keep its data (in <code>/srv/own/apps/ID</code>), or untick it to delete everything, which can't be undone.</li>
+      <li>Apps run in Docker and listen only inside the server: visitors reach them through their own site.</li>
+      </ul>
+
+      <h2 id="games">Game servers</h2>
+      <p>Game servers have no site. Players connect to the server's address and the game's port, which the firewall opens while the server exists and closes when it's removed.</p>
+      <ul>
+      <li><b>Minecraft: Java Edition</b> (Paper, Vanilla or Fabric) on port 25565, and <b>Minecraft: Bedrock Edition</b> on port 19132, or the next free one. You pick the game mode, difficulty, memory, server name, version and who may join (only invited players, by default), and accept Minecraft's EULA when installing.</li>
+      <li><b>Game server (LinuxGSM)</b> offers over a hundred dedicated servers from <a href="https://linuxgsm.com">LinuxGSM</a>, picked from a searchable list: Valheim, Counter-Strike 2, Rust, Palworld, Project Zomboid, Satisfactory, Factorio, ARK, Garry's Mod, Team Fortress 2, Luanti and more. LinuxGSM downloads the game and keeps it up to date. Once it runs, Project OWN asks the game which ports it uses and opens exactly those. One of each game per server. Big games want 8 to 16 GB of memory and tens of GB of disk. Games that need a Steam account to download aren't offered.</li>
+      <li><b>Riftline relay</b> gives lower, steadier ping in online games with <a href="https://github.com/zaimzamzuri/riftline">Riftline</a>, a free Windows app. It opens UDP port 29870 and shows a <b>relay code</b> (starting <code>rift1:</code>) to paste into Riftline's Add relay. <b>Relay code</b> on the Apps page shows it again. Anyone with the code can use the relay, so share it only with friends.</li>
+      </ul>
+      <p>When a game server is ready, the panel shows the address players connect to. On a cloud server, open the game's port in the provider's firewall too; at home behind a router, forward it to the server.</p>
+      <p><b>Console</b> sends commands to games that take them, such as <code>list</code>, <code>whitelist add Name</code>, <code>op Name</code> or <code>say Hello</code> (on Bedrock, <code>allowlist add</code>). Each command goes in the activity log.</p>
+
+      <h2 id="community">Community apps</h2>
+      <p>Below the catalogue, <b>Community apps</b> lists templates anyone can add to by pull request, at <a href="https://github.com/zaimzamzuri/own-community-apps">own-community-apps</a>. Its checks start every app and wait for its page before a template is accepted. Project OWN hasn't checked them like its own catalogue, so they install as <a href="#own-apps">your own apps</a>, through the same rules.</p>
+
+      <h2 id="own-apps">Your own Docker apps</h2>
+      <p>Click <b>Your own app</b> on the <b>Apps</b> page.</p>
+      <ol class="steps">
+      <li>Paste a <b>Compose file</b>. Or open <b>Start from an image on Docker Hub</b>, enter the <b>Image</b> (pin a version tag rather than <code>latest</code>) and, if it keeps data, <b>Its data folder</b> inside the container, then click <b>Write the compose file</b>.</li>
+      <li>Give it a <b>Name</b> and an <b>Address</b>, a domain pointed at this server.</li>
+      <li>Name the <b>Web service</b> that serves the page, and <b>Its port</b> inside the container. Click <b>Install</b>.</li>
+      </ol>
+      <div class="code" data-lang="compose"><pre><code>services:
+  web:
+    image: nginx:1.27
+    volumes: ["./html:/usr/share/nginx/html:ro"]</code></pre></div>
+      <p>Before anything runs, Docker Compose reads the file on the server and Project OWN holds it to strict rules: images only (nothing built), no privileged mode, added capabilities, devices, host network, host processes or IPC, other runtimes, sysctls or relaxed security profiles, and nothing mounted from outside the app's own folder (so never <code>/</code> or the Docker socket). Its own published ports are replaced by one inside the server, behind its site. It updates, backs up and comes back from the recovery kit like the catalogue's apps.</p>
+
+      <h2 id="app-backups">Backups of apps</h2>
+      <p>Apps and game servers are backed up like sites, with their own schedule. See <a href="backups.html#apps">Apps and game servers</a> on the Backups page.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="sites.html"><span>Previous</span><b>Sites</b></a>
+      <a class="next" href="load-balancers.html"><span>Next</span><b>Load balancers</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#which">Which one do you need?</a></li>
+      <li><a href="#app-sites">App sites and their versions</a></li>
+      <li><a href="#add-app">Add an app site</a></li>
+      <li><a href="#app-card">Running, stopping and switching versions</a></li>
+      <li><a href="#settings">Settings (environment variables)</a></li>
+      <li><a href="#workers">Bots and workers</a></li>
+      <li><a href="#git">Deploy from Git</a></li>
+      <li><a href="#php-apps">One-click PHP apps</a></li>
+      <li><a href="#catalogue">The app catalogue</a></li>
+      <li><a href="#games">Game servers</a></li>
+      <li><a href="#community">Community apps</a></li>
+      <li><a href="#own-apps">Your own Docker apps</a></li>
+      <li><a href="#app-backups">Backups of apps</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

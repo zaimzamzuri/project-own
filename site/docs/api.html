@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API and AI assistants · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="API tokens and the JSON API of Project OWN (Open Web Node), and its MCP server for Claude and other AI assistants.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="API and AI assistants · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="API tokens and the JSON API of Project OWN (Open Web Node), and its MCP server for Claude and other AI assistants.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>08</b>Server</p>
+      <h1>API and AI assistants</h1>
+      <p class="lead">Everything the Project OWN (Open Web Node) panel does is also available over a JSON API, with tokens you control. The same API powers an MCP server, so Claude or another AI assistant can help look after your server, with only the access you give it.</p>
+
+      <h2 id="tokens">API tokens</h2>
+      <p>A token lets a script, a CI pipeline or an AI assistant use the panel without your password.</p>
+      <ol class="steps">
+      <li>Open <b>API tokens</b> and expand <b>Make a token</b>.</li>
+      <li><b>Name</b>: what it's for, so you recognise it later, such as "GitHub deploy".</li>
+      <li><b>Access</b>: <b>Same access as me</b>, or <b>Only chosen sites</b>, each at a level: <b>Manage</b>, <b>Deploy</b> or <b>View</b>.</li>
+      <li>Tick <b>Read-only</b> if it only needs to look: it can see everything it can reach, but change nothing.</li>
+      <li><b>Expires after</b>: 30 days, 90 days, 1 year or <b>Never</b>. Click <b>Make token</b>.</li>
+      <li>Copy the token now. It isn't shown again.</li>
+      </ol>
+      <ul>
+      <li>A token never has more access than the person who made it.</li>
+      <li>Tokens are stored only as SHA-256 hashes. A read-only token can make only <code>GET</code> requests (and checks that change nothing).</li>
+      <li>The list shows each token's access and when it was last used. <b>Revoke</b> stops it at once. Removing a person stops their tokens too.</li>
+      <li>For deploys from CI, a token with <b>Deploy</b> access to that one site is enough. See <a href="apps.html#ci">Deploy from CI</a>.</li>
+      </ul>
+
+      <h2 id="api">Using the API</h2>
+      <p>Send the token in the <code>Authorization</code> header, to the panel's address:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites</code></pre></div>
+      <p>The panel's certificate is its own, not from a public authority, so your tool has to be told to trust it.</p>
+      <p>Requests and answers are JSON. Long tasks, such as installs, backups and deploys, answer with a job ID; follow its progress at <code>/api/jobs/{id}</code>. Every change made through the API is in the activity log, like changes made in the panel.</p>
+
+      <h3 id="routes">The routes, by area</h3>
+      <div class="tw"><table>
+      <thead><tr><th>Area</th><th>Routes</th></tr></thead>
+      <tbody>
+      <tr><td>Sites</td><td><code>/api/sites</code> and <code>/api/sites/{id}</code> (list, add, change, delete), plus <code>/ssl</code>, <code>/backups</code>, <code>/restore</code>, <code>/backup-plan</code>, <code>/deploy</code>, <code>/sftp</code>, <code>/share</code> and <code>/app</code> under a site</td></tr>
+      <tr><td>Logs</td><td><code>GET /api/sites/{id}/logs?log=error</code> (or <code>php</code>, <code>access</code>, <code>app</code>), with <code>&amp;lines=</code> up to 1000</td></tr>
+      <tr><td>App sites</td><td><code>GET</code>, <code>PUT /api/sites/{id}/app</code> (status, start command), <code>POST /api/sites/{id}/app/restart</code> and <code>/stop</code>, <code>GET /api/sites/{id}/app/logs</code>, <code>GET</code>, <code>PUT /api/sites/{id}/app/env</code> (settings); <code>GET /api/runtimes</code> lists the kinds and their versions</td></tr>
+      <tr><td>Deploys</td><td><code>POST /api/sites/{id}/deploy</code> deploys; <code>/deploy/rollback</code>; webhooks arrive at <code>/api/hooks/deploy/{id}</code></td></tr>
+      <tr><td>Apps</td><td><code>GET /api/apps</code> lists the catalogue and what's installed; <code>POST /api/apps</code> installs (with <code>"name": "custom"</code> and a compose file for your own app); <code>POST /api/apps/{id}/update</code>; <code>POST /api/apps/{id}/command</code> for a game's console; <code>/api/apps/{id}/backups</code>, <code>/restore</code>, <code>/backup-plan</code> and <code>/logs</code>; <code>DELETE /api/apps/{id}</code> removes it (add <code>?deleteData=1</code> to delete its data too); <code>GET /api/apps/community</code></td></tr>
+      <tr><td>PHP apps, Optimize</td><td><code>GET /api/phpapps</code>, <code>POST /api/sites/{id}/phpapp</code>; <code>GET</code>, <code>POST /api/sites/{id}/optimize</code> (<code>{"item": "wp-cache", "on": true}</code>, or <code>{"recommended": true}</code>)</td></tr>
+      <tr><td>Load balancers</td><td><code>POST /api/balancers/probe</code>; <code>GET</code>, <code>PUT /api/sites/{id}/balancer</code>; <code>POST /api/sites/{id}/balancer/check</code></td></tr>
+      <tr><td>Backups</td><td><code>GET</code>, <code>PUT</code>, <code>DELETE /api/backups/offsite</code>; <code>POST /api/backups/offsite/copy</code>; <code>GET /api/backups/kit</code> (owners only); <code>POST /api/backups/recover</code></td></tr>
+      <tr><td>Import</td><td><code>POST /api/import/cpanel</code> uploads a backup (the file as the request body), then <code>/api/import/cpanel/{id}/inspect</code> and <code>/run</code>; <code>DELETE</code> throws it away</td></tr>
+      <tr><td>Email</td><td><code>GET /api/mail</code>; <code>POST /api/mail/domains</code>, <code>DELETE /api/mail/domains/{domain}</code>; <code>GET /api/mail/domains/{domain}/dns</code>; <code>/api/mail/mailboxes</code>, <code>/api/mail/aliases</code>; <code>GET /api/mail/log?domain=</code></td></tr>
+      <tr><td>Bin, databases</td><td><code>/api/bin</code>, <code>/api/databases</code></td></tr>
+      <tr><td>People and tokens</td><td><code>/api/users</code>, <code>/api/tokens</code></td></tr>
+      <tr><td>Server</td><td><code>/api/packages</code> (<code>/install</code>, <code>/remove</code>), <code>/api/firewall</code>, <code>/api/remote</code>, <code>/api/doctor</code>, <code>/api/update</code>, <code>/api/audit</code></td></tr>
+      <tr><td>Security</td><td><code>GET /api/security</code>; <code>POST /api/security/audit</code> and <code>/scan</code>; <code>PUT /api/security/settings</code>; <code>POST /api/security/unban</code></td></tr>
+      <tr><td>Jobs</td><td><code>/api/jobs/{id}</code></td></tr>
+      <tr><td>MCP</td><td><code>POST /api/mcp</code>: the MCP server (one JSON-RPC message per request)</td></tr>
+      </tbody>
+      </table></div>
+      <p>The <a href="https://github.com/zaimzamzuri/project-own#readme">README</a> lists every route in full.</p>
+
+      <h2 id="mcp">AI assistants (MCP)</h2>
+      <p>Project OWN has an MCP (Model Context Protocol) server, so Claude, or any assistant that speaks MCP, can help look after the server. Ask it "why is my shop site showing error 500?": it reads the site's logs, runs Doctor and explains the fix.</p>
+      <ul>
+      <li><b>17 tools to look:</b> the server, Doctor, sites, a site's details and logs, backups, deploys, databases, apps and their logs, email and the mail log, security, the firewall, the activity log, the email check, and long jobs.</li>
+      <li><b>6 tools to change things:</b> back up a site or an app, deploy, roll back, restart an app, get a certificate. Nothing that deletes or restores: those stay with people, in the panel.</li>
+      <li><b>Two ready-made prompts:</b> <b>Troubleshoot a site</b> and <b>Server check-up</b>.</li>
+      </ul>
+      <p>Each tool is a call to the panel's own API, made with the access of whatever connected, so the same checks apply. Every change is in the activity log, marked "via MCP".</p>
+      <p><b>Project OWN sends nothing to any AI company itself.</b> You choose the assistant, and what its tools return (logs, settings, the activity log) goes to that assistant, and from there to whoever runs its model.</p>
+      <p>The <b>API tokens</b> page has a <b>Connect an AI assistant (MCP)</b> section with all of this, and your server's address filled in.</p>
+
+      <h3 id="mcp-ssh">Connect through SSH</h3>
+      <p>This needs SSH with a key, as root, or as a user who can <code>sudo</code> without a password (then use <code>sudo own mcp</code>). Through SSH, the assistant can look at everything but change nothing.</p>
+      <p>For Claude Code:</p>
+      <div class="code" data-lang="shell"><pre><code>claude mcp add my-server -- ssh -T root@my-server own mcp</code></pre></div>
+      <p>For Claude Desktop and other assistants, in their MCP settings:</p>
+      <div class="code" data-lang="json"><pre><code>{
+  "mcpServers": {
+    "my-server": {
+      "command": "ssh",
+      "args": ["-T", "root@my-server", "own", "mcp"]
+    }
+  }
+}</code></pre></div>
+      <ul>
+      <li>Add <code>--allow-changes</code> at the end to let it take backups, deploy, restart apps and get certificates. Each change still needs your approval in the assistant.</li>
+      <li>Add <code>--token-file FILE</code> to give it only an API token's access.</li>
+      </ul>
+
+      <h3 id="mcp-https">Connect over HTTPS</h3>
+      <p>For assistants and tools that connect to an address: make a token (read-only, if it should only look) and point the assistant at:</p>
+      <div class="code" data-lang="address"><pre><code>https://my-server:8443/api/mcp</code></pre></div>
+      <p>with the header <code>Authorization: Bearer &lt;token&gt;</code>. Over HTTPS it takes only API tokens, never a browser session, so a web page can't drive it. The panel's certificate is its own, so the assistant has to be told to trust it.</p>
+
+      <h3 id="mcp-safety">Staying safe with an assistant</h3>
+      <p>Logs hold text that visitors choose, such as their browser's name, and a site's errors can quote what was sent to it. Someone could write instructions there, hoping an assistant reading the logs follows them. So:</p>
+      <ul>
+      <li>changes are off unless you allow them;</li>
+      <li>approve each change in the assistant;</li>
+      <li>a read-only or site-limited token is the safest way to let an assistant look;</li>
+      <li>connect only an assistant you'd trust with what the token can see.</li>
+      </ul>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="security.html"><span>Previous</span><b>Security</b></a>
+      <a class="next" href="troubleshooting.html"><span>Next</span><b>Troubleshooting</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#tokens">API tokens</a></li>
+      <li><a href="#api">Using the API</a></li>
+      <li><a href="#mcp">AI assistants (MCP)</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

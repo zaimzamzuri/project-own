@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backups · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Backups in Project OWN (Open Web Node): schedules, restores that undo themselves, offsite copies to S3 or SFTP, the recovery kit, a new server, and moving in from cPanel.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Backups · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Backups in Project OWN (Open Web Node): schedules, restores that undo themselves, offsite copies to S3 or SFTP, the recovery kit, a new server, and moving in from cPanel.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>06</b>Hosting</p>
+      <h1>Backups</h1>
+      <p class="lead">Project OWN (Open Web Node) backs up each site's files, databases and email on a schedule. A restore undoes itself if the site breaks, copies can go off the server, and a recovery kit brings every site back on a new server. This page also covers moving in from cPanel.</p>
+
+      <h2 id="how">How backups work</h2>
+      <ul>
+      <li>Backups are encrypted, deduplicated snapshots made with restic. Unchanged files aren't stored twice, so frequent backups stay small.</li>
+      <li>Each site has its own backup store and its own key, so handing one site's backups to someone reveals nothing about the others.</li>
+      <li>A backup holds the site's files, its databases and its email. For each database user it keeps the password's hash, never the password, so a restore on another server keeps the site's database password working.</li>
+      <li>They're kept on the server, in <code>/var/backups/own/ID</code>, with the keys in <code>/etc/own/backup-keys</code>, which only root can read. Add <a href="#offsite">offsite copies</a> so they survive losing the server.</li>
+      </ul>
+      <p>Backups need the <b>Backups (restic)</b> package. Every starting set except the bare minimum installs it; otherwise install it from <b>Packages</b>.</p>
+
+      <h2 id="schedule">Schedule and keep rule</h2>
+      <p>New sites are backed up daily, keeping the last 14. To change that, open the site and, in its <b>Backups</b> card, open <b>Change the schedule</b>:</p>
+      <ul>
+      <li>pick <b>off</b>, <b>hourly</b>, <b>daily</b> or <b>weekly</b>;</li>
+      <li>set how many to keep (<b>keep the last</b>), and click <b>Save</b>.</li>
+      </ul>
+      <p><b>Back up now</b> takes one straight away. The list shows each backup's time and kind; the ones marked <b>before a restore</b> are safety copies (below).</p>
+      <p><b>Doctor</b> warns when a site's last backup failed, when it has never been backed up, or when its backups stopped running.</p>
+
+      <h2 id="restore">Restore a backup</h2>
+      <ol class="steps">
+      <li>Open the site. In its <b>Backups</b> card, click <b>Restore</b> next to the backup you want.</li>
+      <li>Choose what to restore:
+      <ul>
+      <li><b>Everything</b>: files and databases.</li>
+      <li><b>Files only</b>: the site's folder. Databases stay as they are now.</li>
+      <li><b>Databases only</b>: databases. Files stay as they are now.</li>
+      <li><b>Email only</b> (sites with email): the mailboxes as they were then. Mail that came since is lost.</li>
+      </ul></li>
+      <li>Click <b>Restore</b>.</li>
+      </ol>
+      <p>Before anything changes, a safety snapshot is taken. After the restore, Project OWN checks the site still loads; if it doesn't, the site is put back automatically.</p>
+      <p><b>Changed your mind?</b> To undo a restore, restore the newest backup marked <b>before a restore</b>.</p>
+      <p>Restoring a site never touches its email; only <b>Email only</b> does.</p>
+
+      <h2 id="apps">Apps and game servers</h2>
+      <p>Apps and game servers from the catalogue are backed up the same way, each with its own encrypted store. On <b>Apps</b>, click <b>Backups</b> next to an installed app:</p>
+      <ul>
+      <li>set its <b>Schedule</b> and <b>keep the last</b>, then <b>Save</b>;</li>
+      <li><b>Back up now</b>;</li>
+      <li><b>Restore</b> next to a backup: the app stops, goes back to that backup and starts again. A safety backup is taken first, and if it won't start, it's put back as it was.</li>
+      </ul>
+      <ul>
+      <li>Backups start <b>off</b> for web apps, since some hold a lot (such as a photo library), and backups are kept on the server's disk first. Game servers are backed up daily, the first time a day after they're installed.</li>
+      <li>An app stops for the moment of its backup, so its databases are copied at rest. A Minecraft Java server keeps running, with its saving paused, so nobody is disconnected.</li>
+      <li>Things that are made again or kept elsewhere are left out, and the app says which: Immich's thumbnails and converted videos, Jellyfin's media library, caches.</li>
+      </ul>
+
+      <h2 id="offsite">Offsite copies</h2>
+      <p>Backups on the server are lost with the server. Offsite copies send them somewhere else, right after each backup. They're encrypted before they leave, so the place they go can't read them. Only an owner can set this up.</p>
+      <ol class="steps">
+      <li>Open <b>Backups</b>. Under <b>Offsite copies</b>, choose <b>Where to</b>:
+      <ul>
+      <li><b>S3-compatible storage</b>: AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO and others.</li>
+      <li><b>Another server, NAS or PC, over SFTP.</b></li>
+      <li><b>Google Drive</b> or <b>OneDrive</b>.</li>
+      </ul></li>
+      <li>Fill in the details (below), and the <b>Folder</b>: each site gets a folder of its own inside it.</li>
+      <li>Click <b>Connect</b>. The settings are tried before they're saved: Project OWN must be able to write and delete there.</li>
+      </ol>
+
+      <h3 id="s3">S3-compatible storage</h3>
+      <ul>
+      <li><b>Endpoint</b>: leave it empty for Amazon S3. For others, it's on the provider's bucket page.</li>
+      <li><b>Region</b>: optional for most providers.</li>
+      <li><b>Bucket</b>: create it first at the provider.</li>
+      <li><b>Access key</b> and <b>Secret key</b>. The secret key is kept only on the server, readable only by root.</li>
+      </ul>
+      <p>Plain <code>http://</code> endpoints are refused, unless they're inside the server or on the local network.</p>
+
+      <h3 id="sftp">Another server over SFTP</h3>
+      <p>Enter the <b>Host</b>, <b>Port</b> and <b>User</b> of the other machine. Project OWN shows a key it made for this server: add it to <code>~/.ssh/authorized_keys</code> for that user on the other machine. The other machine's host key is trusted the first time and checked after that (with rclone 1.55 or later; Ubuntu 22.04's rclone is older and can't).</p>
+
+      <h3 id="drive">Google Drive and OneDrive</h3>
+      <p>Connect them from your own computer, where you can sign in with a browser. Install <a href="https://rclone.org/downloads/">rclone</a> there, then run:</p>
+      <div class="code" data-lang="shell"><pre><code>rclone authorize "drive"</code></pre></div>
+      <p>(or <code>rclone authorize "onedrive"</code>). Your browser opens: allow access, and rclone prints a token. Paste all of it into <b>Token</b>. With Google Drive, Project OWN can only see the files it made itself, never the rest of your Drive.</p>
+
+      <h3 id="offsite-after">Once it's on</h3>
+      <ul>
+      <li>The <b>Backups</b> page lists each site and when it was last copied, or <b>Failed</b> with the reason. Doctor warns when copies fail or fall behind.</li>
+      <li><b>Copy now</b> copies straight away. <b>Change</b> and <b>Turn off</b> are for owners. Turning off leaves what was already copied where it is.</li>
+      <li>An offsite copy mirrors the server's backups: what the keep rule removes on the server is removed there too. To protect the copies even if the server is broken into, turn on versioning or object lock at the storage provider.</li>
+      <li>The <b>rclone (offsite copies)</b> package is installed by itself when you set this up.</li>
+      </ul>
+
+      <h2 id="kit">The recovery kit</h2>
+      <p>Each site's backups are locked with a key that lives on the server. If the server is lost, the offsite copies can only be opened with those keys. The recovery kit is one file with all of them.</p>
+      <ol class="steps">
+      <li>On <b>Backups</b>, click <b>Download the recovery kit</b>. Only owners can.</li>
+      <li>Keep the file somewhere safe, off the server. A password manager is ideal.</li>
+      </ol>
+      <p>Treat it like a password: anyone with it and your offsite copies can open your backups. Each download is in the activity log. When sites are newer than your kit, the Backups page and Doctor remind you to download it again.</p>
+
+      <h2 id="recover">Bring sites back on a new server</h2>
+      <p>If a server is lost, a new one can bring its sites back from the offsite copies and the kit.</p>
+      <ol class="steps">
+      <li><a href="install.html">Install Project OWN</a> on the new server and finish the setup wizard.</li>
+      <li>On <b>Backups</b>, connect <b>Offsite copies</b> to the same place, and the same folder, the old server used.</li>
+      <li>Under <b>Bring sites back</b>, choose the <b>Recovery kit</b> file.</li>
+      <li>Tick the sites and apps to bring back. Any with no copy at the offsite place can't be ticked. Click <b>Bring them back</b>.</li>
+      <li>Point the domains at the new server, and get each site a <a href="sites.html#https">free certificate</a>.</li>
+      </ol>
+      <p>Each site comes back with its files, its databases, its database users with the same passwords, and the same site ID, so WordPress and other apps connect straight away. Each one is checked to load; any that doesn't is named at the end. App sites come back with their start command and settings, apps with their data and saved passwords, and load balancers from their settings alone.</p>
+      <p>A site whose domain, ID or database already exists on the new server is refused.</p>
+
+      <h2 id="cpanel">Moving in from cPanel</h2>
+      <p>Bring a hosting account over from cPanel: its sites, files, databases and email, with their passwords. Only owners can import.</p>
+      <ol class="steps">
+      <li>In cPanel, open <b>Backup</b> and download a full account backup (a <code>.tar.gz</code> file). In WHM, it's a cpmove file.</li>
+      <li>In Project OWN, open <b>Sites</b> and click <b>Import from cPanel</b>. Choose the file under <b>Account backup</b> and click <b>Upload and look inside</b>. Backups up to 50 GB can be uploaded from the browser, and nothing changes yet.</li>
+      <li>Look through what's in it: <b>Domains</b>, <b>Databases</b> and, with email installed, <b>Email</b>. Untick anything you don't want, then click <b>Import</b>.</li>
+      <li>Save any new passwords shown: they aren't shown again.</li>
+      <li>Try each site, then point its DNS here and get it a free certificate. For email, add the DNS records on the <b>Email</b> page (MX first) straight after importing, so new mail comes here.</li>
+      </ol>
+      <h3 id="cpanel-what">What comes over</h3>
+      <ul>
+      <li><b>Each domain becomes a site</b> with its files: the main domain with its www and parked domains, addon domains and subdomains. Each keeps its PHP version where Project OWN offers it, or gets the current default, and the import says which to check.</li>
+      <li><b>Each database comes over with its users and their password hashes</b>, so WordPress and similar apps keep working without changing their settings. Users whose password MariaDB can't take (MySQL 8's newer kind) get a new one, shown once: put it in the site's settings (<code>wp-config.php</code> for WordPress).</li>
+      <li><b>Email accounts</b>, with email installed: their passwords (SHA512-CRYPT, SHA256-CRYPT and bcrypt keep working), their mail in every folder, size limits and forwarders. An account with an older kind of password hash gets a new password, shown once. Without email installed, install it on the <b>Email</b> page and import again.</li>
+      <li>Imported sites get daily backups.</li>
+      </ul>
+      <p>Mail that arrives at the old server after the backup was made isn't in it, which is why the MX record should move right after the import.</p>
+      <p>Nothing in an uploaded backup is trusted. It's unpacked by an unprivileged user, and every folder the import reads or copies from must be inside the backup with no link on the way. The upload and its unpacked copy are deleted when the import ends or is cancelled.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="email.html"><span>Previous</span><b>Email</b></a>
+      <a class="next" href="security.html"><span>Next</span><b>Security</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#how">How backups work</a></li>
+      <li><a href="#schedule">Schedule and keep rule</a></li>
+      <li><a href="#restore">Restore a backup</a></li>
+      <li><a href="#apps">Apps and game servers</a></li>
+      <li><a href="#offsite">Offsite copies</a></li>
+      <li><a href="#kit">The recovery kit</a></li>
+      <li><a href="#recover">Bring sites back on a new server</a></li>
+      <li><a href="#cpanel">Moving in from cPanel</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

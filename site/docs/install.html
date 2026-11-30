@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Install · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>01</b>Get started</p>
+      <h1>Install</h1>
+      <p class="lead">One line installs Project OWN (Open Web Node) on a fresh server. It checks the server first, installs only what the panel needs, and prints a one-time link. The rest happens in your browser, in about five minutes.</p>
+
+      <h2 id="requirements">What you need</h2>
+      <ul>
+      <li>A <b>fresh</b> install of <b>Debian 12 or 13</b>, or <b>Ubuntu 22.04 or 24.04</b>.</li>
+      <li>An <b>amd64 or arm64</b> processor.</li>
+      <li><b>1 GB of memory</b> or more. On servers with less than 2 GB, the installer adds swap as a safety margin.</li>
+      <li><b>Root access</b>: you can run commands with <code>sudo</code>, or sign in as root.</li>
+      </ul>
+      <p>It can be a VPS, a PC at home or a machine in an office. It can't be an OpenVZ server: the firewall and other features don't work there, so the installer stops. LXC containers work, with limits on the firewall and swap.</p>
+      <p>Apps need more: from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3 to 5 GB of disk each. The panel shows what each one needs before you install it.</p>
+
+      <h3 id="fresh">Why a fresh server</h3>
+      <p>Project OWN sets up the web server, the firewall and the rest itself, so it's made for a server with nothing on it yet. The installer stops if it finds another control panel (cPanel, Hestia, CyberPanel or DirectAdmin, for example), another web server (Apache, Nginx or Caddy), or something already using port 80, 443 or the panel's port. <code>--force</code> installs anyway, at your own risk.</p>
+      <p>Moving from cPanel? Install on a fresh server, then import the account backup: see <a href="backups.html#cpanel">Moving in from cPanel</a>.</p>
+
+      <h2 id="one-line">Install with one line</h2>
+      <p>Sign in to the server over SSH (or open a terminal on it) and run:</p>
+      <div class="cmd"><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code></div>
+      <ul>
+      <li>No <code>curl</code> on a minimal system? Run <code>apt install curl</code> first.</li>
+      <li>No <code>sudo</code> either? Sign in as root and run the same line without <code>sudo</code>.</li>
+      </ul>
+      <p>It takes about two minutes, and ends by printing your setup link. Keep that window open.</p>
+
+      <h2 id="what-it-does">What the installer does</h2>
+      <ol class="steps">
+      <li><b>Checks the server:</b> the system and its version, the processor, that systemd is running, the memory, the kind of machine, and that no other web server or panel is in the way.</li>
+      <li><b>Installs the basics:</b> <code>ca-certificates</code>, <code>curl</code> and <code>nftables</code> (the firewall), and turns on automatic security updates. A new cloud server is often busy installing its own updates at first; the installer waits for them, for up to 10 minutes.</li>
+      <li><b>Adds swap</b> on servers with less than 2 GB of memory and no swap yet: 1 GB, or 2 GB on servers with 1 GB or more. Swap is disk space used as spare memory, so a busy moment is less likely to run out of it.</li>
+      <li><b>Downloads Project OWN</b> from the project's GitHub releases and checks it against the release's SHA-256 list. A download that doesn't match isn't installed.</li>
+      <li><b>Starts two services:</b> the panel (<code>own-panel</code>), which runs as its own user with no special rights, and the helper (<code>own-helper</code>), the only part with administrator rights.</li>
+      <li><b>Lets the panel through</b> the firewall rules some cloud images come with (Oracle Cloud's Ubuntu, for one), so the setup link loads. Project OWN's own firewall takes over during setup.</li>
+      <li><b>Prints the setup link.</b> On Oracle Cloud, AWS, Google Cloud and Azure, it also says where to open ports in the provider's own firewall.</li>
+      </ol>
+      <p>It's safe to run the installer again. It picks up where it stopped, or upgrades to the latest release. Once the server has an owner, it prints the address to sign in at instead of a setup link.</p>
+
+      <h2 id="options">Options</h2>
+      <p>Add options after <code>bash -s --</code>, for example:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal</code></pre></div>
+      <div class="tw"><table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+      <tr><td class="nw"><code>--minimal</code></td><td>Skips swap and automatic security updates: the bare minimum.</td></tr>
+      <tr><td class="nw"><code>--version=VERSION</code></td><td>Installs a specific release, for example <code>--version=v0.19.0</code>. Without it, you get the latest.</td></tr>
+      <tr><td class="nw"><code>--port=PORT</code></td><td>The panel's port. The default is 8443.</td></tr>
+      <tr><td class="nw"><code>--binary=PATH</code></td><td>Installs a program you built yourself, or one you downloaded with <code>--download-only</code>.</td></tr>
+      <tr><td class="nw"><code>--download-only=DIR</code></td><td>Only downloads and checks the program, into the folder DIR, for a server without internet access.</td></tr>
+      <tr><td class="nw"><code>--desktop</code></td><td>For your own PC instead of a server: the panel answers only this machine, and you sign in with <code>sudo own desktop-link</code>. See <a href="#desktop">On your own PC</a>.</td></tr>
+      <tr><td class="nw"><code>--force</code></td><td>Installs even if another web server or panel is found.</td></tr>
+      </tbody>
+      </table></div>
+
+      <h3 id="offline">A server without internet access</h3>
+      <p>On a computer that has internet access, save the installer and let it download and check the program:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install -o install.sh
+bash install.sh --download-only=own-download</code></pre></div>
+      <p>It downloads the program for the processor of the computer it runs on (amd64 or arm64), so use a computer of the same kind as the server. Copy <code>install.sh</code> and <code>own-download/own</code> to the server, then install from the copy:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo bash install.sh --binary=./own</code></pre></div>
+      <p>The installer still installs a few basics from the system's package repositories, so the server needs to reach a package mirror.</p>
+
+      <h3 id="from-source">Build it yourself</h3>
+      <p>With Go 1.26 or later:</p>
+      <div class="code" data-lang="shell"><pre><code>git clone https://github.com/zaimzamzuri/project-own.git &amp;&amp; cd project-own
+go build -trimpath -ldflags "-s -w" -o own ./cmd/own
+sudo bash install/install.sh --binary=./own</code></pre></div>
+
+      <h2 id="cloud-firewalls">Cloud firewalls</h2>
+      <p>Many cloud providers put a firewall in front of your server, in their own control panel. Project OWN can't change that one. If the ports are closed there, the setup link won't load and visitors can't reach your sites, even though everything on the server is right.</p>
+      <p>Open these ports there:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Port</th><th>What for</th></tr></thead>
+      <tbody>
+      <tr><td class="nw">TCP 8443</td><td>The panel (or the port you chose with <code>--port</code>)</td></tr>
+      <tr><td class="nw">TCP 80</td><td>Websites, and getting free certificates: Let's Encrypt checks your domain over this port</td></tr>
+      <tr><td class="nw">TCP 443</td><td>Websites over HTTPS</td></tr>
+      </tbody>
+      </table></div>
+      <p>On these providers, the installer recognises the server and says where:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Provider</th><th>Where to open ports</th></tr></thead>
+      <tbody>
+      <tr><td>Oracle Cloud</td><td>The Security List of the server's subnet</td></tr>
+      <tr><td>AWS</td><td>The instance's Security Group</td></tr>
+      <tr><td>Google Cloud</td><td>The VPC firewall rules</td></tr>
+      <tr><td>Azure</td><td>The Network Security Group</td></tr>
+      </tbody>
+      </table></div>
+      <p>The <b>Firewall</b> page reminds you too. Later, open the same way any other ports you add: email uses 25, 465, 587 and 993, and each game server shows its port when it's ready.</p>
+      <div class="note">
+      <span class="nl">At home, behind a router?</span>
+      <p>You don't have to open ports at all. Tailscale reaches the panel from your own devices, and Cloudflare Tunnel or a share link puts sites online. See <a href="security.html#remote-access">Remote access</a>.</p>
+      </div>
+
+      <h2 id="setup-link">Open the setup link</h2>
+      <p>Open the link the installer printed in your browser. It works once, for 24 hours.</p>
+      <p>The panel uses a certificate of its own, not one from a public authority, so your browser warns you on the first visit. That's expected: choose to continue to the site (browsers often hide this under <b>Advanced</b>).</p>
+      <p>Lost the link, or it ran out? Run this on the server for a new one:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo own setup-link</code></pre></div>
+
+      <h2 id="wizard">The setup wizard</h2>
+      <ol class="steps">
+      <li><b>Welcome to Project OWN.</b> Click <b>Start</b>.</li>
+      <li><b>Create your account.</b> This is the owner account, and it can do everything. Choose a username (<code>admin</code> is filled in) and a password of at least 12 characters, twice. A few words strung together works well. Click <b>Continue</b>.</li>
+      <li><b>Turn on two-factor sign-in.</b> Scan the QR code with an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator, Aegis or 2FAS. Can't scan? Type the key shown under it into the app instead. Enter the 6-digit code the app shows and click <b>Turn on</b>.</li>
+      <li><b>What will this server do?</b> Pick a starting set (below). Each shows the memory and disk it needs, and what this server has. Click <b>Install and continue</b> and watch it install.</li>
+      <li><b>Lock the doors.</b> Click <b>Turn on the firewall</b>. It blocks everything except SSH (so you're never locked out), the panel, and the web ports for your sites. If the panel can't be reached after the change, the old rules come back by themselves after 90 seconds. Then click <b>Go to the dashboard</b>.</li>
+      </ol>
+      <div class="tw"><table>
+      <thead><tr><th>Starting set</th><th>What it installs</th></tr></thead>
+      <tbody>
+      <tr><td><b>WordPress sites</b></td><td>OpenLiteSpeed, PHP 8.4, MariaDB, a Valkey cache, backups</td></tr>
+      <tr><td><b>Laravel and PHP apps</b></td><td>OpenLiteSpeed, PHP 8.4, MariaDB, Valkey for queues and cache, backups</td></tr>
+      <tr><td><b>Static sites</b></td><td>OpenLiteSpeed and backups, for plain HTML or built front-end sites</td></tr>
+      <tr><td><b>Bare minimum</b></td><td>Only the panel; add packages later</td></tr>
+      </tbody>
+      </table></div>
+      <p>Nothing here is final. Add or remove software any time on the <b>Packages</b> page.</p>
+      <p>If your server's old firewall had other ports open (for a VPN or a game server, say), they're kept open, and the wizard lists them. You can close them on the <b>Firewall</b> page.</p>
+
+      <h2 id="sign-in">Signing in</h2>
+      <ul>
+      <li>Open <code>https://YOUR-SERVER:8443</code>, enter your username and password, then the <b>Two-factor code</b> from your authenticator app.</li>
+      <li>You're signed out after 2 hours without using the panel, or 24 hours in all. Updates and restarts don't sign anyone out.</li>
+      <li>Owners and admins must use two-factor sign-in; anyone who hasn't turned it on yet is asked to at their next sign-in. Members can turn it on in <b>Your account</b>.</li>
+      <li>Change your password in <b>Your account</b>. It needs at least 12 characters, and you sign in again afterwards.</li>
+      </ul>
+
+      <h2 id="next">What to do next</h2>
+      <ol class="steps">
+      <li><a href="sites.html#add">Add your first site</a>, and point its domain at the server.</li>
+      <li>Get it a <a href="sites.html#https">free certificate</a>.</li>
+      <li>Set up <a href="backups.html#offsite">offsite copies</a> of your backups, and download the <a href="backups.html#kit">recovery kit</a>.</li>
+      <li>Open <a href="troubleshooting.html#doctor">Doctor</a> now and then: it lists anything that needs attention, with the fix.</li>
+      </ol>
+
+      <h2 id="desktop">On your own PC</h2>
+      <p>To build sites on your own computer first, Project OWN runs there too, with no passwords to remember and no certificate warning.</p>
+      <ul>
+      <li><b>On Windows:</b> Project OWN Desktop (<code>OwnDesktop.exe</code>, in each <a href="https://github.com/zaimzamzuri/project-own/releases/latest">release</a>) runs the same panel in WSL, Windows' built-in Linux. Its <b>Set up</b> button does everything, in about 10 minutes, and <b>Open panel</b> signs you in. Sites open at addresses such as <code>http://shop.localhost</code>.</li>
+      <li><b>On a Linux desktop:</b> install with <code>--desktop</code>. The panel answers only this machine, at <code>http://localhost:8443</code>, and this prints a sign-in link that works once, for two minutes:</li>
+      </ul>
+      <div class="code" data-lang="shell"><pre><code>sudo own desktop-link</code></pre></div>
+      <p>More in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/desktop/README.md">desktop README</a>.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="./"><span>Previous</span><b>Overview</b></a>
+      <a class="next" href="sites.html"><span>Next</span><b>Sites</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#requirements">What you need</a></li>
+      <li><a href="#one-line">Install with one line</a></li>
+      <li><a href="#what-it-does">What the installer does</a></li>
+      <li><a href="#options">Options</a></li>
+      <li><a href="#cloud-firewalls">Cloud firewalls</a></li>
+      <li><a href="#setup-link">Open the setup link</a></li>
+      <li><a href="#wizard">The setup wizard</a></li>
+      <li><a href="#sign-in">Signing in</a></li>
+      <li><a href="#next">What to do next</a></li>
+      <li><a href="#desktop">On your own PC</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>
