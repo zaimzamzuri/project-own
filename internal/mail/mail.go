@@ -572,7 +572,7 @@ imapsieve_from Junk {
 			fmt.Fprintf(&b, `plugin {
   sieve_plugins = sieve_imapsieve sieve_extprograms
   sieve_global_extensions = +vnd.dovecot.pipe +vnd.dovecot.environment
-  sieve_pipe_socket_dir = sieve-pipe
+  sieve_pipe_socket_dir = .
   imapsieve_mailbox1_name = Junk
   imapsieve_mailbox1_causes = COPY
   imapsieve_mailbox1_before = file:%[1]s/report-spam.sieve
@@ -586,8 +586,14 @@ imapsieve_from Junk {
 		}
 		// Each runs as Rspamd's user, the only one that can reach its
 		// controller; Dovecot's mail processes (vmail) reach only these.
+		// Dovecot 2.3 doesn't make folders for sockets, so there they sit
+		// in its own run folder.
+		dir := "sieve-pipe/"
+		if !v24 {
+			dir = ""
+		}
 		for _, kind := range []string{"spam", "ham"} {
-			fmt.Fprintf(&b, "service own-learn-%[1]s {\n  executable = script %[2]s/learn-%[1]s.sh\n  user = %[3]s\n  unix_listener sieve-pipe/learn-%[1]s {\n    user = %[4]s\n    mode = 0600\n  }\n}\n", kind, LearnDir, RspamdUser, VmailUser)
+			fmt.Fprintf(&b, "service own-learn-%[1]s {\n  executable = script %[2]s/learn-%[1]s.sh\n  user = %[3]s\n  unix_listener %[5]slearn-%[1]s {\n    user = %[4]s\n    mode = 0600\n  }\n}\n", kind, LearnDir, RspamdUser, VmailUser, dir)
 		}
 		b.WriteString("\n")
 	}

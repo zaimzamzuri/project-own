@@ -160,11 +160,16 @@ func TestSpamFilter(t *testing.T) {
 			!strings.Contains(f[LearnDir+"/report-ham.sieve"], `["Trash", "Junk"]`) {
 			t.Error("the learning scripts are missing")
 		}
-		from := "imapsieve_mailbox2_from = Junk"
+		// Dovecot 2.3 makes no folder for a socket: its sockets sit in its run folder
+		from, listener := "imapsieve_mailbox2_from = Junk", "sieve_pipe_socket_dir = .\n"
 		if v24 {
-			from = "imapsieve_from Junk {"
+			from, listener = "imapsieve_from Junk {", "sieve_pipe_socket_dir = sieve-pipe\n"
 		}
-		for _, w := range []string{from, "imap_sieve", "service own-learn-spam {", "user = " + RspamdUser, "unix_listener sieve-pipe/learn-ham {\n    user = " + VmailUser} {
+		dir := "sieve-pipe/"
+		if !v24 {
+			dir = ""
+		}
+		for _, w := range []string{from, listener, "imap_sieve", "service own-learn-spam {", "user = " + RspamdUser, "unix_listener " + dir + "learn-ham {\n    user = " + VmailUser} {
 			if !strings.Contains(conf, w) {
 				t.Errorf("v24=%v: Dovecot doesn't learn: no %q", v24, w)
 			}
