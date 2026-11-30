@@ -7,9 +7,12 @@ package helper
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +20,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -131,6 +135,75 @@ func latestFromPage(ctx context.Context) (Release, error) {
 	return Release{Tag: tag, URL: loc}, nil
 }
 
+// Releases from v0.20.0 on are signed: SHA256SUMS.sig is an Ed25519
+// signature over SHA256SUMS, made by the release workflow with a key only
+// it holds. This is the public half, the same as in install/install.sh and
+// install/release-key.pem.
+const releaseKeyPEM = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAsCNPufe4G7JEZIKKMgHQuczsHUUqMan48y3Ni6LP94o=
+-----END PUBLIC KEY-----
+`
+
+// firstSigned is the first signed release.
+const firstSigned = "v0.20.0"
+
+var releaseKey = mustKey(releaseKeyPEM)
+
+// RunningVersion is this program's version (main sets it).
+var RunningVersion = ""
+
+func mustKey(p string) ed25519.PublicKey {
+	block, _ := pem.Decode([]byte(p))
+	if block == nil {
+		panic("release key: not PEM")
+	}
+	k, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		panic("release key: " + err.Error())
+	}
+	return k.(ed25519.PublicKey)
+}
+
+// checkSignature refuses a checksum list that isn't signed by the release
+// key. Only a test build (a version with a dash, such as 0.1.0-dev) may
+// install one of the releases from before signing began, unsigned, so the
+// update can be tested against them; a real release never does.
+func checkSignature(ctx context.Context, base, tag string, sums []byte, log *logBuf) error {
+	sig, err := download(ctx, base+"SHA256SUMS.sig", 4<<10)
+	if err == nil {
+		if len(sig) != ed25519.SignatureSize || !ed25519.Verify(releaseKey, sums, sig) {
+			return errors.New("the release's signature doesn't match Project OWN's release key, so nothing was changed")
+		}
+		log.Printf("Signature checked")
+		return nil
+	}
+	if olderRelease(tag, firstSigned) && strings.Contains(RunningVersion, "-") {
+		log.Printf("%s was made before releases were signed: checked against its checksum list only (allowed for test builds)", tag)
+		return nil
+	}
+	return fmt.Errorf("couldn't get the release's signature, so nothing was changed: %w", err)
+}
+
+// olderRelease reports whether release a (v0.19.1) is older than b (v0.20.0).
+func olderRelease(a, b string) bool {
+	pa, pb := releaseParts(a), releaseParts(b)
+	for i := range pa {
+		if pa[i] != pb[i] {
+			return pa[i] < pb[i]
+		}
+	}
+	return false
+}
+
+func releaseParts(v string) [3]int {
+	var out [3]int
+	v, _, _ = strings.Cut(strings.TrimPrefix(v, "v"), "-")
+	for i, p := range strings.SplitN(v, ".", 3) {
+		out[i], _ = strconv.Atoi(p)
+	}
+	return out
+}
+
 func download(ctx context.Context, url string, limit int64) ([]byte, error) {
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	resp, err := httpClient.Do(req)
@@ -154,6 +227,9 @@ func selfUpdate(ctx context.Context, tag string, log *logBuf) error {
 	sums, err := download(ctx, base+"SHA256SUMS", 64<<10)
 	if err != nil {
 		return fmt.Errorf("couldn't download the checksum list: %w", err)
+	}
+	if err := checkSignature(ctx, base, tag, sums, log); err != nil {
+		return err
 	}
 	want := ""
 	for _, line := range strings.Split(string(sums), "\n") {

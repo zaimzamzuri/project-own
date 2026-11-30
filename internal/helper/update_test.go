@@ -2,10 +2,84 @@ package helper
 
 import (
 	"context"
+	"crypto/ed25519"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 )
+
+// The release key is the same in the program, the installer and
+// install/release-key.pem.
+func TestReleaseKeyEverywhere(t *testing.T) {
+	pem, err := os.ReadFile("../../install/release-key.pem")
+	if err != nil || string(pem) != releaseKeyPEM {
+		t.Fatalf("install/release-key.pem differs from the program's key (%v)", err)
+	}
+	sh, err := os.ReadFile("../../install/install.sh")
+	if err != nil || !strings.Contains(string(sh), "OWN_RELEASE_KEY='"+strings.TrimSpace(releaseKeyPEM)+"'") {
+		t.Fatalf("install/install.sh has a different release key (%v)", err)
+	}
+	if strings.Contains(string(sh), `FIRST_SIGNED="`+firstSigned+`"`) == false {
+		t.Fatalf("install/install.sh's first signed release isn't %s", firstSigned)
+	}
+}
+
+// A good signature passes; a wrong one, a tampered list or a missing
+// signature are refused, except that a test build may install a release
+// from before signing began.
+func TestCheckSignature(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	old := releaseKey
+	defer func() { releaseKey = old }()
+	releaseKey = pub
+	sums := []byte("abc  own-linux-amd64\n")
+	var sig []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sig == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(sig)
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	ctx := context.Background()
+	check := func(tag, running string) error {
+		RunningVersion = running
+		return checkSignature(ctx, base, tag, sums, &logBuf{})
+	}
+	defer func() { RunningVersion = "" }()
+
+	sig = ed25519.Sign(priv, sums)
+	if err := check("v0.20.0", "0.20.0"); err != nil {
+		t.Errorf("a good signature was refused: %v", err)
+	}
+	_, other, _ := ed25519.GenerateKey(nil)
+	sig = ed25519.Sign(other, sums)
+	if check("v0.20.0", "0.20.0") == nil {
+		t.Error("a signature by another key was accepted")
+	}
+	sig = ed25519.Sign(priv, []byte("tampered"))
+	if check("v0.20.0", "0.20.0") == nil {
+		t.Error("a signature over other contents was accepted")
+	}
+	sig = nil
+	for _, c := range []struct {
+		tag, running string
+		ok           bool
+	}{
+		{"v0.20.0", "0.20.0", false},    // signed releases must be signed
+		{"v0.21.0", "0.1.0-dev", false}, // even for a test build
+		{"v0.19.1", "0.20.0", false},    // a real release never takes an unsigned one
+		{"v0.19.1", "0.1.0-dev", true},  // a test build may, from before signing
+	} {
+		if err := check(c.tag, c.running); (err == nil) != c.ok {
+			t.Errorf("unsigned %s on %s: %v", c.tag, c.running, err)
+		}
+	}
+}
 
 // When GitHub's API limits the server's address, the check reads the
 // release page's redirect instead; a page that leads elsewhere is refused.
