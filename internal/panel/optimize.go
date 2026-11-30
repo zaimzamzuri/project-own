@@ -104,7 +104,8 @@ func (s *Server) setOptimize(r *http.Request, p *principal) (any, error) {
 					todo = append(todo, step{it.ID, true})
 				}
 			case it.ID == a.Item:
-				if it.Unavailable != "" {
+				// (something unavailable that's on can still be turned off)
+				if it.Unavailable != "" && !(it.Kind == "switch" && it.On && !a.On) {
 					return nil, fmt.Errorf("%s: %s", it.Title, it.Unavailable)
 				}
 				if it.Kind == "info" {

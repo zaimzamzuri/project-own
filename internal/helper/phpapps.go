@@ -20,6 +20,7 @@ import (
 
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/phpapps"
+	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -207,7 +208,11 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			return nil, err
 		}
 		out["admin"] = url + "/wp-admin/"
-		tuneNewApp(ctx, s, []string{"wp-file-edit", "wp-revisions", "wp-pingbacks", "wp-cron", "wp-cache"}, log)
+		tune := []string{"wp-file-edit", "wp-revisions", "wp-pingbacks", "wp-cron"}
+		if activeWeb() == pkgs.OpenLiteSpeed {
+			tune = append(tune, "wp-cache") // LiteSpeed Cache needs OpenLiteSpeed
+		}
+		tuneNewApp(ctx, s, tune, log)
 		out["cron"] = "wordpress"
 	case "joomla":
 		log.Printf("Setting Joomla up")

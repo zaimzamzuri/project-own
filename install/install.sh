@@ -13,6 +13,8 @@
 #   --binary=PATH      use a local own binary instead of downloading one
 #   --version=VERSION  install a specific release (default: latest)
 #   --port=PORT        panel port (default 8443)
+#   --web=SERVER       the web server: openlitespeed (the default), nginx or
+#                        apache; switch later on the panel's Packages page
 #   --force            install even if another web server or panel is found
 #   --desktop          for your own PC (Project OWN Desktop, in WSL): the
 #                        panel listens only on this machine, and you sign in
@@ -28,6 +30,7 @@ BINARY=""
 PORT="8443"
 MINIMAL=0
 FORCE=0
+WEB=""
 DESKTOP=0
 [ -f /etc/own/desktop ] && DESKTOP=1 # stays a desktop install on upgrades
 for arg in "$@"; do
@@ -39,6 +42,7 @@ for arg in "$@"; do
     --version=*) OWN_VERSION="${arg#*=}" ;;
     --download-only=*) DOWNLOAD_ONLY="${arg#*=}" ;;
     --port=*) PORT="${arg#*=}" ;;
+    --web=*) WEB="${arg#*=}" ;;
     -h|--help) sed -n '2,25p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -97,6 +101,10 @@ MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "$MEM_MB" -ge 400 ] || fail "this server has ${MEM_MB} MB of memory; Project OWN needs at least 512 MB"
 ok "Memory: ${MEM_MB} MB"
 case "$PORT" in ''|*[!0-9]*) fail "--port must be a number" ;; esac
+case "$WEB" in ''|openlitespeed|nginx|apache) ;; *) fail "--web must be openlitespeed, nginx or apache" ;; esac
+if [ "$OS_CODENAME" = resolute ] && { [ "$WEB" = nginx ] || [ "$WEB" = apache ]; }; then
+  fail "Nginx and Apache aren't available on Ubuntu 26.04 yet (the PHP they use is signed with a key it no longer accepts); leave out --web to use OpenLiteSpeed"
+fi
 VIRT=$(systemd-detect-virt 2>/dev/null || echo none)
 case "$VIRT" in
   openvz) fail "this server runs on OpenVZ, where the firewall and other features don't work. Choose a KVM-based server." ;;
@@ -163,6 +171,11 @@ getent group own >/dev/null || groupadd --system own
 id own >/dev/null 2>&1 || useradd --system --gid own --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin --comment "Project OWN panel" own
 install -d -m 0700 -o own -g own "$STATE_DIR"
 install -d -m 0755 /etc/own
+# The web server, chosen now for a new server; later, on the Packages page.
+if [ -n "$WEB" ] && [ ! -f "$MARK" ]; then
+  if [ "$WEB" = openlitespeed ]; then rm -f /etc/own/webserver; else echo "$WEB" > /etc/own/webserver; fi
+  ok "Web server: $WEB (installed with the first sites)"
+fi
 PANEL_ADDR=""
 if [ "$DESKTOP" -eq 1 ]; then
   # On your own PC the panel answers only this machine (WSL passes

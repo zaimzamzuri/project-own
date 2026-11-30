@@ -528,6 +528,9 @@ func optimizeStatus(ctx context.Context, s ols.Site) (any, error) {
 		if len(st.Others) > 0 && !st.Cache {
 			cache.Unavailable = "Another cache plugin is active (" + strings.Join(st.Others, ", ") + ")"
 		}
+		if web := activeWeb(); web != pkgs.OpenLiteSpeed {
+			cache.Unavailable = "LiteSpeed Cache needs OpenLiteSpeed, and this server uses " + pkgs.Title(web)
+		}
 		states["wp-cache"] = cache
 		states["wp-cron"] = ItemState{On: st.WPCronOff && s.Cron == "wordpress"}
 		states["wp-file-edit"] = ItemState{On: st.FileEditOff}
