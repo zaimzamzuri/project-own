@@ -118,6 +118,18 @@ func init() {
 		out, err := appCommand(ctx, a.ID, a.Name, a.Command)
 		return map[string]string{"output": out}, err
 	})
+	register("app.secret", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Secret string `json:"secret"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		v, err := appSecret(a.ID, a.Name, a.Secret)
+		return map[string]string{"value": v}, err
+	})
 	register("app.status", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
 			ID string `json:"id"`
@@ -374,7 +386,12 @@ func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error 
 // waitHealthy waits for a game server's own health check: the first start
 // downloads the game and makes the world, which takes a few minutes.
 func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) error {
-	log.Printf("Downloading the game and making the world (a few minutes the first time)")
+	ready := "%s is ready for players"
+	if app.Game.RelayKey != "" {
+		ready = "%s is running"
+	} else {
+		log.Printf("Downloading the game and making the world (a few minutes the first time)")
+	}
 	deadline := time.Now().Add(15 * time.Minute)
 	for time.Now().Before(deadline) {
 		r, _ := compose(ctx, id, time.Minute, "ps", "--all", "--format", "json")
@@ -384,7 +401,7 @@ func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) err
 			}
 			switch {
 			case c.Health == "healthy" || (c.Health == "" && c.State == "running"):
-				log.Printf("%s is ready for players", app.Title)
+				log.Printf(ready, app.Title)
 				return nil
 			case c.State == "exited" || c.State == "dead":
 				return fmt.Errorf("%s stopped while starting; its logs say why", app.Title)
@@ -426,6 +443,28 @@ func appCommand(ctx context.Context, id, name, command string) (string, error) {
 		return "", fmt.Errorf("the server didn't take the command (is it running?): %s", sysx.Tail(r.Output, 2))
 	}
 	return strings.TrimSpace(r.Output), nil
+}
+
+// appSecret reads back one of an app's saved secrets, and only one meant
+// to be shown again: a Game Route relay's key, which players need for its
+// code. Passwords stay shown once.
+func appSecret(id, name, secret string) (string, error) {
+	if err := validate.ID(id); err != nil {
+		return "", err
+	}
+	app, err := apps.Get(name)
+	if err != nil {
+		return "", err
+	}
+	if app.Game == nil || app.Game.RelayKey == "" || secret != app.Game.RelayKey {
+		return "", errors.New("that secret isn't shown again")
+	}
+	var saved map[string]string
+	raw, err := os.ReadFile(filepath.Join(appDir(id), "secrets.json"))
+	if err != nil || json.Unmarshal(raw, &saved) != nil || saved[secret] == "" {
+		return "", errors.New("this app's saved key is missing; reinstall it to make a new one")
+	}
+	return saved[secret], nil
 }
 
 func appStatus(ctx context.Context, id string) AppStatus {

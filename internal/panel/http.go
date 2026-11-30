@@ -229,6 +229,7 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/apps/{id}", s.h(s.removeApp))
 	m.HandleFunc("POST /api/apps/{id}/update", s.h(s.updateApp))
 	m.HandleFunc("POST /api/apps/{id}/command", s.h(s.gameCommand))
+	m.HandleFunc("GET /api/apps/{id}/relay-code", s.h(s.gameRelayCode))
 	m.HandleFunc("GET /api/apps/{id}/backups", s.h(s.listAppBackups))
 	m.HandleFunc("POST /api/apps/{id}/backups", s.h(s.runAppBackup))
 	m.HandleFunc("POST /api/apps/{id}/restore", s.h(s.restoreAppBackup))

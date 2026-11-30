@@ -99,6 +99,8 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = helper.AppStatus{Running: true, Services: []string{"web: running"}}
 	case "app.logs":
 		res = map[string]string{"logs": "started"}
+	case "app.secret":
+		res = map[string]string{"value": "Relay_key_0123456789abcd"}
 	case "deploy.key":
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own deploy"}
 	case "deploy.run":
@@ -1347,6 +1349,58 @@ func TestGameServer(t *testing.T) {
 	}
 }
 
+func TestGameRouteRelay(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	s.store.Update(func(st *store.State) error { st.Settings.SetupDone = true; return nil })
+	// no licence to accept; the code holds the address the panel was opened at
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 200)
+	res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any)
+	u, _ := url.Parse(ts.URL)
+	host := u.Hostname()
+	code, _ := res["relayCode"].(string)
+	if res["public"] != "29870/udp" || !strings.HasPrefix(code, "gr1:"+host+":29870:") || len(strings.TrimPrefix(code, "gr1:"+host+":29870:")) < 16 {
+		t.Fatalf("result = %v", res)
+	}
+	var app store.App
+	s.store.View(func(st *store.State) { app = *st.Apps[0] })
+	if rules := s.firewallRules(context.Background(), false); !slices.Contains(rules.Ports, "29870/udp") {
+		t.Errorf("the firewall doesn't open the relay's port: %v", rules.Ports)
+	}
+	inst := owner.must("GET", "/api/apps", nil, 200)["installed"].([]any)[0].(map[string]any)
+	if inst["relay"] != true || inst["console"] == true {
+		t.Errorf("installed = %v", inst)
+	}
+	// the code again, with the key read back from the server
+	again := owner.must("GET", "/api/apps/"+app.ID+"/relay-code", nil, 200)
+	if again["code"] != "gr1:"+host+":29870:Relay_key_0123456789abcd" || !fh.saw("app.secret") {
+		t.Errorf("code again = %v", again)
+	}
+	// a second relay takes the next port
+	out = owner.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 200)
+	if res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any); res["public"] != "29871/udp" {
+		t.Errorf("second relay = %v", res)
+	}
+	// other apps have no code to show
+	mc := owner.must("POST", "/api/apps", map[string]any{"name": "minecraft-bedrock", "eula": true}, 200)
+	waitJob(t, owner, mc["job"].(string))
+	var mcID string
+	s.store.View(func(st *store.State) { mcID = st.Apps[len(st.Apps)-1].ID })
+	owner.must("GET", "/api/apps/"+mcID+"/relay-code", nil, 400)
+}
+
+func TestRelayCodeHost(t *testing.T) {
+	for host, want := range map[string]string{"203.0.113.7:8443": "203.0.113.7", "panel.example.com": "panel.example.com", "[2001:db8::1]:8443": "2001:db8::1"} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = host
+		if got := requestHost(r); got != want {
+			t.Errorf("requestHost(%q) = %q", host, got)
+		}
+	}
+	if code, problem := relayCode("2001:db8::1", 29870, "Relay_key_0123456789abcd"); code != "" || problem == "" {
+		t.Error("a code with an IPv6 address, which Game Route can't read")
+	}
+}
+
 func TestDefaultHeap(t *testing.T) {
 	for _, c := range []struct{ total, want int }{{1967, 1024}, {3910, 1280}, {7900, 3328}, {16000, 7424}, {64000, 8192}} {
 		if got := defaultHeap(c.total, 1024); got != c.want {
@@ -1827,6 +1881,13 @@ func TestDesktop(t *testing.T) {
 	}
 	if checks := c.must("GET", "/api/doctor", nil, 200); strings.Contains(fmt.Sprint(checks), "two-factor") {
 		t.Fatal("Doctor asks for two-factor sign-in on a desktop")
+	}
+	// A Game Route relay on the player's own PC would gain nothing.
+	c.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 409)
+	for _, a := range c.must("GET", "/api/apps", nil, 200)["catalog"].([]any) {
+		if a := a.(map[string]any); a["name"] == "game-route-relay" && a["blocked"] == nil {
+			t.Error("the catalogue offers a relay on the desktop")
+		}
 	}
 
 	// On a server, none of it exists.

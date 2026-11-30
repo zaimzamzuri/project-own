@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/projectownhq/own/gameroute"
 	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/store"
@@ -93,6 +94,11 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	si := s.sysInfo(ctx)
 	cancel()
+	var why string
+	s.store.View(func(st *store.State) { why = s.blocked(app, si, st) })
+	if why != "" {
+		return nil, errf(http.StatusConflict, app.Title+": "+why)
+	}
 	memory, disk := tooSmall(app, si)
 	if disk != "" {
 		return nil, errf(http.StatusConflict, app.Title+" "+disk)
@@ -120,6 +126,7 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	}
 	appID := auth.RandomID()
 	public := strconv.Itoa(port) + "/" + g.Protocol
+	host := requestHost(r)
 	j := s.startJob("Install "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
 		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, Port: port, Public: public, MemoryMB: memoryMB, Options: opts, CreatedAt: time.Now().UTC()}
@@ -139,7 +146,11 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 		j.logf("Opening port %s in the firewall", public)
 		s.refreshFirewall(ctx, j)
 		s.audited(r, p, "app.install", app.Name+" on port "+public, nil)
-		return map[string]any{"appId": appID, "port": port, "public": public, "after": app.After, "login": []any{}}, nil
+		res := map[string]any{"appId": appID, "port": port, "public": public, "after": app.After, "login": []any{}}
+		if g.RelayKey != "" {
+			res["relayCode"], res["relayError"] = relayCode(host, port, secrets[g.RelayKey])
+		}
+		return res, nil
 	})
 	return map[string]string{"job": j.ID, "appId": appID}, nil
 }
@@ -182,4 +193,53 @@ func gamePorts(st *store.State) []string {
 		}
 	}
 	return out
+}
+
+// requestHost is the server's name or address as the browser reached it,
+// which is also where players' apps can reach it.
+func requestHost(r *http.Request) string {
+	if h, _, err := net.SplitHostPort(r.Host); err == nil {
+		return h
+	}
+	return r.Host
+}
+
+// relayCode is a Game Route relay's code, or why there's none.
+func relayCode(host string, port int, key string) (code, problem string) {
+	code, err := gameroute.Code(host, port, key)
+	if err != nil {
+		return "", err.Error()
+	}
+	return code, ""
+}
+
+// gameRelayCode shows a Game Route relay's code again: its key is read
+// back from the server, where the app keeps it.
+func (s *Server) gameRelayCode(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	rec, err := s.appFor(r)
+	if err != nil {
+		return nil, err
+	}
+	app, err := apps.Get(rec.Name)
+	if err != nil || app.Game == nil || app.Game.RelayKey == "" {
+		return nil, errf(http.StatusBadRequest, "this app isn't a Game Route relay")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	resp, err := s.call(ctx, nil, "app.secret", map[string]string{"id": rec.ID, "name": rec.Name, "secret": app.Game.RelayKey})
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Value string `json:"value"`
+	}
+	json.Unmarshal(resp.Result, &out)
+	code, problem := relayCode(requestHost(r), rec.Port, out.Value)
+	if problem != "" {
+		return nil, errf(http.StatusBadRequest, problem)
+	}
+	return map[string]string{"code": code}, nil
 }

@@ -1,8 +1,11 @@
 package apps
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/projectownhq/own/gameroute"
 )
 
 func TestEveryAppRenders(t *testing.T) {
@@ -30,13 +33,16 @@ func TestEveryAppRenders(t *testing.T) {
 					t.Errorf("%s publishes a port to everyone: %s", a.Name, line)
 				}
 				// a game server publishes its one game port, nothing else
-				if a.Game != nil && strings.TrimSpace(line) != `ports: ["25565:`+portIn(a)+"/"+a.Game.Protocol+`"]` {
+				if a.Game != nil && strings.TrimSpace(line) != `ports: ["25565:`+strconv.Itoa(a.Game.Port)+"/"+a.Game.Protocol+`"]` {
 					t.Errorf("%s publishes more than its game port: %s", a.Name, line)
 				}
 			}
 			if strings.Contains(line, "image:") && (strings.HasSuffix(strings.TrimSpace(line), ":latest") || !strings.Contains(strings.SplitN(line, "image:", 2)[1], ":")) {
 				t.Errorf("%s uses an unpinned image: %s", a.Name, line)
 			}
+		}
+		if a.Game != nil && (a.Game.Service == "" || !strings.Contains(y, "  "+a.Game.Service+":")) {
+			t.Errorf("%s: the panel watches service %q while it starts, which its compose file doesn't have", a.Name, a.Game.Service)
 		}
 		if a.Game == nil && !strings.Contains(y, `"127.0.0.1:20001:`) {
 			t.Errorf("%s doesn't publish on 127.0.0.1:20001", a.Name)
@@ -53,14 +59,6 @@ func TestEveryAppRenders(t *testing.T) {
 	if len(All()) < 8 {
 		t.Error("catalogue unexpectedly small")
 	}
-}
-
-// portIn is the port a game listens on inside its container.
-func portIn(a *App) string {
-	if a.Game.Protocol == "udp" {
-		return "19132"
-	}
-	return "25565"
 }
 
 func TestGameOptions(t *testing.T) {
@@ -130,5 +128,39 @@ func TestWebmail(t *testing.T) {
 	}
 	if !a.Single || len(a.Needs) != 1 || a.Needs[0] != "mail" {
 		t.Error("webmail must need email and be one per server (its network is fixed)")
+	}
+}
+
+func TestRelay(t *testing.T) {
+	a, err := Get("game-route-relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Game == nil || a.Game.EULA != "" || a.Game.RelayKey == "" || a.Game.Protocol != "udp" {
+		t.Fatalf("game = %+v", a.Game)
+	}
+	out, err := a.Compose(Install{ID: "abcdef123456", Port: 29871, Data: "/srv/own/apps/abcdef123456",
+		Secrets: map[string]string{"relay_key": "Secret_value_0123456789"}, TZ: "UTC", Options: map[string]string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := string(out)
+	for _, want := range []string{`ports: ["29871:29870/udp"]`, `GR_KEY: "Secret_value_0123456789"`, `user: "65534:65534"`,
+		"cap_drop: [ALL]", `security_opt: ["no-new-privileges:true"]`, "target: /relay/relay.py", "    content: |\n      #!/usr/bin/env python3\n"} {
+		if !strings.Contains(y, want) {
+			t.Errorf("relay compose lacks %q", want)
+		}
+	}
+	// The whole program is in the config, each line indented under it.
+	_, block, _ := strings.Cut(y, "    content: |\n")
+	var lines []string
+	for _, line := range strings.Split(strings.TrimSuffix(block, "\n"), "\n") {
+		if line != "" && !strings.HasPrefix(line, "      ") {
+			t.Fatalf("a line of the relay isn't inside the config: %q", line)
+		}
+		lines = append(lines, strings.TrimPrefix(line, "      "))
+	}
+	if got := strings.Join(lines, "\n") + "\n"; got != strings.ReplaceAll(gameroute.Relay, "$", "$$") {
+		t.Error("the relay in the compose file differs from relay.py")
 	}
 }

@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 	"text/template"
+
+	"github.com/projectownhq/own/gameroute"
 )
 
 // App is one entry in the catalogue.
@@ -85,6 +88,9 @@ type Game struct {
 	// MinHeapMB and the default heap are for Java servers' MEMORY setting;
 	// zero means the game sizes itself.
 	MinHeapMB int `json:"minHeapMb,omitempty"`
+	// RelayKey, for a Game Route relay, names the secret that is its key:
+	// the panel shows the relay code players paste into Game Route.
+	RelayKey string `json:"relayKey,omitempty"`
 }
 
 // Option is one choice when installing a game server.
@@ -326,6 +332,16 @@ configs:
       ALLOW_LIST: "{{if eq (index .Options "whitelist") "on"}}true{{else}}false{{end}}"
       TZ: "{{.TZ}}"
 `,
+	},
+	"game-route-relay": {
+		Name: "game-route-relay", Title: "Game Route relay", Category: "Games",
+		Purpose:  "Lower ping in online games: Game Route on a Windows PC sends the game's traffic through this server, on a better path than the internet provider's. For you and the friends you give its code to.",
+		MemoryMB: 20, MinMemoryMB: 512, DiskMB: 80, Version: "1.0.0", Homepage: "https://github.com/zaimzamzuri/project-own/tree/main/gameroute",
+		Backup:  BackupSpec{Note: "It keeps nothing but its key, so its backups are tiny. It stops for the moment of each one."},
+		After:   "In Game Route on your PC, choose Add relay and paste the relay code. It's here under Apps (Relay code) whenever you need it again, for you or a friend.",
+		secrets: []string{"relay_key"},
+		Game:    &Game{Port: gameroute.Port, Protocol: "udp", Service: "relay", RelayKey: "relay_key"},
+		compose: relayCompose(),
 	},
 	"uptime-kuma": {
 		Name: "uptime-kuma", Title: "Uptime Kuma", Category: "Tools",
@@ -574,4 +590,46 @@ configs:
       POSTGRES_INITDB_ARGS: "--data-checksums"
 `,
 	},
+}
+
+// relayCompose runs the Game Route relay from the plain Python image, with
+// the program handed in as a config: nothing to build, and it runs as
+// nobody, with no privileges. (A read-only container can't take a config
+// written into the compose file, but nobody can't write to the image's
+// files anyway.) Docker's own log is capped, since every session it opens
+// writes a line.
+func relayCompose() string {
+	script := strings.ReplaceAll(gameroute.Relay, "$", "$$") // Compose would read $ as a variable
+	if strings.Contains(script, "{{") {
+		panic("the relay script mustn't contain {{, which the compose template would read")
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(strings.TrimRight(script, "\n"), "\n") {
+		if line != "" {
+			b.WriteString("      ")
+		}
+		b.WriteString(line + "\n")
+	}
+	return `services:
+  relay:
+    image: docker.io/library/python:3.14.10-alpine3.24
+    restart: unless-stopped
+    ports: ["{{.Port}}:` + fmt.Sprint(gameroute.Port) + `/udp"]
+    command: ["python", "-u", "/relay/relay.py", "--port", "` + fmt.Sprint(gameroute.Port) + `"]
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    configs:
+      - source: relay
+        target: /relay/relay.py
+    environment:
+      GR_KEY: "{{index .Secrets "relay_key"}}"
+      PYTHONDONTWRITEBYTECODE: "1"
+      TZ: "{{.TZ}}"
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+configs:
+  relay:
+    content: |
+` + b.String()
 }

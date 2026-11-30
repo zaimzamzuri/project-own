@@ -1039,10 +1039,19 @@ function installGameDialog(app, memTotalMb) {
   ]);
 }
 
+// relayCodeBox shows a Game Route relay's code, to paste into Game Route.
+function relayCodeBox(code) {
+  return h('div', {}, h('p', { class: 'small' }, 'Relay code, for Game Route\'s Add relay:'),
+    h('p', {}, h('span', { class: 'mono', style: 'overflow-wrap:anywhere' }, code), ' ', copyButton(code)),
+    h('p', { class: 'small muted' }, 'It holds this server\'s address and the relay\'s key. Anyone with it can use the relay, so share it only with friends.'));
+}
+
 function showGameReady(app, res) {
   const addr = gameAddress(res.public);
   const close = modal([h('h2', {}, `${app.title} is ready`),
-    h('p', {}, 'Players connect to: ', h('span', { class: 'mono' }, addr), ' ', copyButton(addr)),
+    res.relayCode ? relayCodeBox(res.relayCode)
+      : res.relayError ? h('div', { class: 'notice warn small' }, res.relayError)
+        : h('p', {}, 'Players connect to: ', h('span', { class: 'mono' }, addr), ' ', copyButton(addr)),
     h('p', { class: 'small' }, res.after || app.after),
     h('p', { class: 'small muted' }, `At a cloud provider (Oracle, AWS, Google, Azure), also open port ${res.public} in its own firewall. At home behind a router, forward that port to this server.`),
     h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))]);
@@ -1151,7 +1160,10 @@ async function appsView() {
         } }, `Update to ${a.latest}`) : null),
       h('td', {}, a.public ? h('span', { class: 'mono' }, gameAddress(a.public)) : h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer' }, a.domain)),
       h('td', {}, a.status.running ? h('span', { class: 'badge good' }, 'Running') : h('span', { class: 'badge bad' }, 'Not running')),
-      h('td', {}, a.console ? h('button', { class: 'link', onclick: () => consoleDialog(a) }, 'Console') : null, a.console ? ' ' : null, h('button', { class: 'link', onclick: () => appBackupsDialog(a) }, 'Backups'), ' ', h('button', { class: 'link', onclick: async () => {
+      h('td', {}, a.console ? h('button', { class: 'link', onclick: () => consoleDialog(a) }, 'Console') : null, a.console ? ' ' : null,
+        a.relay ? h('button', { class: 'link', onclick: async () => {
+          try { const r = await api('GET', `/api/apps/${a.id}/relay-code`); modal([h('h2', {}, `${a.title}: relay code`), relayCodeBox(r.code)]); } catch (e) { err.show(e); }
+        } }, 'Relay code') : null, a.relay ? ' ' : null, h('button', { class: 'link', onclick: () => appBackupsDialog(a) }, 'Backups'), ' ', h('button', { class: 'link', onclick: async () => {
         try { const l = await api('GET', `/api/apps/${a.id}/logs`); modal([h('h2', {}, `${a.title}: recent log`), h('div', { class: 'log' }, l.logs || '(empty)')]); } catch (e) { err.show(e); }
       } }, 'Log'), ' ',
       h('button', { class: 'link', style: 'color:var(--bad)', onclick: () => {

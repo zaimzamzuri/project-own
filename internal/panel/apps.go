@@ -37,7 +37,10 @@ type catalogView struct {
 }
 
 // blocked says why an app can't be installed now, or "" if it can.
-func blocked(a *apps.App, si helper.SystemInfo, st *store.State) string {
+func (s *Server) blocked(a *apps.App, si helper.SystemInfo, st *store.State) string {
+	if a.Game != nil && a.Game.RelayKey != "" && s.cfg.Desktop {
+		return "a relay belongs on a server out on the internet, not on this PC"
+	}
 	for _, n := range a.Needs {
 		if !si.Packages[n] {
 			title := n
@@ -73,6 +76,8 @@ type installedApp struct {
 	// Game servers: the public port players connect to, such as 25565/tcp.
 	Public  string `json:"public,omitempty"`
 	Console bool   `json:"console,omitempty"`
+	// Relay is set for a Game Route relay, whose code can be shown again.
+	Relay bool `json:"relay,omitempty"`
 }
 
 func (s *Server) sysInfo(ctx context.Context) helper.SystemInfo {
@@ -122,7 +127,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 		if disk != "" {
 			v.Reason, v.NoDisk = disk, true
 		}
-		s.store.View(func(st *store.State) { v.Blocked = blocked(a, si, st) })
+		s.store.View(func(st *store.State) { v.Blocked = s.blocked(a, si, st) })
 		catalog = append(catalog, v)
 	}
 	var installed []installedApp
@@ -134,7 +139,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 			}
 			v := installedApp{ID: x.ID, Name: x.Name, Title: a.Title, Version: x.Version, Latest: a.Version,
 				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public,
-				Console: a.Game != nil && len(a.Game.Console) > 0}
+				Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
 			if site := st.SiteByID(x.SiteID); site != nil {
 				v.Domain, v.URL = site.Domain, "https://"+site.Domain
 			}
@@ -258,7 +263,7 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 	si := s.sysInfo(ctx)
 	cancel()
 	var why string
-	s.store.View(func(st *store.State) { why = blocked(app, si, st) })
+	s.store.View(func(st *store.State) { why = s.blocked(app, si, st) })
 	if why != "" {
 		return nil, errf(http.StatusConflict, app.Title+": "+why)
 	}
