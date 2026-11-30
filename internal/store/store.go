@@ -82,6 +82,7 @@ type Site struct {
 	Start      string     `json:"start,omitempty"`   // apps: the command that starts the app
 	Runtime    string     `json:"runtime,omitempty"` // apps: the runtime version, such as node@22 ("" is the server's own package)
 	Worker     bool       `json:"worker,omitempty"`  // apps: no website (a bot or worker)
+	PHPApp     string     `json:"phpApp,omitempty"`  // a one-click PHP app installed on it, such as "WordPress 7.1.5"
 	AppID      string     `json:"appId,omitempty"`   // the app this site belongs to
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`

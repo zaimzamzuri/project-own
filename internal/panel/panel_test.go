@@ -99,6 +99,8 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = helper.AppStatus{Running: true, Services: []string{"web: running"}}
 	case "app.logs":
 		res = map[string]string{"logs": "started"}
+	case "phpapp.install":
+		res = map[string]string{"url": "https://blog.example.com/", "admin": "https://blog.example.com/wp-admin/", "user": "admin"}
 	case "app.secret":
 		res = map[string]string{"value": "Relay_key_0123456789abcd"}
 	case "deploy.key":
@@ -1438,6 +1440,51 @@ func TestRuntimesAndWorkers(t *testing.T) {
 	if !isLocalOnly("mybot.worker") {
 		t.Error("a worker counts as having a website")
 	}
+}
+
+func TestPHPApps(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	list := owner.must("GET", "/api/phpapps", nil, 200)["apps"].([]any)
+	if len(list) < 5 {
+		t.Fatalf("apps = %v", list)
+	}
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "blog.example.com", "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	owner.must("POST", "/api/sites/"+id+"/phpapp", map[string]any{"app": "nope"}, 400)
+	r := owner.must("POST", "/api/sites/"+id+"/phpapp", map[string]any{"app": "wordpress", "title": "My blog", "email": "me@example.com"}, 200)
+	res := waitJob(t, owner, r["job"].(string))["result"].(map[string]any)
+	login := res["login"].([]any)
+	pw := login[1].(map[string]any)["value"].(string)
+	if res["admin"] != "https://blog.example.com/wp-admin/" || len(pw) < 24 || !fh.saw("db.create") || !fh.saw("phpapp.install") {
+		t.Fatalf("result = %v", res)
+	}
+	var site store.Site
+	var dbs int
+	s.store.View(func(st *store.State) {
+		site = *st.SiteByID(id)
+		for _, d := range st.Databases {
+			if d.SiteID == id {
+				dbs++
+			}
+		}
+	})
+	if !strings.HasPrefix(site.PHPApp, "WordPress ") || dbs != 1 {
+		t.Errorf("site = %+v, %d databases", site, dbs)
+	}
+	owner.must("POST", "/api/sites/"+id+"/phpapp", map[string]any{"app": "joomla"}, 409)
+	// apps that finish in the browser get their database's details instead
+	out = owner.must("POST", "/api/sites", map[string]any{"domain": "stats.example.com", "kind": "php", "phpVersion": "8.4"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	r = owner.must("POST", "/api/sites/"+out["siteId"].(string)+"/phpapp", map[string]any{"app": "matomo"}, 200)
+	res = waitJob(t, owner, r["job"].(string))["result"].(map[string]any)
+	if db, ok := res["database"].(map[string]any); !ok || db["password"] == "" || res["login"] != nil {
+		t.Errorf("matomo result = %v", res)
+	}
+	// only on PHP sites
+	out = owner.must("POST", "/api/sites", map[string]any{"domain": "plain.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	owner.must("POST", "/api/sites/"+out["siteId"].(string)+"/phpapp", map[string]any{"app": "wordpress"}, 400)
 }
 
 func TestRelayCodeHost(t *testing.T) {
