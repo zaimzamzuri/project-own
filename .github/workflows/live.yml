@@ -1,0 +1,98 @@
+name: Live tests on ARM
+
+# The real installer and the live test suites, as root, on fresh ARM (arm64)
+# machines from GitHub: the arm64 build tested for real, not only emulated.
+# amd64 is tested on Debian 12 and 13 and Ubuntu 22.04 and 24.04 before each
+# release. Free for public repositories.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['site/**', 'desktop/**', '**.md']
+  schedule:
+    # Weekly, to catch changes in the packages and images Project OWN installs.
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: Suites to run, in order (e2e first)
+        default: e2e remote deploy apps phpapps optimize balancer workers relay update
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      SUITES: ${{ inputs.suites || 'e2e remote deploy apps phpapps optimize balancer workers relay update' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build for this machine
+        run: |
+          mkdir -p /tmp/own-src && cp -r install test /tmp/own-src/
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/own-src/own ./cmd/own
+          file /tmp/own-src/own; /tmp/own-src/own version
+
+      - name: Make it a fresh server
+        run: |
+          # GitHub's machines come with web servers, databases, Docker and PHP
+          # that a fresh server doesn't have, and the installer refuses to
+          # install over them. Remove them, with their package sources.
+          sudo systemctl stop apache2 nginx mysql postgresql docker.socket docker containerd 2>/dev/null || true
+          pkgs=$(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' | awk '$2=="installed" {print $1}' |
+            grep -E '^(apache2|nginx|mysql-|mariadb-|php|libapache2-mod-php|docker|moby-|containerd)' || true)
+          echo "Removing: $pkgs"
+          [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $pkgs > /dev/null
+          sudo rm -rf /etc/mysql /var/lib/mysql /etc/docker /var/lib/docker /etc/nginx /etc/apache2
+          sudo rm -f /etc/apt/sources.list.d/*docker* /etc/apt/sources.list.d/*ondrej* /etc/apt/sources.list.d/*nginx*
+          sudo ss -ltnp
+          free -m; nproc; . /etc/os-release; echo "$PRETTY_NAME $(dpkg --print-architecture)"
+
+      - name: Install Project OWN
+        run: sudo bash /tmp/own-src/install/install.sh --binary=/tmp/own-src/own
+
+      - name: Live suites
+        run: |
+          sudo apt-get install -y -q jq oathtool > /dev/null
+          bad=""
+          echo "| Suite | Passed | Failed |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          for s in $SUITES; do
+            f=test-$s.sh; [ "$s" = e2e ] && f=e2e.sh
+            echo "::group::$s"
+            if [ "$s" = update ]; then
+              sudo OWN_TEST_INSTALLER=/tmp/own-src/install/install.sh OWN_TEST_BINARY=/tmp/own-src/own \
+                bash /tmp/own-src/test/live/$f 2>&1 | tee /tmp/live-$s.log
+            else
+              sudo bash /tmp/own-src/test/live/$f 2>&1 | tee /tmp/live-$s.log
+            fi
+            echo "::endgroup::"
+            line=$(grep -E '^== [0-9]+ passed, [0-9]+ failed' /tmp/live-$s.log | tail -1)
+            p=$(echo "$line" | awk '{print $2}'); n=$(echo "$line" | awk '{print $4}')
+            echo "| $s | ${p:-?} | ${n:-did not finish} |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "${n:-x}" != 0 ]; then
+              bad="$bad $s"
+              grep '^FAIL' /tmp/live-$s.log | sed "s/^/::error title=$s::/" || true
+            fi
+          done
+          [ -z "$bad" ] || { echo "Failed:$bad"; exit 1; }
+
+      - name: Server logs on failure
+        if: failure()
+        run: |
+          sudo journalctl -u own-panel -u own-helper --no-pager -n 200 || true
+          sudo tail -n 100 /usr/local/lsws/logs/error.log || true
