@@ -330,13 +330,14 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 - Fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each, before every release.
 - All the web apps installed, reached through their sites and removed on Ubuntu 24.04.
 - Debian 13 in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers: every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
-- A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer.
+- A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Game Route relay's live test passed there (14 MB of memory).
 
 **Not tested yet:**
 
 - **arm64 hardware.** The arm64 program is built and its unit tests pass under emulation on every change, but it hasn't run on a real arm64 server.
 - **Tailscale and Cloudflare Tunnel with real accounts.** They're tested up to signing in: installing, the sign-in link, saving the tunnel token safely. Share links are tested for real; they need no account.
 - **Ubuntu 26.04.** Not supported yet.
+- **A game through a Game Route relay across the internet.** The relay's live test speaks Game Route's protocol to it on every system and on the Oracle server, and carries real traffic to Google and back, but from the server itself. From a PC over the internet, it was stopped by Oracle's own cloud firewall, which needs UDP 29870 opened in the provider's console first, as the panel says.
 
 </details>
 
