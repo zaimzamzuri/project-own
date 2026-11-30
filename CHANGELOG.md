@@ -2,6 +2,23 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.18.0 (2026-11-30)
+
+**Added**
+- **Optimize**: a card on each PHP site with tune-ups for the app it runs, each saying what it does and what it costs, each undoable. **Apply recommended** turns on the safe ones in one go, and one-click installs start with them on.
+  - **WordPress:** a page cache (the official LiteSpeed Cache plugin, checked against WordPress.org's checksums, with its page "optimizations" left off), background jobs on a timer instead of during visits, no code editing in wp-admin, 10 revisions per post, no pingbacks; XML-RPC closed at the web server if you want it (Jetpack and old publishing apps need it); clearing expired temporary data; emptying spam, trash and old revisions (after a backup); and how much WordPress loads on every page.
+  - **Nextcloud:** background jobs on a timer, 512 MB for PHP, missing database indices added. **Matomo:** reports built hourly on a timer. **MediaWiki:** its job queue on a timer.
+  - **Any PHP site:** keep PHP ready for 10 minutes between visits instead of 1.
+  - Background jobs run from a systemd timer as the site's own user, in the same sandbox as app sites. The timers are kept in step with the sites on every web server change, so they follow a site into the bin and back, and return with a recovery kit.
+- **Every PHP site now gets** OPcache, tuned (lsphp's OPcache package is now part of each PHP version; PHP 8.5 has it built in), uploads up to 64 MB, and old sessions cleaned up.
+- **MariaDB** writes down queries slower than 2 seconds; on servers with 2 GB or less, its MyISAM and Aria caches shrink from 128 MB each. **Valkey** gets a memory cap sized to the server (64 to 256 MB) and drops only keys that expire. Both change without a restart.
+
+**Fixed**
+- Browsers didn't keep scripts or most fonts: OpenLiteSpeed names JavaScript `text/javascript` and fonts `application/x-font-*`, which the caching rule didn't list.
+- PHP's idle setting for each site was set as `PHP_LSAPI_MAX_IDLE`, which PHP doesn't read; it's `LSAPI_MAX_IDLE`.
+- Old PHP sessions were never removed from sites' `tmp` folders (`session.gc_probability` is 0 in lsphp's php.ini).
+- Uploads were capped at 2 MB, smaller than a phone photo.
+
 ## v0.17.0 (2026-11-30)
 
 **Added**
