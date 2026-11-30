@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Game Route relay app: installed with no licence to accept, it opens
+# The Riftline relay app: installed with no licence to accept, it opens
 # its UDP port, runs locked down (as nobody, with no privileges), and
 # gives a relay code that can be shown again. Then a client speaks Game
 # Route's protocol to it: a wrong key, a private address and a low port are
@@ -37,7 +37,7 @@ done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 
 echo "-- installing"
-R=$(post POST /api/apps '{"name":"game-route-relay"}')
+R=$(post POST /api/apps '{"name":"riftline-relay"}')
 ID=$(echo "$R" | jq -r .appId)
 JOB=$(echo "$R" | jq -r .job)
 if job "$JOB"; then ok "installed, with no licence to accept"; else bad "install the relay"; echo "     $R"; fi
@@ -46,7 +46,7 @@ KEY=${CODE##*:}
 PUB=$(jq -r --arg id "$ID" '.apps[] | select(.id==$id) | .public' /var/lib/own/state.json)
 check "it took the usual port ($PUB)" "[ \"$PUB\" = 29870/udp ]"
 check "the firewall opens that port" "nft list table inet own_filter | grep -Eq 'udp dport 29870 accept'"
-check "the relay code has the address the panel was opened at, the port and the key" "echo '$CODE' | grep -Eq '^gr1:127\.0\.0\.1:29870:[A-Za-z0-9_-]{16,64}$'"
+check "the relay code has the address the panel was opened at, the port and the key" "echo '$CODE' | grep -Eq '^rift1:127\.0\.0\.1:29870:[A-Za-z0-9_-]{16,64}$'"
 check "the code can be shown again, the same" "[ \"\$(c $P/api/apps/$ID/relay-code | jq -r .code)\" = '$CODE' ]"
 check "the panel lists it, running, as a relay" "c $P/api/apps | jq -e --arg id $ID '.installed[] | select(.id==\$id) | .status.running and .relay and .public == \"29870/udp\"' >/dev/null"
 check "the key isn't in the panel's state" "[ -n '$KEY' ] && ! grep -q '$KEY' /var/lib/own/state.json"
@@ -57,7 +57,7 @@ check "and can't change the program" "! docker exec $CT sh -c 'echo x >> /relay/
 for _ in $(seq 1 20); do docker logs "$CT" 2>&1 | grep -q 'listening on UDP' && break; sleep 1; done
 check "the relay started" "docker logs $CT 2>&1 | grep -q 'listening on UDP 0.0.0.0:29870'"
 
-echo "-- a Game Route client"
+echo "-- a Riftline client"
 IMAGE=$(docker inspect -f '{{.Config.Image}}' "$CT")
 cat > /tmp/relay-client.py <<'EOF'
 import os, socket, struct, sys, time

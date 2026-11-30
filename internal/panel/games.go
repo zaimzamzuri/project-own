@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/projectownhq/own/gameroute"
 	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/store"
+	"github.com/projectownhq/own/riftline"
 )
 
 // defaultHeap is the memory a Java game server gets unless the owner picks:
@@ -204,16 +204,16 @@ func requestHost(r *http.Request) string {
 	return r.Host
 }
 
-// relayCode is a Game Route relay's code, or why there's none.
+// relayCode is a Riftline relay's code, or why there's none.
 func relayCode(host string, port int, key string) (code, problem string) {
-	code, err := gameroute.Code(host, port, key)
+	code, err := riftline.Code(host, port, key)
 	if err != nil {
 		return "", err.Error()
 	}
 	return code, ""
 }
 
-// gameRelayCode shows a Game Route relay's code again: its key is read
+// gameRelayCode shows a Riftline relay's code again: its key is read
 // back from the server, where the app keeps it.
 func (s *Server) gameRelayCode(r *http.Request, p *principal) (any, error) {
 	if !p.isAdmin() {
@@ -225,7 +225,7 @@ func (s *Server) gameRelayCode(r *http.Request, p *principal) (any, error) {
 	}
 	app, err := apps.Get(rec.Name)
 	if err != nil || app.Game == nil || app.Game.RelayKey == "" {
-		return nil, errf(http.StatusBadRequest, "this app isn't a Game Route relay")
+		return nil, errf(http.StatusBadRequest, "this app isn't a Riftline relay")
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()

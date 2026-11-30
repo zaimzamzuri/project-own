@@ -1,4 +1,4 @@
-package gameroute
+package riftline
 
 import (
 	"strings"
@@ -7,16 +7,16 @@ import (
 
 func TestCode(t *testing.T) {
 	code, err := Code("relay.example.com", 29870, "Secret_value_0123456789")
-	if err != nil || code != "gr1:relay.example.com:29870:Secret_value_0123456789" {
+	if err != nil || code != "rift1:relay.example.com:29870:Secret_value_0123456789" {
 		t.Errorf("code = %q, %v", code, err)
 	}
 	for _, host := range []string{"::1", "[2001:db8::1]", "", "a b", "x:1"} {
 		if _, err := Code(host, 29870, "Secret_value_0123456789"); err == nil {
-			t.Errorf("a code for host %q, which Game Route can't read", host)
+			t.Errorf("a code for host %q, which Riftline can't read", host)
 		}
 	}
 	if _, err := Code("1.2.3.4", 29870, "short"); err == nil {
-		t.Error("a code with a key Game Route would refuse")
+		t.Error("a code with a key Riftline would refuse")
 	}
 }
 

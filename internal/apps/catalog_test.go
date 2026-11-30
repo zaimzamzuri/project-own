@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/projectownhq/own/gameroute"
+	"github.com/projectownhq/own/riftline"
 )
 
 func TestEveryAppRenders(t *testing.T) {
@@ -132,7 +132,7 @@ func TestWebmail(t *testing.T) {
 }
 
 func TestRelay(t *testing.T) {
-	a, err := Get("game-route-relay")
+	a, err := Get("riftline-relay")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestRelay(t *testing.T) {
 		}
 		lines = append(lines, strings.TrimPrefix(line, "      "))
 	}
-	if got := strings.Join(lines, "\n") + "\n"; got != strings.ReplaceAll(gameroute.Relay, "$", "$$") {
+	if got := strings.Join(lines, "\n") + "\n"; got != strings.ReplaceAll(riftline.Relay, "$", "$$") {
 		t.Error("the relay in the compose file differs from relay.py")
 	}
 }

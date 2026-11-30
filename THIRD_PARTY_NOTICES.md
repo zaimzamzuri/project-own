@@ -106,14 +106,14 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Game Route relay
+## Riftline relay
 
-`gameroute/relay.py`, which the binary carries for the Game Route relay app, comes from Game Route and is under the MIT License.
+`riftline/relay.py`, which the binary carries for the Riftline relay app, is [Riftline](https://github.com/zaimzamzuri/riftline)'s relay, under the MIT License.
 
 ```text
 MIT License
 
-Copyright (c) 2026 Game Route contributors
+Copyright (c) 2026 zaimzamzuri
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

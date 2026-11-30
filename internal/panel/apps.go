@@ -76,7 +76,7 @@ type installedApp struct {
 	// Game servers: the public port players connect to, such as 25565/tcp.
 	Public  string `json:"public,omitempty"`
 	Console bool   `json:"console,omitempty"`
-	// Relay is set for a Game Route relay, whose code can be shown again.
+	// Relay is set for a Riftline relay, whose code can be shown again.
 	Relay bool `json:"relay,omitempty"`
 }
 

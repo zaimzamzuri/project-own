@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Game Route relay.
+"""Riftline relay.
 
 Carries a game's UDP traffic to one game server per session and sends the
 server's replies back. It serves only clients that know its key, refuses
 private addresses and ports below 1024, and is rate-limited, so it can't be
 used as an open proxy or for web traffic.
 
-On Project OWN (Open Web Node) it's the "Game Route relay" app, installed
-with one click from the Apps page. Anywhere else, run it with:
+Install it on a Linux server with one line (it sets up a service, makes a
+key and prints the relay code):
 
-  python3 relay.py --key-file /etc/gameroute-relay.key
-  python3 relay.py --new-key        (makes a key)
+  curl -fsSL https://zaimzamzuri.github.io/riftline/relay | sudo bash
 
-Standard library only. Python 3.7 or newer. MIT License (see Project
-OWN's THIRD_PARTY_NOTICES.md), like the Game Route app it came from.
+On Project OWN (Open Web Node) it's the "Riftline relay" app instead. Or run
+it by hand:
+
+  python3 relay.py --new-key > relay.key
+  python3 relay.py --key-file relay.key
+
+Standard library only. Python 3.7 or newer. MIT License.
+https://github.com/zaimzamzuri/riftline
 """
 
 import argparse
@@ -146,7 +151,7 @@ def ping_many(ip, count, gap=0.15, timeout=1.0, ifindex=None):
         results = []
         for i in range(count):
             seq = (base + i) & 0xFFFF
-            body = struct.pack("!d", time.time()) + b"gameroute"
+            body = struct.pack("!d", time.time()) + b"riftline!"
             head = struct.pack("!BBHHH", 8, 0, 0, ident, seq)
             packet = struct.pack("!BBHHH", 8, 0, icmp_checksum(head + body), ident, seq) + body
             start = time.perf_counter()
@@ -391,8 +396,34 @@ class Relay:
                 del limits[ip]
 
 
+def public_ipv4():
+    """This server's public IPv4 address, as a STUN server sees it (no web
+    service involved), or None."""
+    for host, port in (("stun.l.google.com", 19302), ("stun.cloudflare.com", 3478)):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(2.0)
+                tid = secrets.token_bytes(12)
+                s.sendto(struct.pack("!HHI", 1, 0, 0x2112A442) + tid, (socket.gethostbyname(host), port))
+                data = s.recv(2048)
+        except OSError:
+            continue
+        if len(data) < 20 or data[:2] != b"\x01\x01" or data[8:20] != tid:
+            continue
+        at = 20
+        while at + 4 <= len(data):
+            kind, length = struct.unpack("!HH", data[at:at + 4])
+            value = data[at + 4:at + 4 + length]
+            if kind == 0x0020 and length >= 8 and value[1] == 1:  # XOR-MAPPED-ADDRESS, IPv4
+                return socket.inet_ntoa(struct.pack("!I", struct.unpack("!I", value[4:8])[0] ^ 0x2112A442))
+            if kind == 0x0001 and length >= 8 and value[1] == 1:  # MAPPED-ADDRESS
+                return socket.inet_ntoa(value[4:8])
+            at += 4 + length + (-length % 4)
+    return None
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Game Route relay %s" % VERSION)
+    ap = argparse.ArgumentParser(description="Riftline relay %s" % VERSION)
     ap.add_argument("--port", type=int, default=int(os.environ.get("GR_PORT", DEFAULT_PORT)))
     ap.add_argument("--listen", default="0.0.0.0")
     ap.add_argument("--key", default=os.environ.get("GR_KEY"), help="the key clients must send")
@@ -401,6 +432,7 @@ def main():
     ap.add_argument("--per-client", type=int, default=8, help="sessions per client address")
     ap.add_argument("--idle", type=int, default=60, help="seconds of silence before a session closes")
     ap.add_argument("--new-key", action="store_true", help="print a new random key and exit")
+    ap.add_argument("--public-ip", action="store_true", help="print this server's public IPv4 address (asked over STUN) and exit")
     ap.add_argument("--allow-private", action="store_true", help=argparse.SUPPRESS)  # tests on one machine only
     ap.add_argument("--bind-ifindex", type=int, help=argparse.SUPPRESS)  # Windows tests: send out this interface
     args = ap.parse_args()
@@ -408,17 +440,23 @@ def main():
     if args.new_key:
         print(secrets.token_urlsafe(18))
         return
+    if args.public_ip:
+        ip = public_ipv4()
+        if ip is None:
+            sys.exit("riftline-relay: couldn't learn the public address over STUN")
+        print(ip)
+        return
     key = args.key
     if args.key_file:
         with open(args.key_file, encoding="utf-8") as f:
             key = f.read().strip()
     if not key or len(key) < 8:
-        sys.exit("gameroute-relay: give a key of at least 8 characters with --key or --key-file")
+        sys.exit("riftline-relay: give a key of at least 8 characters with --key or --key-file")
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", key):
-        sys.exit("gameroute-relay: use only letters, digits, - and _ in the key")
+        sys.exit("riftline-relay: use only letters, digits, - and _ in the key")
 
     relay = Relay(args, key)
-    log("Game Route relay %s listening on UDP %s:%d" % (VERSION, args.listen, args.port))
+    log("Riftline relay %s listening on UDP %s:%d" % (VERSION, args.listen, args.port))
     try:
         relay.serve()
     except KeyboardInterrupt:

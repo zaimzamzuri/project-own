@@ -1349,16 +1349,16 @@ func TestGameServer(t *testing.T) {
 	}
 }
 
-func TestGameRouteRelay(t *testing.T) {
+func TestRiftlineRelay(t *testing.T) {
 	s, fh, ts, owner := setup(t)
 	s.store.Update(func(st *store.State) error { st.Settings.SetupDone = true; return nil })
 	// no licence to accept; the code holds the address the panel was opened at
-	out := owner.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 200)
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "riftline-relay"}, 200)
 	res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any)
 	u, _ := url.Parse(ts.URL)
 	host := u.Hostname()
 	code, _ := res["relayCode"].(string)
-	if res["public"] != "29870/udp" || !strings.HasPrefix(code, "gr1:"+host+":29870:") || len(strings.TrimPrefix(code, "gr1:"+host+":29870:")) < 16 {
+	if res["public"] != "29870/udp" || !strings.HasPrefix(code, "rift1:"+host+":29870:") || len(strings.TrimPrefix(code, "rift1:"+host+":29870:")) < 16 {
 		t.Fatalf("result = %v", res)
 	}
 	var app store.App
@@ -1372,11 +1372,11 @@ func TestGameRouteRelay(t *testing.T) {
 	}
 	// the code again, with the key read back from the server
 	again := owner.must("GET", "/api/apps/"+app.ID+"/relay-code", nil, 200)
-	if again["code"] != "gr1:"+host+":29870:Relay_key_0123456789abcd" || !fh.saw("app.secret") {
+	if again["code"] != "rift1:"+host+":29870:Relay_key_0123456789abcd" || !fh.saw("app.secret") {
 		t.Errorf("code again = %v", again)
 	}
 	// a second relay takes the next port
-	out = owner.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 200)
+	out = owner.must("POST", "/api/apps", map[string]any{"name": "riftline-relay"}, 200)
 	if res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any); res["public"] != "29871/udp" {
 		t.Errorf("second relay = %v", res)
 	}
@@ -1397,7 +1397,7 @@ func TestRelayCodeHost(t *testing.T) {
 		}
 	}
 	if code, problem := relayCode("2001:db8::1", 29870, "Relay_key_0123456789abcd"); code != "" || problem == "" {
-		t.Error("a code with an IPv6 address, which Game Route can't read")
+		t.Error("a code with an IPv6 address, which Riftline can't read")
 	}
 }
 
@@ -1882,10 +1882,10 @@ func TestDesktop(t *testing.T) {
 	if checks := c.must("GET", "/api/doctor", nil, 200); strings.Contains(fmt.Sprint(checks), "two-factor") {
 		t.Fatal("Doctor asks for two-factor sign-in on a desktop")
 	}
-	// A Game Route relay on the player's own PC would gain nothing.
-	c.must("POST", "/api/apps", map[string]any{"name": "game-route-relay"}, 409)
+	// A Riftline relay on the player's own PC would gain nothing.
+	c.must("POST", "/api/apps", map[string]any{"name": "riftline-relay"}, 409)
 	for _, a := range c.must("GET", "/api/apps", nil, 200)["catalog"].([]any) {
-		if a := a.(map[string]any); a["name"] == "game-route-relay" && a["blocked"] == nil {
+		if a := a.(map[string]any); a["name"] == "riftline-relay" && a["blocked"] == nil {
 			t.Error("the catalogue offers a relay on the desktop")
 		}
 	}

@@ -446,7 +446,7 @@ func appCommand(ctx context.Context, id, name, command string) (string, error) {
 }
 
 // appSecret reads back one of an app's saved secrets, and only one meant
-// to be shown again: a Game Route relay's key, which players need for its
+// to be shown again: a Riftline relay's key, which players need for its
 // code. Passwords stay shown once.
 func appSecret(id, name, secret string) (string, error) {
 	if err := validate.ID(id); err != nil {

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/projectownhq/own/gameroute"
+	"github.com/projectownhq/own/riftline"
 )
 
 // App is one entry in the catalogue.
@@ -88,8 +88,8 @@ type Game struct {
 	// MinHeapMB and the default heap are for Java servers' MEMORY setting;
 	// zero means the game sizes itself.
 	MinHeapMB int `json:"minHeapMb,omitempty"`
-	// RelayKey, for a Game Route relay, names the secret that is its key:
-	// the panel shows the relay code players paste into Game Route.
+	// RelayKey, for a Riftline relay, names the secret that is its key: the
+	// panel shows the relay code players paste into Riftline.
 	RelayKey string `json:"relayKey,omitempty"`
 }
 
@@ -333,14 +333,14 @@ configs:
       TZ: "{{.TZ}}"
 `,
 	},
-	"game-route-relay": {
-		Name: "game-route-relay", Title: "Game Route relay", Category: "Games",
-		Purpose:  "Lower ping in online games: Game Route on a Windows PC sends the game's traffic through this server, on a better path than the internet provider's. For you and the friends you give its code to.",
-		MemoryMB: 20, MinMemoryMB: 512, DiskMB: 80, Version: "1.0.0", Homepage: "https://github.com/zaimzamzuri/project-own/tree/main/gameroute",
+	"riftline-relay": {
+		Name: "riftline-relay", Title: "Riftline relay", Category: "Games",
+		Purpose:  "Lower ping in online games: Riftline on a Windows PC sends the game's traffic through this server, on a better path than the internet provider's. For you and the friends you give its code to.",
+		MemoryMB: 20, MinMemoryMB: 512, DiskMB: 80, Version: "1.0.0", Homepage: "https://zaimzamzuri.github.io/riftline/",
 		Backup:  BackupSpec{Note: "It keeps nothing but its key, so its backups are tiny. It stops for the moment of each one."},
-		After:   "In Game Route on your PC, choose Add relay and paste the relay code. It's here under Apps (Relay code) whenever you need it again, for you or a friend.",
+		After:   "In Riftline on your PC, choose Add relay and paste the relay code. No Riftline yet? In PowerShell: irm https://zaimzamzuri.github.io/riftline/win | iex. The code is here under Apps (Relay code) whenever you need it again, for you or a friend.",
 		secrets: []string{"relay_key"},
-		Game:    &Game{Port: gameroute.Port, Protocol: "udp", Service: "relay", RelayKey: "relay_key"},
+		Game:    &Game{Port: riftline.Port, Protocol: "udp", Service: "relay", RelayKey: "relay_key"},
 		compose: relayCompose(),
 	},
 	"uptime-kuma": {
@@ -592,14 +592,14 @@ configs:
 	},
 }
 
-// relayCompose runs the Game Route relay from the plain Python image, with
+// relayCompose runs the Riftline relay from the plain Python image, with
 // the program handed in as a config: nothing to build, and it runs as
 // nobody, with no privileges. (A read-only container can't take a config
 // written into the compose file, but nobody can't write to the image's
 // files anyway.) Docker's own log is capped, since every session it opens
 // writes a line.
 func relayCompose() string {
-	script := strings.ReplaceAll(gameroute.Relay, "$", "$$") // Compose would read $ as a variable
+	script := strings.ReplaceAll(riftline.Relay, "$", "$$") // Compose would read $ as a variable
 	if strings.Contains(script, "{{") {
 		panic("the relay script mustn't contain {{, which the compose template would read")
 	}
@@ -614,8 +614,8 @@ func relayCompose() string {
   relay:
     image: docker.io/library/python:3.14.10-alpine3.24
     restart: unless-stopped
-    ports: ["{{.Port}}:` + fmt.Sprint(gameroute.Port) + `/udp"]
-    command: ["python", "-u", "/relay/relay.py", "--port", "` + fmt.Sprint(gameroute.Port) + `"]
+    ports: ["{{.Port}}:` + fmt.Sprint(riftline.Port) + `/udp"]
+    command: ["python", "-u", "/relay/relay.py", "--port", "` + fmt.Sprint(riftline.Port) + `"]
     user: "65534:65534"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

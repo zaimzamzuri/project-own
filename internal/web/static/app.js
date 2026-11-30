@@ -1031,7 +1031,7 @@ function installGameDialog(app, memTotalMb) {
       } catch (e2) { err.show(e2); }
     } }, ...fields,
     heap ? field('Memory for the game (MB)', heap, `The world, players and plugins live in it. This server has ${fmtMB(memTotalMb)}; leave room for the rest.`) : null,
-    h('p', { class: 'small muted' }, `${g.relayKey ? 'Game Route connects' : 'Players connect'} on port ${g.port}/${g.protocol} (or the next free one), which the firewall opens. About ${fmtMB(app.diskMb)} of disk.`),
+    h('p', { class: 'small muted' }, `${g.relayKey ? 'Riftline connects' : 'Players connect'} on port ${g.port}/${g.protocol} (or the next free one), which the firewall opens. About ${fmtMB(app.diskMb)} of disk.`),
     eula ? h('label', { class: 'check' }, eula, h('span', {}, 'I accept the ', h('a', { href: g.eula, target: '_blank', rel: 'noopener noreferrer' }, 'Minecraft End User License Agreement'))) : null,
     app.fits ? null : h('div', { class: 'notice warn small' }, `This server is smaller than ${app.title} needs (${app.reason}). It may be slow or stop.`),
     err, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
@@ -1039,9 +1039,9 @@ function installGameDialog(app, memTotalMb) {
   ]);
 }
 
-// relayCodeBox shows a Game Route relay's code, to paste into Game Route.
+// relayCodeBox shows a Riftline relay's code, to paste into Riftline.
 function relayCodeBox(code) {
-  return h('div', {}, h('p', { class: 'small' }, 'Relay code, for Game Route\'s Add relay:'),
+  return h('div', {}, h('p', { class: 'small' }, 'Relay code, for Riftline\'s Add relay:'),
     h('p', {}, h('span', { class: 'mono', style: 'overflow-wrap:anywhere' }, code), ' ', copyButton(code)),
     h('p', { class: 'small muted' }, 'It holds this server\'s address and the relay\'s key. Anyone with it can use the relay, so share it only with friends.'));
 }
