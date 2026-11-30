@@ -88,7 +88,9 @@ func mariadb(ctx context.Context, sql string) (string, error) {
 	if _, err := os.Stat("/usr/bin/mariadb"); err != nil {
 		return "", errors.New("MariaDB isn't installed yet; install it from Packages first")
 	}
-	r, err := sysx.Run(ctx, 2*time.Minute, nil, "mariadb", "--batch", "--skip-column-names", "-e", sql)
+	// The SQL goes in on standard input: it can hold passwords, and a
+	// command line is visible to every user on the server.
+	r, err := sysx.RunInput(ctx, 2*time.Minute, sql, "mariadb", "--batch", "--skip-column-names")
 	if err != nil {
 		return r.Output, fmt.Errorf("database error: %s", sysx.Tail(r.Output, 3))
 	}
