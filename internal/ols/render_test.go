@@ -45,6 +45,11 @@ func TestRender(t *testing.T) {
 	if strings.Contains(st, "extprocessor") || strings.Contains(st, "index.php") {
 		t.Error("static site got PHP settings")
 	}
+	// hidden files (.env, .git) are refused on sites that serve their own files
+	hidden := "context exp:/\\.(?!well-known/) {\n  allowBrowse             0\n}"
+	if !strings.Contains(vh, hidden) || !strings.Contains(st, hidden) {
+		t.Errorf("hidden files are served:\n%s", vh)
+	}
 }
 
 func TestRenderRefusesBadInput(t *testing.T) {
@@ -83,6 +88,9 @@ func TestRenderProxy(t *testing.T) {
 	}
 	if strings.Contains(vh, "lsapi") || strings.Contains(vh, "indexFiles") {
 		t.Error("proxy vhost has PHP or index settings")
+	}
+	if strings.Contains(vh, "well-known/)") {
+		t.Error("the app's own files are its business: no hidden-file rule in front of it")
 	}
 	for _, port := range []int{0, 80, 1023, 70000} {
 		bad := p

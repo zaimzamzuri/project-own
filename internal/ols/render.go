@@ -442,6 +442,13 @@ context /.well-known/acme-challenge/ {
   location                {{acme}}{{.Domain}}/
   allowBrowse             1
 }
+{{- if not (or .Forwards (eq .Kind "balancer"))}}
+
+# Hidden files (.env, .git, .htaccess) are never served; /.well-known/ is.
+context exp:/\.(?!well-known/) {
+  allowBrowse             0
+}
+{{- end}}
 {{- if .BlockXMLRPC}}
 
 # XML-RPC is turned off on the site's Optimize card.

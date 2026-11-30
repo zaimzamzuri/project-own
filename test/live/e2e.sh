@@ -61,6 +61,13 @@ cat > /srv/own/sites/blog.example.test/public/hi.php <<'EOF'
 EOF
 chown "own_$SID":nogroup /srv/own/sites/blog.example.test/public/hi.php
 check "PHP 8.4 runs as the site user" "curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/hi.php | grep -q 'PHP 8.4.* as own_$SID'"
+# hidden files, as a deploy or an app leaves them, are never served; /.well-known/ is
+W=/srv/own/sites/blog.example.test/public
+mkdir -p $W/.git $W/.well-known && echo 'DB_PASSWORD=never-served' > $W/.env && echo '[core] never-served' > $W/.git/config && echo 'Contact: own-test' > $W/.well-known/security.txt
+chown -R "own_$SID":nogroup $W/.env $W/.git $W/.well-known
+check "hidden files (.env, .git) are never served" "! curl -s -H 'Host: blog.example.test' http://127.0.0.1/.env | grep -q never-served && ! curl -s -H 'Host: blog.example.test' http://127.0.0.1/.git/config | grep -q never-served"
+check "but /.well-known/ is" "curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/.well-known/security.txt | grep -q own-test"
+rm -rf $W/.env $W/.git $W/.well-known
 # OpenLiteSpeed brings a basic PHP of its own (8.3 on Debian 13); it shows as "basic".
 BASIC=$(c $P/api/packages | jq -r '.partial | keys[]' | sed -n 's/^php//p' | head -1)
 hi() { curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/hi.php; }
