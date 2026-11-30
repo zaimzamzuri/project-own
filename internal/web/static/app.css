@@ -210,3 +210,11 @@ button.busy::before { content: ''; display: inline-block; width: .9em; height: .
 
 /* A field holding more than one control, such as a search box over a list. */
 .stack { display: grid; gap: 8px; }
+
+/* A site's Optimize card */
+.opts { margin-top: .6rem; }
+.opt { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: .8rem 0; border-top: 1px solid var(--rule); }
+.opt > div:first-child { flex: 1; min-width: 0; }
+.opt .small { margin-top: .25rem; }
+.opt .notice { margin: .4rem 0 0; }
+label.switch { display: inline-flex; align-items: center; gap: .4rem; font-weight: normal; white-space: nowrap; cursor: pointer; }

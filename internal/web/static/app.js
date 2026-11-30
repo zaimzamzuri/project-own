@@ -784,7 +784,7 @@ async function siteView(id) {
     } }, 'Move to bin')) : null;
   const files = site.kind !== 'proxy'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
-    isApp(site.kind) ? appCard(site, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage ? logsCard(site) : null,
+    isApp(site.kind) ? appCard(site, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
     files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
@@ -879,6 +879,55 @@ function phpAppCard(site, err) {
           e2, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Install')))]);
       } }, 'Install')))));
   }).catch((e) => body.replaceWith(h('p', { class: 'small muted' }, e.message)));
+  return card;
+}
+
+// optimizeCard is a PHP site's tune-ups: each says what it does and what it
+// costs, and each switch turns off again here.
+const APP_NAMES = { wordpress: 'WordPress', nextcloud: 'Nextcloud', matomo: 'Matomo', mediawiki: 'MediaWiki', joomla: 'Joomla', drupal: 'Drupal', php: 'this PHP site' };
+function optimizeCard(site, err) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Optimize'));
+  const body = h('div', {}, h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Checking the site...'));
+  card.append(body);
+  const change = async (data, title) => {
+    try {
+      const r = await api('POST', `/api/sites/${site.id}/optimize`, data);
+      await runJob(r.job, title);
+    } catch (e) { err.show(e); }
+    load();
+  };
+  const load = () => api('GET', `/api/sites/${site.id}/optimize`).then((d) => {
+    const todo = d.items.filter((it) => it.recommended && !it.unavailable && it.kind === 'switch' && !it.on);
+    const rows = d.items.map((it) => {
+      let control;
+      if (it.kind === 'switch') {
+        const box = h('input', { type: 'checkbox', checked: !!it.on, disabled: !!it.unavailable, 'aria-label': it.title, onchange: () => {
+          change({ item: it.id, on: box.checked }, `${box.checked ? 'Turning on' : 'Turning off'}: ${it.title}`);
+        } });
+        control = h('label', { class: 'switch' }, box, h('span', {}, it.on ? 'On' : 'Off'));
+      } else if (it.kind === 'action') {
+        control = h('button', { disabled: !!it.unavailable, onclick: async () => {
+          if (it.tradeOff && !(await confirmBox(`${it.title}?`, it.tradeOff, 'Go ahead'))) return;
+          change({ item: it.id }, it.title);
+        } }, 'Run');
+      } else {
+        control = it.value ? h('span', { class: `badge ${it.warn ? 'warn' : 'good'}` }, it.value) : null;
+      }
+      return h('div', { class: 'opt' },
+        h('div', {}, h('div', {}, h('strong', {}, it.title), it.recommended ? h('span', { class: 'badge', style: 'margin-left:.4rem' }, 'recommended') : null),
+          h('div', { class: 'small' }, it.why),
+          it.tradeOff ? h('div', { class: 'small muted' }, 'Trade-off: ', it.tradeOff) : null,
+          it.kind === 'info' && it.warn ? h('div', { class: 'small' }, 'That\'s high: look for a plugin you no longer use, or ask the plugin\'s makers.') : null,
+          it.unavailable ? h('div', { class: 'notice warn small' }, it.unavailable) : null),
+        control);
+    });
+    body.replaceChildren(
+      h('div', { class: 'spread' }, h('p', { class: 'small muted', style: 'margin:0' }, `Tune-ups for ${APP_NAMES[d.app] || d.app}. Every site already gets OPcache, browser caching and session clean-up.`),
+        todo.length ? h('button', { class: 'primary', onclick: () => change({ recommended: true }, 'Applying the recommended tune-ups') }, `Apply recommended (${todo.length})`)
+          : h('span', { class: 'badge good' }, 'Recommended all on')),
+      h('div', { class: 'opts' }, rows));
+  }).catch((e) => body.replaceChildren(h('p', { class: 'small muted' }, e.message)));
+  load();
   return card;
 }
 
