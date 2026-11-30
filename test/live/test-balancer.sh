@@ -76,7 +76,7 @@ esac
 members(){
   case $WEB in
     nginx) sed -n '/^upstream /,/^}/p' $V | grep -c '^ *server ' ;;
-    apache) grep -c 'BalancerMember' $V ;;
+    apache) grep 'BalancerMember' $V | sort -u | wc -l ;; # once for HTTP, once for HTTPS
     *) grep -E '^ *workers ' $V | grep -o 'proxy::' | wc -l ;;
   esac
 }
