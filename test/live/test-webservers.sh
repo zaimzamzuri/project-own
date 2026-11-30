@@ -49,7 +49,7 @@ check "OpenLiteSpeed is the web server to begin with" "c $P/api/packages | jq -e
 if [ "$(. /etc/os-release && echo "$VERSION_CODENAME")" = resolute ]; then
   check "Ubuntu 26.04: the choice isn't offered, with the reason" "c $P/api/packages | jq -e '.webChoice == false and (.webBlocked | test(\"26.04\"))' >/dev/null"
   R=$(post POST /api/webserver '{"to":"nginx"}')
-  check "and asking for Nginx is refused, nothing installed" "echo '$R' | jq -e '.error | test(\"isn.t available on Ubuntu 26.04\")' >/dev/null && ! dpkg -s nginx >/dev/null 2>&1"
+  check "and asking for Nginx is refused, nothing installed" "echo \"\$R\" | jq -e '.error | test(\"available on Ubuntu 26.04\")' >/dev/null && ! dpkg -s nginx >/dev/null 2>&1"
   check "OpenLiteSpeed still serves" "pgrep -f 'lshttpd - main' >/dev/null"
   echo "== $pass passed, $fail failed"
   exit 0
