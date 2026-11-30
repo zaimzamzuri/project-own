@@ -565,7 +565,7 @@ footer a { color: var(--paper); }
             <ul class="ticks">
               <li><b>Its own Linux user and folder</b>, with PHP limited to that folder and its own temporary files.</li>
               <li><b>PHP 8.1 to 8.5</b> side by side; switch a site's version at any time.</li>
-              <li><b>Apps in Node.js, Python, Bun, Deno, Go or Java</b>, each site on the version it needs (official builds, checksum-checked), run as hardened services that restart by themselves and can only write to their own folder.</li>
+              <li><b>Apps in Node.js, Python, Ruby, Bun, Deno, Go or Java</b>, each site on the version it needs (official builds or official source, checksum-checked), run as hardened services that restart by themselves and can only write to their own folder.</li>
               <li><b>Bots and workers</b>: a Discord or Telegram bot or a queue worker, with no website, DNS or certificate to deal with.</li>
               <li><b>One-click PHP apps</b>: WordPress, Joomla, MediaWiki and Nextcloud installed in full; Drupal and Matomo ready to finish in the browser.</li>
               <li><b>Optimize</b>: each PHP site's tune-ups, explained and undoable. A page cache for WordPress, background jobs on a timer, tuned OPcache, and the like.</li>
@@ -1037,7 +1037,7 @@ footer a { color: var(--paper); }
     <div class="who rv">
       <div><div class="ic"><svg class="i"><use href="#i-monitor"/></svg></div><h3>An old PC at home</h3><p>Give spare hardware a second life as a server for your family's photos, files and passwords. Remote access works behind a home router, with no port forwarding.</p></div>
       <div><div class="ic"><svg class="i"><use href="#i-users"/></svg></div><h3>Offices and IT teams</h3><p>Host internal sites and tools on your own machines, keep the panel off the internet with Tailscale, and give each team access to only its sites.</p></div>
-      <div><div class="ic"><svg class="i"><use href="#i-terminal"/></svg></div><h3>Developers on a budget</h3><p>A small VPS, a fast stack, Git deploys, Node.js and Python, and a clean API, without a monthly licence for the panel.</p></div>
+      <div><div class="ic"><svg class="i"><use href="#i-terminal"/></svg></div><h3>Developers on a budget</h3><p>A small VPS, a fast stack, Git deploys, Node.js, Python and Ruby, and a clean API, without a monthly licence for the panel.</p></div>
     </div>
     <div style="height:64px"></div>
     <ol class="principles rv" aria-label="Principles">
@@ -1238,6 +1238,7 @@ footer a { color: var(--paper); }
     ['Apps and game servers', 'installs, updates, backups'],
     ['Offsite backups', 'copies and bringing sites back from a kit'],
     ['Node.js and Python apps', 'run, deploy, roll back'],
+    ['Ruby apps', 'built from source, gems as the site, a Rack app served'],
     ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
     ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],
     ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal'],

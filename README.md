@@ -91,12 +91,12 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   - its own PHP version, which runs as that user, limited to the site's folder (`open_basedir`) with its own temporary folder
   - a database if you want one, with its own database user
   - a free Let's Encrypt certificate that renews by itself; until then, a self-signed one so HTTPS works from the start
-- **Kinds of site:** PHP, static, Node.js, Python, or a forward to your own program (see the next section).
+- **Kinds of site:** PHP, static, Node.js, Python, Ruby, or a forward to your own program (see the next section).
 - **Change PHP version** at any time; the site switches in place.
 - **The bin.** A deleted site waits there for 7 days, files, databases and settings together, and can be brought back in one click.
 - **Doctor** says when a site's domain doesn't point at the server yet, and suggests a certificate only once it does (Let's Encrypt needs that first).
 - **OpenLiteSpeed's configuration** is generated in full from the panel's state, tested before each reload, and put back if anything fails. OpenLiteSpeed's own admin console is turned off.
-- **Site logs** on each site's page: PHP errors, web server errors and visits (and the app's own output for Node.js and Python sites). PHP's errors go to the system journal, which records the Linux user that sent each line, so each site sees only its own.
+- **Site logs** on each site's page: PHP errors, web server errors and visits (and the app's own output for app sites). PHP's errors go to the system journal, which records the Linux user that sent each line, so each site sees only its own.
 
 </details>
 
@@ -143,12 +143,13 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>Node.js, Python, Bun, Deno, Go, Java, bots and one-click PHP apps</b>: run and kept running for you</summary>
+<summary><b>Node.js, Python, Ruby, Bun, Deno, Go, Java, bots and one-click PHP apps</b>: run and kept running for you</summary>
 
 <br>
 
-- **Apps in seven kinds**: Node.js, Python, Bun, Deno, Go, Java, or any command. Express, Next.js, NestJS, Django, FastAPI, Elysia, Spring Boot and the like.
-  - **Each site chooses its version**: Node.js 20, 22 or 24; Python 3.11 to 3.14; Bun; Deno; Go (the two newest); Java 17, 21 or 25 (Eclipse Temurin). Each is an official build, downloaded the first time a site needs it, checked against its published SHA-256, and kept where only root can change it. Switching restarts the app on the new version. Node.js and Python can also run on the server's own packages.
+- **Apps in eight kinds**: Node.js, Python, Ruby, Bun, Deno, Go, Java, or any command. Express, Next.js, NestJS, Django, FastAPI, Rails, Sinatra, Elysia, Spring Boot and the like.
+  - **Each site chooses its version**: Node.js 20, 22 or 24; Python 3.11 to 3.14; Bun; Deno; Go (the two newest); Java 17, 21 or 25 (Eclipse Temurin). Each is an official build, downloaded the first time a site needs it, checked against its published SHA-256, and kept where only root can change it. Switching restarts the app on the new version. Node.js, Python and Ruby can also run on the server's own packages.
+  - **Ruby 3.3, 3.4 or 4.0**: Ruby has no official builds for Linux, so the version a site picks is built on the server from ruby-lang.org's official source, checked against its published SHA-256 and compiled as `nobody`, once for every site that uses it (5 to 15 minutes the first time). Each Ruby site keeps its gems in its own folder (`GEM_HOME`), so `bundle install` needs no root, native gems such as Puma compile, and Rails and Rack run in production, with a secret key (`SECRET_KEY_BASE`) made for each site.
   - Each runs as its site's own Linux user, as a hardened systemd service that can only write to its own folder, and restarts by itself if it stops.
   - It gets a private port (30000 to 39999); the site forwards to it, with HTTPS in front.
   - Deploy from Git as usual: build commands such as `npm ci` or `pip install` run as the site's user (Python sites get their own environment), and the app restarts on the new code. If it won't start, the site goes back to the release that worked.
@@ -490,7 +491,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | Sites | `/api/sites` and `/api/sites/{id}` (list, add, change, delete), plus `/ssl`, `/backups`, `/restore`, `/backup-plan`, `/deploy`, `/sftp`, `/share` and `/app` under a site |
 | Logs | `GET /api/sites/{id}/logs?log=error` (or `php`, `access`, `app`) and `&lines=` up to 1000 |
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
-| Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
+| App sites (Node.js, Python, Ruby and the rest) | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `POST /api/balancers/probe` tests backends; `GET`/`PUT /api/sites/{id}/balancer` and `POST /api/sites/{id}/balancer/check` for a load balancer (add one with `POST /api/sites` and `"kind": "balancer"`); `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
@@ -645,7 +646,7 @@ Live tests on a real server, before every release, on each of the four systems:
 | `optimize` | OPcache, upload limits and session clean-up in a real site; a tuned WordPress whose page cache hits and whose background-jobs timer runs; XML-RPC refused and back; timers following their site into the bin and back |
 | `balancer` | Backends tested (a dead one explained, another app and its sessions noticed), a balancer built, 30 visits shared between two real backends, the proof and its failover drill, a backend killed while visitors still get in, Doctor's advice, backends changed |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
-| `runtimes` | Node.js and Python apps |
+| `runtimes` | App sites (Node.js, Python, Ruby and the rest) |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
 | `mcp` | The MCP server and its permissions |
 | `mail`, `spam` | Real mail in and out, DKIM, IMAP, quotas, fail2ban; the spam filter and webmail |
