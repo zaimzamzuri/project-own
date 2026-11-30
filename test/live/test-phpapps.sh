@@ -113,6 +113,7 @@ if [ -n "${WPPW:-}" ]; then
 fi
 
 echo "-- an app needs an empty site"
+# shellcheck disable=SC2154 # SITE_wordpress is set by install(), through eval
 R=$(post POST /api/sites/$SITE_wordpress/phpapp '{"app":"joomla"}')
 check "a site that already runs an app is refused" "echo '$R' | jq -e '.error' >/dev/null"
 
