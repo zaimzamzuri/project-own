@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sites · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Add PHP and static sites in Project OWN (Open Web Node), point domains, get free HTTPS certificates, switch PHP versions, make databases, upload over SFTP, read logs and optimize.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Sites · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Add PHP and static sites in Project OWN (Open Web Node), point domains, get free HTTPS certificates, switch PHP versions, make databases, upload over SFTP, read logs and optimize.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>02</b>Hosting</p>
+      <h1>Sites</h1>
+      <p class="lead">In Project OWN (Open Web Node), a site is a domain such as <code>shop.example.com</code>, with its own folder, its own Linux user and its own settings. This page covers PHP and static sites, forwards to your own programs, domains and certificates, PHP versions, databases, SFTP, logs and Optimize.</p>
+
+      <h2 id="what-a-site-gets">What each site gets</h2>
+      <ul>
+      <li>Its own Linux user and folder, <code>/srv/own/sites/DOMAIN</code>. The web serves what's in its <code>public</code> folder.</li>
+      <li>Its own PHP version, which runs as that user, can only reach the site's folder, and has its own temporary folder.</li>
+      <li>A database if you want one, with its own database user.</li>
+      <li>HTTPS from the start, with a temporary certificate, then a free one from Let's Encrypt that renews by itself.</li>
+      <li>Backups every day, keeping the last 14.</li>
+      </ul>
+      <p>There are several kinds of site. You choose when you add one:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Kind</th><th>For</th></tr></thead>
+      <tbody>
+      <tr><td><b>PHP site</b></td><td>WordPress, Laravel, or any PHP app.</td></tr>
+      <tr><td><b>Static site</b></td><td>Plain HTML, or a built React, Vue or Astro site. No PHP.</td></tr>
+      <tr><td><b>Node.js app</b>, <b>Python app</b>, <b>Ruby app</b>, <b>Bun app</b>, <b>Deno app</b>, <b>Go app</b>, <b>Java app</b>, <b>Any command</b></td><td>Your own code, which Project OWN runs and keeps running. See <a href="apps.html">Apps</a>.</td></tr>
+      <tr><td><b>An app you run yourself</b></td><td>Anything that already listens on a port on this server. See <a href="#forward">Forward to your own program</a>.</td></tr>
+      <tr><td><b>Load balancer</b></td><td>Share visitors between several servers. See <a href="load-balancers.html">Load balancers</a>.</td></tr>
+      </tbody>
+      </table></div>
+
+      <h2 id="add">Add a site</h2>
+      <ol class="steps">
+      <li>Open <b>Sites</b> and click <b>Add a site</b> (the <b>Dashboard</b> has the same button).</li>
+      <li><b>Which domain?</b> Type the domain, such as <code>shop.example.com</code>. Tick <b>Also answer on the www. version</b> to answer on <code>www.shop.example.com</code> too. You can add the site now and point the domain at the server later. Click <b>Continue</b>.</li>
+      <li><b>What kind of site?</b> Pick one, such as <b>PHP site</b>.</li>
+      <li><b>PHP and database.</b> Choose the <b>PHP version</b> (the newest is usually best), and tick <b>Create a database for this site</b> if it needs one: WordPress and Laravel do. A version marked "(not installed)" needs installing from <b>Packages</b> first.</li>
+      <li><b>Ready to add.</b> Check the summary and click <b>Add the site</b>.</li>
+      <li>The site is ready. If you asked for a database, its details are shown: the database, user, password and host. <b>Save them now</b>: the password isn't shown again. Then click <b>Open the site</b>.</li>
+      </ol>
+      <p>Next, put your files in its <code>public</code> folder, over <a href="#sftp">SFTP</a> or <a href="apps.html#git">from Git</a>, or <a href="apps.html#php-apps">install an app</a> such as WordPress into it. Then point the domain at the server.</p>
+
+      <h3 id="forward">Forward to your own program</h3>
+      <p>Choose <b>An app you run yourself</b> when a program is already running on the server and you only want a site in front of it, with HTTPS.</p>
+      <ol class="steps">
+      <li>Run your program so it listens on <code>127.0.0.1</code> and a port between 1024 and 65535.</li>
+      <li>Add a site, choose <b>An app you run yourself</b>, and enter that port under <b>Which port?</b></li>
+      <li>The site forwards visitors to it, with HTTPS in front and WebSockets passed through.</li>
+      </ol>
+      <p>Ports 20000 to 39999 are kept for the app catalogue and for app sites, so pick one outside that range. If you'd rather Project OWN start your program and restart it when it stops, add an <a href="apps.html">app site</a> instead.</p>
+
+      <h2 id="dns">Point the domain at the server</h2>
+      <p>Visitors find your site through DNS. At the company that runs your domain's DNS (often where you bought it), add an <b>A record</b>:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead>
+      <tbody>
+      <tr><td>A</td><td>The domain, such as <code>shop.example.com</code></td><td>Your server's public IP address</td></tr>
+      </tbody>
+      </table></div>
+      <p>If you ticked the www. version, add the same record for <code>www.shop.example.com</code> too. Changes can take a while to reach everyone.</p>
+      <p><b>Doctor</b> keeps track. Until the domain points here, it says "<i>DOMAIN</i> doesn't point at this server yet". If it points somewhere else, it says so; that's fine when you use a proxy or a tunnel, or your router forwards to this server.</p>
+
+      <h2 id="https">HTTPS certificates</h2>
+      <p>A new site answers on HTTPS straight away, with a temporary certificate made on the server. Its page shows <b>Temporary</b>: browsers warn visitors until a free certificate replaces it.</p>
+      <ol class="steps">
+      <li>Point the domain at the server, as above. Let's Encrypt checks the domain over port 80, so it must point here first, and port 80 must be open (also in your <a href="install.html#cloud-firewalls">cloud provider's firewall</a>).</li>
+      <li>Once it does, Doctor says "<i>DOMAIN</i> is ready for a free certificate".</li>
+      <li>Open the site and click <b>Get a free certificate</b>.</li>
+      </ol>
+      <p>The site's page then shows <b>Valid</b>, with the date, and "renews by itself". If it didn't work, the page shows <b>Last try:</b> with the reason. See <a href="troubleshooting.html#certificate">The certificate wasn't issued</a>.</p>
+      <p>Sites you serve through a Cloudflare Tunnel don't need one: Cloudflare gives visitors a certificate.</p>
+
+      <h2 id="php">PHP versions</h2>
+      <p>PHP 8.1, 8.2, 8.3, 8.4 and 8.5 can be installed side by side, and each site picks its own. The starting sets install PHP 8.4; add the others from <b>Packages</b>.</p>
+      <p>To change a site's version, open the site, choose the version in the <b>PHP version</b> card and click <b>Switch</b>. The site switches in place, from its next visit.</p>
+      <p>Each site's PHP starts when a visitor arrives (about 60 MB while busy) and stops when idle. Every PHP site also gets, without asking:</p>
+      <ul>
+      <li><b>OPcache</b> in every PHP version (compiled code kept in memory), tuned for sites: changed files are noticed within 2 seconds.</li>
+      <li><b>Uploads up to 64 MB.</b> PHP's own limit is 2 MB, smaller than a phone photo. Apps can still change it.</li>
+      <li><b>Old sessions cleaned up</b>, which PHP as packaged never does.</li>
+      <li><b>Browsers keep scripts and fonts for a week</b>, as they already do images and stylesheets.</li>
+      </ul>
+      <p>PHP's errors are in the site's <a href="#logs">logs</a>.</p>
+
+      <h2 id="databases">Databases</h2>
+      <p>Databases are MariaDB, and only answer inside the server. Each one has its own user, which can reach only that database, only from the server itself. In your app's settings, the host is <code>localhost</code>.</p>
+      <p>Make one with the site (tick <b>Create a database for this site</b>), or later:</p>
+      <ol class="steps">
+      <li>Open <b>Databases</b> and click <b>Create a database</b>.</li>
+      <li>Enter a <b>Name</b>: lower-case letters, digits and underscores. A user with the same name is made for it.</li>
+      <li>Under <b>Belongs to</b>, pick its site (or leave it not tied to a site) and click <b>Create</b>.</li>
+      <li>Save the details shown: the password isn't shown again.</li>
+      </ol>
+      <ul>
+      <li><b>New password</b> makes a new one. The old one stops working at once, so put the new one in your app's settings straight after (<code>wp-config.php</code> for WordPress).</li>
+      <li><b>Delete</b> deletes the database and all its data at once. Back up its site first if you might need it.</li>
+      </ul>
+      <p>For caching, the <b>Valkey cache</b> package (or Redis, on systems that don't package Valkey yet) speeds up WordPress and Laravel. It also answers only inside the server.</p>
+
+      <h2 id="sftp">Upload files with SFTP</h2>
+      <p>SFTP lets you upload and edit a site's files with an app such as FileZilla, WinSCP or Cyberduck.</p>
+      <ol class="steps">
+      <li>Open the site and find <b>Upload files (SFTP)</b>. Click <b>Turn on SFTP</b>.</li>
+      <li>The <b>SFTP sign-in</b> appears: host, port, username and password. Save the password now: it isn't shown again.</li>
+      <li>In your SFTP app, connect with those details. You land in the site's folder: put the site's files in <code>public</code>.</li>
+      </ol>
+      <ul>
+      <li>If the domain doesn't point at the server yet, use the server's IP address as the host.</li>
+      <li>To sign in with an SSH key instead of a password, open <b>Sign in with an SSH key instead</b>, paste the contents of your <code>.pub</code> file and click <b>Add key</b>. Keys are safer than passwords.</li>
+      <li><b>New password</b> makes a new one (the old one stops working at once). <b>Turn off</b> stops SFTP for the site and removes its keys.</li>
+      </ul>
+      <p>It's files only: no shell, no port forwarding, no tunnels. Each sign-in reaches only that site's folder. SFTP uses the server's SSH server; if there isn't one, the panel says so.</p>
+      <p>Forwards, apps from the catalogue and load balancers have no files of their own here, so they don't have the SFTP, Git or Backups cards.</p>
+
+      <h2 id="logs">Site logs</h2>
+      <p>When a site shows an error page, look here first. Open the site and expand <b>Logs</b>, then choose:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Log</th><th>What's in it</th></tr></thead>
+      <tbody>
+      <tr><td><b>Errors</b></td><td>The web server's errors for this site</td></tr>
+      <tr><td><b>PHP errors</b></td><td>PHP's errors and warnings (PHP sites)</td></tr>
+      <tr><td><b>App output</b></td><td>What the app prints (app sites)</td></tr>
+      <tr><td><b>Visits</b></td><td>Each request: who, when, what, and the answer</td></tr>
+      </tbody>
+      </table></div>
+      <p>It shows the last 200 lines, newest at the bottom. Click <b>Refresh</b> for the latest. Logs need manage access to the site.</p>
+      <p>PHP's errors go to the system journal, which records the Linux user that sent each line, so each site sees only its own. An <a href="api.html#mcp">AI assistant</a> can read these logs too, and explain what went wrong.</p>
+
+      <h2 id="optimize">Optimize</h2>
+      <p>Each PHP site has an <b>Optimize</b> card with tune-ups for the app it runs. Each one says what it does and what it costs (<b>Trade-off:</b>), and each one turns off again from the same card.</p>
+      <ul>
+      <li>Switches show <b>On</b> or <b>Off</b>; click to change.</li>
+      <li>One-off jobs have a <b>Run</b> button, and ask first when there's a trade-off.</li>
+      <li><b>Apply recommended</b> turns on everything recommended in one go. When it's all on, the card says <b>Recommended all on</b>. One-click installs start with it already on.</li>
+      </ul>
+      <div class="tw"><table>
+      <thead><tr><th>App</th><th>Tune-ups</th></tr></thead>
+      <tbody>
+      <tr><td><b>WordPress</b></td><td>A page cache (the official LiteSpeed Cache plugin, checked against WordPress.org's checksums, with its page "optimizations" left off); background jobs on a timer instead of during visits; no code editing in wp-admin; 10 revisions per post; no pingbacks; XML-RPC closed at the web server if you want (Jetpack and old publishing apps need it); clearing expired temporary data; emptying spam, trash and old revisions (after a backup); and how much is loaded on every page.</td></tr>
+      <tr><td><b>Nextcloud</b></td><td>Background jobs on a timer, 512 MB for PHP, missing database indices added.</td></tr>
+      <tr><td><b>Matomo</b></td><td>Reports built every hour on a timer, not when you open a dashboard.</td></tr>
+      <tr><td><b>MediaWiki</b></td><td>Its job queue on a timer, not during page views.</td></tr>
+      <tr><td><b>Any PHP site</b></td><td>Keep PHP ready between visits (10 minutes instead of 1), for faster first visits at the cost of memory.</td></tr>
+      </tbody>
+      </table></div>
+      <p>Background jobs run from a timer as the site's own user, in the same sandbox as app sites. Timers follow their site into the bin and back, and come back from a recovery kit.</p>
+      <p>The server gets tuned too: MariaDB writes down queries slower than 2 seconds (in <code>/var/log/mysql/mariadb-slow.log</code>) and, on servers with 2 GB or less, uses smaller caches for the kinds of table sites rarely use. Valkey gets a memory cap sized to the server.</p>
+      <p><b>Left out on purpose:</b> scheduled <code>OPTIMIZE TABLE</code> (it rebuilds tables for little gain), MariaDB's query cache (slower under load), PHP's JIT (it doesn't speed up web apps), turning off WordPress's REST API or Heartbeat (they break the editor), and minifying CSS or JavaScript by default (it breaks layouts).</p>
+
+      <h2 id="share">Show a site to someone</h2>
+      <p>A share link gives a site a temporary public address, with a QR code for phones, even if the server is at home behind a router. It needs no account.</p>
+      <ol class="steps">
+      <li>Install <b>Cloudflare Tunnel</b> on the <b>Remote access</b> page, if it isn't there yet.</li>
+      <li>Open the site and click <b>Make a share link</b> in the <b>Share link</b> card.</li>
+      <li>Send the link. Anyone with it can open the site until you click <b>Stop sharing</b>, or for 24 hours.</li>
+      </ol>
+      <p>Apps that send visitors to their own address, such as WordPress, may jump to the real domain instead.</p>
+
+      <h2 id="bin">Delete a site, and the bin</h2>
+      <ul>
+      <li>Open the site and click <b>Move to bin</b> under <b>Delete this site</b>. It stops answering at once, and its files and databases are kept in the bin for 7 days.</li>
+      <li>To bring it back, open <b>Sites</b>, click <b>Bin</b>, and click <b>Restore</b>.</li>
+      <li><b>Delete for good</b> removes its files, databases and backup schedule now. This can't be undone.</li>
+      </ul>
+      <p>A site that belongs to an app from the catalogue goes when you remove the app, on the <b>Apps</b> page.</p>
+
+      <h2 id="who-can">Who can change a site</h2>
+      <p>Owners and admins can change every site. Members get a level for each site they're given: <b>Manage</b> (all settings), <b>Deploy</b> (files, backups and restarts) or <b>View</b> (status only). Each site's page shows your access at the top. See <a href="security.html#people">People and roles</a>.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="install.html"><span>Previous</span><b>Install</b></a>
+      <a class="next" href="apps.html"><span>Next</span><b>Apps</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#what-a-site-gets">What each site gets</a></li>
+      <li><a href="#add">Add a site</a></li>
+      <li><a href="#dns">Point the domain at the server</a></li>
+      <li><a href="#https">HTTPS certificates</a></li>
+      <li><a href="#php">PHP versions</a></li>
+      <li><a href="#databases">Databases</a></li>
+      <li><a href="#sftp">Upload files with SFTP</a></li>
+      <li><a href="#logs">Site logs</a></li>
+      <li><a href="#optimize">Optimize</a></li>
+      <li><a href="#share">Show a site to someone</a></li>
+      <li><a href="#bin">Delete a site, and the bin</a></li>
+      <li><a href="#who-can">Who can change a site</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

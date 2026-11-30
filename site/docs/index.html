@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="How to install and use Project OWN (Open Web Node), the free, open-source control panel for your own Debian or Ubuntu server: sites, apps, email, backups and security, step by step.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Docs · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="How to install and use Project OWN (Open Web Node), the free, open-source control panel for your own Debian or Ubuntu server: sites, apps, email, backups and security, step by step.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>00</b>Get started</p>
+      <h1>Documentation</h1>
+      <p class="lead">Project OWN (Open Web Node) is a free, open-source control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites, apps, email and game servers. Then a web panel walks you through the rest, one step at a time, in plain words.</p>
+
+      <div class="cmd"><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code></div>
+      <p class="small muted">That's the whole install. Read <a href="install.html">Install</a> first to see what it needs and what it does.</p>
+
+      <div class="note">
+      <span class="nl">Early beta</span>
+      <p>It works end to end on test servers, but it hasn't had an outside security review. Try it on a spare machine before you trust it with real sites.</p>
+      </div>
+
+      <h2 id="what-it-is">What it is</h2>
+      <p><b>OWN stands for Open Web Node:</b> your own server, a node on the open web, run with free and open-source software that nobody can take away from you or put behind a paywall.</p>
+      <p>Project OWN is a website on your server (the <b>panel</b>) where you click instead of typing commands. Behind it, a small <b>helper</b> does the work that needs administrator rights, and only from a fixed list of actions. Together they use about 37 MB of memory.</p>
+      <ul>
+      <li><b>Only what you pick.</b> The installer sets up the panel and nothing else. The web server, PHP, databases, email, backups, security tools and apps are installed when you choose them, and each one shows its memory and disk use first.</li>
+      <li><b>Small.</b> 1 GB of memory is enough for sites, email and the smaller apps.</li>
+      <li><b>Free, every feature.</b> No paid tier, no licence key, no account. It's licensed under the AGPL-3.0, so it stays open.</li>
+      <li><b>Private.</b> No telemetry, no tracking. It contacts GitHub only to check for updates when you ask (or daily, if you turn that on), Let's Encrypt for certificates, and the package repositories you install from.</li>
+      <li><b>No lock-in.</b> Your server stays plain Debian or Ubuntu with standard configuration files. Remove the panel and your sites keep running.</li>
+      </ul>
+
+      <h2 id="who">Who it's for</h2>
+      <p>People who want to host their own things without paying for a panel, or becoming a Linux expert first.</p>
+      <ul class="facts">
+      <li><span>An old PC at home</span><p>Give spare hardware a second life as a server for your family's photos, files and passwords. Remote access works behind a home router, with no port forwarding.</p></li>
+      <li><span>Offices and IT teams</span><p>Host internal sites and tools on your own machines, keep the panel off the internet with Tailscale, and give each team access to only its sites.</p></li>
+      <li><span>Developers on a budget</span><p>A small VPS, a fast stack, Git deploys, Node.js, Python and Ruby, and a clean API, without a monthly licence for the panel.</p></li>
+      </ul>
+
+      <h2 id="map">The docs, page by page</h2>
+      <ol class="map">
+      <li><a href="install.html"><span class="n">01</span><b>Install</b><span class="d">What you need, the one line and its options, cloud firewalls, and your first sign-in with two-factor.</span></a></li>
+      <li><a href="sites.html"><span class="n">02</span><b>Sites</b><span class="d">PHP and static sites, forwards, domains and certificates, PHP versions, databases, SFTP, logs and Optimize.</span></a></li>
+      <li><a href="apps.html"><span class="n">03</span><b>Apps</b><span class="d">Node.js, Python, Ruby and other app sites, bots, Git deploys, one-click PHP apps, and the app catalogue.</span></a></li>
+      <li><a href="load-balancers.html"><span class="n">04</span><b>Load balancers</b><span class="d">One address in front of several servers, built with a guide that proves it works.</span></a></li>
+      <li><a href="email.html"><span class="n">05</span><b>Email</b><span class="d">Mailboxes, forwards, DNS records, the spam filter and webmail.</span></a></li>
+      <li><a href="backups.html"><span class="n">06</span><b>Backups</b><span class="d">Schedules, restores that undo themselves, offsite copies, the recovery kit, and moving in from cPanel.</span></a></li>
+      <li><a href="security.html"><span class="n">07</span><b>Security</b><span class="d">The firewall, fail2ban, the check-up and malware scan, remote access, people and roles.</span></a></li>
+      <li><a href="api.html"><span class="n">08</span><b>API and AI assistants</b><span class="d">API tokens, the API, and the MCP server for Claude and other assistants.</span></a></li>
+      <li><a href="troubleshooting.html"><span class="n">09</span><b>Troubleshooting</b><span class="d">Doctor, logs, common problems, updating, where things live, and getting help.</span></a></li>
+      </ol>
+
+      <h2 id="panel">Finding your way in the panel</h2>
+      <p>The panel's menu, down the left side, has three groups. Your name is at the bottom, with a switch for light and dark and a button to sign out.</p>
+      <div class="tw"><table>
+      <thead><tr><th>Page</th><th>What it's for</th></tr></thead>
+      <tbody>
+      <tr class="grp"><td colspan="2">Hosting</td></tr>
+      <tr><td><b>Dashboard</b></td><td>Memory, disk, sites and health at a glance, what needs attention, and updates.</td></tr>
+      <tr><td><b>Sites</b></td><td>Every site. Add one, open the <b>Bin</b>, or <b>Import from cPanel</b>.</td></tr>
+      <tr><td><b>Apps</b></td><td>The app catalogue, community apps and your own Docker apps.</td></tr>
+      <tr><td><b>Databases</b></td><td>MariaDB databases and their passwords.</td></tr>
+      <tr><td><b>Email</b></td><td>Mail for your domains: mailboxes, forwards, the spam filter and webmail.</td></tr>
+      <tr><td><b>Backups</b></td><td>Offsite copies, the recovery kit, and bringing sites back.</td></tr>
+      <tr class="grp"><td colspan="2">Server</td></tr>
+      <tr><td><b>Packages</b></td><td>Install and remove server software.</td></tr>
+      <tr><td><b>Firewall</b></td><td>Open ports, and who may reach the panel.</td></tr>
+      <tr><td><b>Remote access</b></td><td>Tailscale, Cloudflare Tunnel and share links.</td></tr>
+      <tr><td><b>Security</b></td><td>fail2ban, the security check-up and the malware scan.</td></tr>
+      <tr><td><b>Doctor</b></td><td>A check-up of the server, with the fix for each problem.</td></tr>
+      <tr class="grp"><td colspan="2">People</td></tr>
+      <tr><td><b>People</b></td><td>Accounts, roles and which sites each person can reach.</td></tr>
+      <tr><td><b>API tokens</b></td><td>Tokens for scripts and CI, and connecting an AI assistant.</td></tr>
+      <tr><td><b>Activity</b></td><td>Who did what, and when.</td></tr>
+      <tr><td><b>Your account</b></td><td>Your password and two-factor sign-in.</td></tr>
+      </tbody>
+      </table></div>
+      <p>Owners and admins see every page. Members see <b>Dashboard</b>, <b>Sites</b>, <b>Databases</b>, <b>Email</b>, <b>API tokens</b> and <b>Your account</b>, and only the sites they've been given. See <a href="security.html#people">People and roles</a>.</p>
+
+      <h2 id="words">A few words used here</h2>
+      <ul class="facts">
+      <li><span>Server</span><p>The computer Project OWN runs on: a VPS (a virtual server you rent), a PC at home, or a machine in an office.</p></li>
+      <li><span>Domain</span><p>A name such as <code>shop.example.com</code>. You buy it from a registrar, and its DNS says which server it points to.</p></li>
+      <li><span>DNS record</span><p>An entry at the company that runs your domain's DNS. An <b>A record</b> points a name at your server's IP address.</p></li>
+      <li><span>Certificate</span><p>What makes HTTPS work and the padlock appear. Project OWN gets free ones from Let's Encrypt.</p></li>
+      <li><span>Package</span><p>A piece of server software, such as PHP 8.4 or MariaDB, that you install from <b>Packages</b>.</p></li>
+      <li><span>SSH</span><p>The way you sign in to the server to type commands, such as the one that installs Project OWN.</p></li>
+      </ul>
+
+      <h2 id="more">More</h2>
+      <ul>
+      <li>The full <a href="https://github.com/zaimzamzuri/project-own#readme">README</a>, the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a> and the <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">security policy</a> are on GitHub.</li>
+      <li>Each release, with its notes, is on the <a href="https://github.com/zaimzamzuri/project-own/releases">releases page</a>.</li>
+      <li>Want to help? Read <a href="https://github.com/zaimzamzuri/project-own/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</li>
+      </ul>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="next" href="install.html"><span>Next</span><b>Install</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#what-it-is">What it is</a></li>
+      <li><a href="#who">Who it's for</a></li>
+      <li><a href="#map">The docs, page by page</a></li>
+      <li><a href="#panel">Finding your way in the panel</a></li>
+      <li><a href="#words">A few words used here</a></li>
+      <li><a href="#more">More</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

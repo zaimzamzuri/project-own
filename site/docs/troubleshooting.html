@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Fix problems with Project OWN (Open Web Node): Doctor, logs, cloud firewalls, DNS, certificates, apps that won't start, low memory, updating, and where things live.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Troubleshooting · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Fix problems with Project OWN (Open Web Node): Doctor, logs, cloud firewalls, DNS, certificates, apps that won't start, low memory, updating, and where things live.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>09</b>Server</p>
+      <h1>Troubleshooting</h1>
+      <p class="lead">When something in Project OWN (Open Web Node) doesn't work, start with Doctor. This page covers Doctor, logs, the problems people run into most, updating, where things live on the server, and how to get help.</p>
+
+      <h2 id="doctor">Start with Doctor</h2>
+      <p><b>Doctor</b> is a check-up of the server, with the fix for each problem. Open it from the menu, or from the <b>Health</b> tile and <b>Needs attention</b> on the <b>Dashboard</b>. Problems come first, marked <b>Fix</b> or <b>Check</b>; what's fine is marked <b>OK</b>. Click <b>Check again</b> after fixing something.</p>
+      <p>It checks:</p>
+      <ul>
+      <li>that the system version is supported;</li>
+      <li>DNS, and which sites are ready for a free certificate;</li>
+      <li>disk, memory and swap;</li>
+      <li>the services, and that the panel can reach its helper;</li>
+      <li>the firewall, and other firewalls (UFW, cloud images' rules);</li>
+      <li>the Cloudflare Tunnel;</li>
+      <li>backups that never ran, failed or stopped, and offsite copies;</li>
+      <li>apps that stopped or keep failing, and load balancer backends;</li>
+      <li>mail DNS (MX and DKIM);</li>
+      <li>what the security check-up and malware scan found;</li>
+      <li>available updates, and restarts needed for security updates;</li>
+      <li>owners and admins without two-factor sign-in.</li>
+      </ul>
+      <p>Its <b>Email</b> card has <b>Check email sending</b>: can this server send email that arrives? See <a href="email.html#before">Email</a>.</p>
+      <p>An <a href="api.html#mcp">AI assistant</a> connected over MCP can run Doctor and read logs for you, and explain the fix.</p>
+
+      <h2 id="logs">Read the logs</h2>
+      <ul>
+      <li><b>A site:</b> its <b>Logs</b>: <b>Errors</b>, <b>PHP errors</b>, <b>App output</b> and <b>Visits</b>. See <a href="sites.html#logs">Site logs</a>.</li>
+      <li><b>An app site:</b> <b>Log</b> on its app card.</li>
+      <li><b>An app from the catalogue:</b> <b>Log</b> next to it on <b>Apps</b>.</li>
+      <li><b>Email:</b> <b>Mail log</b> on the domain's card.</li>
+      <li><b>A deploy:</b> <b>Recent deploys</b> in the site's <b>Deploy from Git</b> card, with the error of the last one that failed.</li>
+      <li><b>The panel and its helper</b>, on the server:</li>
+      </ul>
+      <div class="code" data-lang="shell"><pre><code>journalctl -u own-panel
+journalctl -u own-helper</code></pre></div>
+      <p>When Doctor says a service isn't running, it gives its name. Restart it, and if it stops again, read its log:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo systemctl restart SERVICE
+journalctl -u SERVICE</code></pre></div>
+
+      <h2 id="common">Common problems</h2>
+
+      <h3 id="ports">The setup link or a site won't load</h3>
+      <p>Almost always, a firewall outside the server is closed.</p>
+      <ul>
+      <li><b>On a cloud server</b>, open TCP 8443, 80 and 443 in the provider's own firewall. The installer says where on Oracle Cloud, AWS, Google Cloud and Azure, and so does the <b>Firewall</b> page. See <a href="install.html#cloud-firewalls">Cloud firewalls</a>.</li>
+      <li><b>At home</b>, your router doesn't let visitors in by itself. Use <a href="security.html#remote-access">Tailscale</a> for yourself, and Cloudflare Tunnel or a share link for visitors.</li>
+      <li><b>"UFW is also turned on"</b> in Doctor: run <code>sudo ufw disable</code>. Project OWN's firewall already blocks everything you haven't opened.</li>
+      <li><b>"Another firewall on this server rejects most traffic"</b>: open <b>Firewall</b> and click <b>Save and apply</b>. Project OWN then takes over from that rule, keeping a backup.</li>
+      <li><b>The setup link ran out</b> (it works once, for 24 hours): run <code>sudo own setup-link</code> for a new one.</li>
+      <li><b>The browser warns about the panel's certificate:</b> that's expected, since the panel's certificate is its own. Continue to the site.</li>
+      </ul>
+
+      <h3 id="dns">The domain doesn't point here yet</h3>
+      <p>Doctor says "<i>DOMAIN</i> doesn't point at this server yet" until the domain's DNS has an A record with the server's public IP address. Add it at the company that runs the domain's DNS (see <a href="sites.html#dns">Point the domain at the server</a>), wait a while, then click <b>Check again</b>.</p>
+      <p>If Doctor says the domain "points to another address", that's fine when you use a proxy or a tunnel, or your router forwards to this server. Otherwise, update the A record.</p>
+
+      <h3 id="certificate">The certificate wasn't issued</h3>
+      <p>The site's page shows <b>Last try:</b> with Let's Encrypt's reason. Let's Encrypt needs two things:</p>
+      <ol class="steps">
+      <li>The domain points at this server. Wait for Doctor to say "<i>DOMAIN</i> is ready for a free certificate".</li>
+      <li>Port 80 is open, also in the cloud provider's firewall: Let's Encrypt checks the domain over it.</li>
+      </ol>
+      <p>Fix what the reason says, then click <b>Get a free certificate</b> again. Until then the site keeps its temporary certificate, and browsers warn. Sites served through a Cloudflare Tunnel don't need one.</p>
+
+      <h3 id="app">An app won't start</h3>
+      <p>Doctor says "App not running" with the site's name, and the app's card says <b>Stopped after errors</b> or <b>Not running</b>.</p>
+      <ol class="steps">
+      <li>Open the site and click <b>Log</b> on its app card. A missing package or a wrong start command are the usual causes.</li>
+      <li>Check the <b>Start command</b>, and that a website listens on <code>127.0.0.1</code> and the port in <code>PORT</code> (see <a href="apps.html#port">Listen on the right port</a>).</li>
+      <li>Check its <b>Settings</b>: a missing password or token stops many apps.</li>
+      <li>Fix it, then click <b>Restart</b>.</li>
+      </ol>
+      <ul>
+      <li>Never deployed? Its code isn't there yet: deploy from Git, or upload it over SFTP and click <b>Restart</b>.</li>
+      <li>Just switched a Python site's version? Its environment was made again: deploy again to put its packages back.</li>
+      <li>A new Ruby version is built the first time a site needs it, which takes 5 to 15 minutes.</li>
+      <li>A deploy whose new version won't start goes back to the release that worked. The deploy card shows <b>Last deploy failed</b> with the error.</li>
+      </ul>
+
+      <h3 id="memory">The server is low on memory</h3>
+      <p>Doctor says "Memory is nearly used up" when less than a tenth is free.</p>
+      <ul>
+      <li>Remove packages you don't use, on <b>Packages</b>, or move to a server with more memory. Each package card shows its measured memory.</li>
+      <li>Apps from the catalogue need the most. Removing one you don't use frees its memory and its disk.</li>
+      <li>"No swap on a small server": the installer adds swap on servers under 2 GB, but on WSL or in containers it may not be possible.</li>
+      <li>The spam filter isn't offered under 1 GB, and the malware scan (ClamAV) under 2 GB. A scan is refused when less than about 1 GB is free.</li>
+      </ul>
+      <p>What things use, measured on test servers:</p>
+      <div class="tw"><table>
+      <thead><tr><th>What</th><th class="nw">Memory</th></tr></thead>
+      <tbody>
+      <tr><td>MariaDB (it sizes itself to the server)</td><td class="nw">117 to 136 MB</td></tr>
+      <tr><td>PHP, only while serving visits</td><td class="nw">60 to 96 MB</td></tr>
+      <tr><td>OpenLiteSpeed</td><td class="nw">55 to 56 MB</td></tr>
+      <tr><td>The panel and its helper</td><td class="nw">37 MB</td></tr>
+      <tr><td>Valkey (or Redis)</td><td class="nw">12 to 14 MB</td></tr>
+      <tr><td>Email (Postfix, Dovecot, OpenDKIM)</td><td class="nw">38 MB idle</td></tr>
+      <tr><td>Spam filter (Rspamd)</td><td class="nw">93 to 103 MB</td></tr>
+      <tr><td>Docker, once you add an app</td><td class="nw">145 MB, plus about 15 MB per app</td></tr>
+      </tbody>
+      </table></div>
+
+      <h3 id="disk">The disk is filling up</h3>
+      <p>Doctor warns when less than a fifth of the disk is free, and again when less than a tenth is: sites and databases fail when the disk fills up. Delete old files, keep fewer backups (each site's <b>Change the schedule</b>), or remove apps you don't use. App installs keep 1 GB free and refuse to go further.</p>
+
+      <h3 id="email">Email doesn't arrive</h3>
+      <ul>
+      <li>Run <b>Check email sending</b> on <b>Doctor</b>. Many cloud providers block port 25 at first, and the server's address needs a reverse DNS name. See <a href="email.html#before">Before you rely on it</a>.</li>
+      <li>Check the domain's <b>DNS records</b> on the <b>Email</b> page with <b>Check DNS</b>. Without the MX record, no mail comes in.</li>
+      <li>Look in the domain's <b>Mail log</b>.</li>
+      </ul>
+
+      <h3 id="banned">You're banned, or locked out</h3>
+      <ul>
+      <li><b>fail2ban banned you</b> after too many wrong passwords: sign in from another network (or your phone's data), or run <code>sudo fail2ban-client unban YOUR-IP</code> on the server.</li>
+      <li><b>A firewall change cut you off:</b> wait 90 seconds. The old rules come back by themselves.</li>
+      </ul>
+
+      <h2 id="updating">Updating Project OWN</h2>
+      <p>From the panel:</p>
+      <ol class="steps">
+      <li>On the <b>Dashboard</b>, click <b>Check for updates</b>. GitHub is asked only when you click, or once a day if the owner ticks <b>Check once a day</b>.</li>
+      <li>If there's a new release, it shows what's new and its <b>Release notes</b>.</li>
+      <li>The owner clicks <b>Update to</b> the new version. Your sites keep running; the panel restarts for a few seconds, and you stay signed in.</li>
+      </ol>
+      <p>Or on the server:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo own update</code></pre></div>
+      <p>To go to a particular release, name it: <code>sudo own update v0.2.0</code>. Running the installer again also upgrades.</p>
+      <ul>
+      <li>Each download is checked against the release's SHA-256 list, the new program must start before it's installed, and the previous one is kept.</li>
+      <li>After an update, the panel rewrites every site's web server settings once, so fixes reach existing sites.</li>
+      <li>New versions of catalogue apps arrive with updates; update each app from <b>Apps</b> when you choose.</li>
+      <li>Until version 1.0, only the latest release gets security fixes, so keep up.</li>
+      </ul>
+
+      <h2 id="own-command">The own command</h2>
+      <p>On the server, <code>own</code> does a few things the panel can't do for itself:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo own status        # the panel's address and the server's health
+sudo own setup-link    # a new one-time setup link, if the first one expired
+sudo own desktop-link  # on Project OWN Desktop: a one-time sign-in link
+sudo own update        # update to the latest release (or: sudo own update v0.2.0)
+sudo own mcp           # the MCP server for an AI assistant, over SSH
+own version            # the version</code></pre></div>
+      <p>Two services run it: <code>own-panel</code> (the web panel, as the <code>own</code> user) and <code>own-helper</code> (the privileged helper, as root). For debugging, <code>sudo own helper-run ACTION [JSON]</code> runs one helper action directly.</p>
+
+      <h2 id="paths">Where things live</h2>
+      <div class="tw"><table>
+      <thead><tr><th>Path</th><th>What's there</th></tr></thead>
+      <tbody>
+      <tr><td><code>/usr/local/bin/own</code></td><td>The program: panel, helper and command line in one</td></tr>
+      <tr><td><code>/var/lib/own</code></td><td>The panel's state (one JSON file), sessions (hashes only) and the activity log</td></tr>
+      <tr><td><code>/srv/own/sites/DOMAIN</code></td><td>Each site's files, owned by its own Linux user</td></tr>
+      <tr><td><code>/srv/own/apps/ID</code></td><td>Each app's compose file, secrets (root only) and data</td></tr>
+      <tr><td><code>/etc/own/ssl/DOMAIN</code></td><td>Certificates</td></tr>
+      <tr><td><code>/var/backups/own/ID</code></td><td>Each site's encrypted backups; their keys are in <code>/etc/own/backup-keys</code> (root only)</td></tr>
+      <tr><td><code>/var/vmail/DOMAIN</code></td><td>Mail, owned by the <code>vmail</code> user</td></tr>
+      <tr><td><code>/var/log/mysql/mariadb-slow.log</code></td><td>Database queries slower than 2 seconds</td></tr>
+      <tr><td><code>/run/own</code></td><td>The sockets between the panel, the helper and the command line</td></tr>
+      </tbody>
+      </table></div>
+      <p>Everything else is plain OpenLiteSpeed, PHP, MariaDB, Postfix and Dovecot configuration.</p>
+
+      <h3 id="leaving">Leaving</h3>
+      <p>To remove the panel and keep your sites running:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo systemctl disable --now own-panel own-helper
+sudo rm /usr/local/bin/own /etc/systemd/system/own-panel.service /etc/systemd/system/own-helper.service /etc/tmpfiles.d/own.conf
+sudo rm -r /var/lib/own   # the panel's own state; only once you're sure</code></pre></div>
+
+      <h2 id="help">Getting help</h2>
+      <ul>
+      <li><b>Found a bug?</b> <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a> with what you did, what you expected and what happened. Include your system (for example, Debian 12, amd64) and the output of <code>sudo own status</code>.</li>
+      <li><b>A security problem?</b> Don't open an issue: report it privately, as <a href="security.html">Security</a> explains.</li>
+      <li><b>An idea for a feature?</b> Open an issue first to talk it through.</li>
+      <li><b>What changed in each release</b> is in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</li>
+      </ul>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="api.html"><span>Previous</span><b>API and AI assistants</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#doctor">Start with Doctor</a></li>
+      <li><a href="#logs">Read the logs</a></li>
+      <li><a href="#common">Common problems</a></li>
+      <li><a href="#updating">Updating Project OWN</a></li>
+      <li><a href="#own-command">The own command</a></li>
+      <li><a href="#paths">Where things live</a></li>
+      <li><a href="#help">Getting help</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

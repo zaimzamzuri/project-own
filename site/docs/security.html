@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="How Project OWN (Open Web Node) keeps a server safe: the firewall, fail2ban, the security check-up and malware scan, remote access, people, roles and API tokens.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Security · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="How Project OWN (Open Web Node) keeps a server safe: the firewall, fail2ban, the security check-up and malware scan, remote access, people, roles and API tokens.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>07</b>Server</p>
+      <h1>Security</h1>
+      <p class="lead">How Project OWN (Open Web Node) keeps your server safe, and the extra guards you can add. This is a readable summary of the project's security policy; the full text is <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">SECURITY.md on GitHub</a>.</p>
+
+      <div class="note">
+      <span class="nl">Found a security problem?</span>
+      <p>Please report it privately, with <b>Report a vulnerability</b> on the <a href="https://github.com/zaimzamzuri/project-own/security">repository's Security tab</a>, not in a public issue. You'll get a reply within a week, and credit in the release notes if you'd like it.</p>
+      </div>
+
+      <h2 id="built-in">Built in from the start</h2>
+      <ul class="facts">
+      <li><span>Least privilege</span><p>The panel runs as its own user with no special rights, locked down by systemd (read-only system, private temporary folder, limited system calls, a 300 MB memory cap). Only the helper runs as root, and it accepts only its fixed list of actions, only from the panel. It runs programs directly, never through a shell, and checks every argument.</p></li>
+      <li><span>Sign-in</span><p>Passwords of 12 characters or more, stored as Argon2id hashes. Two-factor sign-in is required for owners and admins. Repeated wrong passwords are slowed down. Sessions end after 2 hours idle or 24 hours in all, and every change needs a CSRF token. Signing out, changing a password or removing a person ends their sessions at once.</p></li>
+      <li><span>The browser side</span><p>A strict Content-Security-Policy with no inline scripts or styles, <code>X-Frame-Options: DENY</code>, and no outside libraries in the interface.</p></li>
+      <li><span>Sites kept apart</span><p>Each site has its own Linux user, its PHP can only reach its own folder, each database has its own user, and logs are read without following links.</p></li>
+      <li><span>Deploys and SFTP</span><p>Run as the site's user, never as root. Webhooks must be signed. SFTP is files only.</p></li>
+      <li><span>Updates</span><p>Only from this project's GitHub releases, each checked against the release's SHA-256 list. Automatic security updates for the system are on, unless you installed with <code>--minimal</code>.</p></li>
+      <li><span>Software sources</span><p>From the system's own packages, or the vendor's own repository (OpenLiteSpeed, Node.js, Docker, Tailscale, Cloudflare) with its signing key pinned. A key that doesn't match is refused.</p></li>
+      <li><span>Secrets</span><p>Generated passwords are shown once. App settings, apps' passwords, the tunnel token and offsite secret keys are kept in files only root can read, never in the panel's own data or the activity log. API tokens are kept only as hashes.</p></li>
+      </ul>
+
+      <h2 id="firewall">The firewall</h2>
+      <p>The firewall (nftables) blocks everything from the internet except SSH, the panel, and the ports your software needs. Those open and close as you install and remove things. SSH's ports are found by themselves and always stay open.</p>
+      <p>On the <b>Firewall</b> page:</p>
+      <ul>
+      <li><b>Open now</b> shows what's open: SSH, the panel, web (80, 443) and anything else.</li>
+      <li><b>Extra ports to open</b>: for game servers or other programs, such as <code>25565/tcp, 19132/udp</code>. Web ports open by themselves.</li>
+      <li><b>Only allow the panel from these addresses</b>: IP addresses or ranges, separated by commas. Your current address must be in the list. Your devices on Tailscale can always reach the panel.</li>
+      <li>Click <b>Save and apply</b>.</li>
+      </ul>
+      <div class="note">
+      <span class="nl">It can't lock you out</span>
+      <p>If the panel can't be reached after a change, the old rules come back by themselves after 90 seconds.</p>
+      </div>
+      <ul>
+      <li>It works alongside the firewall rules some cloud images come with (Oracle Cloud's, for one), and takes over from their "reject everything else" rule once you confirm, keeping a backup of the original.</li>
+      <li>If UFW is also on, the page and Doctor say so. Turn it off with <code>sudo ufw disable</code>: this firewall already blocks everything you haven't opened.</li>
+      <li>Cloud providers often have a firewall of their own, outside the server. See <a href="install.html#cloud-firewalls">Cloud firewalls</a>.</li>
+      </ul>
+
+      <h2 id="fail2ban">Stop password guessing (fail2ban)</h2>
+      <p>Bots try thousands of passwords. fail2ban notices an address that keeps failing and bans it. Install it with <b>Install fail2ban</b> on the <b>Security</b> page. It watches:</p>
+      <ul>
+      <li><b>SSH logins</b></li>
+      <li><b>Sign-ins to this panel</b></li>
+      <li><b>WordPress and webmail logins</b></li>
+      <li><b>Sending mail</b> and <b>Reading mail</b> (with email installed)</li>
+      </ul>
+      <p>A first ban lasts an hour, and longer each time the same address comes back, up to a week. The server itself, your devices on Tailscale and the webmail app are never banned, and a crafted username can't get someone else's address banned.</p>
+      <p>The <b>Security</b> page lists who's banned now and how many bans there have been. <b>Unban</b> lets an address try again at once.</p>
+      <p><b>Banned yourself by mistake?</b> Sign in from another network (or your phone's data), or run this on the server:</p>
+      <div class="code" data-lang="shell"><pre><code>sudo fail2ban-client unban YOUR-IP</code></pre></div>
+
+      <h2 id="checkup">Security check-up and malware scan</h2>
+      <h3 id="lynis">Security check-up (Lynis)</h3>
+      <p>Lynis looks at hundreds of settings, from SSH to file permissions, and gives the server a score out of 100, with a list of what to improve. On <b>Security</b>, click <b>Install Lynis</b>, then <b>Run the check-up</b>. It takes a minute or two.</p>
+      <ul>
+      <li><b>Warnings</b> come first, then <b>Suggestions</b>. Each has a <b>What this means</b> link.</li>
+      <li>Not every suggestion fits every server: some are for machines with many users, or need a separate disk partition. Pick the ones that make sense, then click <b>Run again</b> to see the score change.</li>
+      <li>Lynis's full report says a lot about the server, so only root can read it. The panel shows only the score and the findings.</li>
+      </ul>
+      <h3 id="clamav">Malware scan (ClamAV)</h3>
+      <p>For servers with 2 GB of memory or more. It reads every site's files and lists anything that looks like malware, such as a PHP web shell planted through an old plugin.</p>
+      <ol class="steps">
+      <li>On <b>Security</b>, click <b>Install ClamAV</b>. It downloads its virus definitions first, which takes a few minutes. They update by themselves after that.</li>
+      <li>Click <b>Scan now</b>. It runs at low priority, so sites stay fast, and needs about 1 GB of free memory while it runs.</li>
+      <li>It shows <b>Nothing found</b>, or each file and what it looks like.</li>
+      </ol>
+      <p>The scan only reports. It never deletes or changes a file, because a false alarm must not break a site. If it finds something: restore the site from a backup made before the file appeared, or delete the file over SFTP if you're sure it isn't yours. Then update the site's plugins and themes and change its passwords, since that's usually how it got in.</p>
+      <h3 id="weekly">Every week</h3>
+      <p>Tick <b>Run these every week</b> to run the check-up and the scan by themselves at night, between 2 and 5 am server time. Doctor and the Dashboard show anything they find.</p>
+
+      <h2 id="remote-access">Remote access</h2>
+      <p>For servers at home or in an office, behind a router, with no ports to open. All of it is on the <b>Remote access</b> page.</p>
+      <h3 id="tailscale">Your devices, from anywhere (Tailscale)</h3>
+      <p>Tailscale joins the server, your laptop and your phone in a private network. You can open the panel and your sites from anywhere, and nothing is opened to the internet. It's free for personal use.</p>
+      <ol class="steps">
+      <li>Click <b>Install Tailscale</b>, then <b>Connect</b>.</li>
+      <li>Choose <b>Sign in with a link</b> (open it, or scan its QR code on your phone, and sign in), or <b>Use an auth key</b> for servers you set up for others. You can also use your own control server (Headscale).</li>
+      <li>Once connected, the page shows the panel's Tailscale address, with a QR code for your phone. Your sites answer on that address too.</li>
+      </ol>
+      <p>To hide the panel from the internet altogether, open it through its Tailscale address and click <b>Only allow the panel through Tailscale</b>. Your sites stay public as they are. The button only works while you're connected through Tailscale, so you can't lock yourself out, and the 90-second undo still applies. <b>Allow the panel from anywhere again</b> reverses it.</p>
+      <h3 id="tunnel">Sites online without opening ports (Cloudflare Tunnel)</h3>
+      <p>Cloudflare Tunnel puts sites on the internet from a home PC or an office network, with no router settings and no fixed IP address. Visitors reach Cloudflare, which passes them through a connection your server opens itself. Your own domain needs a free Cloudflare account.</p>
+      <ol class="steps">
+      <li>Click <b>Install Cloudflare Tunnel</b>.</li>
+      <li>Your domain must use Cloudflare for its DNS. In the Cloudflare dashboard, open Zero Trust, then Networks, then Tunnels, and create a tunnel of type Cloudflared.</li>
+      <li>Cloudflare shows an install command with a long token at the end. Copy it, paste it into <b>Tunnel token</b>, and click <b>Connect the tunnel</b>.</li>
+      <li>In Cloudflare, add a public hostname to the tunnel for each site: the site's domain, service HTTP, URL <code>localhost:80</code>. The panel lists them for you.</li>
+      </ol>
+      <p>Cloudflare gives visitors a certificate, so these sites don't need one from Let's Encrypt. The token is kept in a file only root can read.</p>
+      <h3 id="share-links">Share links</h3>
+      <p>With Cloudflare Tunnel installed, any site can get a temporary public address with a QR code, with no account at all. Make one from the site's page; it stops after 24 hours. See <a href="sites.html#share">Show a site to someone</a>.</p>
+
+      <h2 id="people">People and roles</h2>
+      <p>Everyone has their own sign-in. Open <b>People</b> and click <b>Add a person</b>: a username, a password (they can change it after signing in) and a role.</p>
+      <div class="tw"><table>
+      <thead><tr><th>Role</th><th>What they can do</th></tr></thead>
+      <tbody>
+      <tr><td><b>Owner</b></td><td>Everything.</td></tr>
+      <tr><td><b>Admin</b></td><td>Everything except managing owners.</td></tr>
+      <tr><td><b>Member</b></td><td>Only the sites you choose, at the level you choose.</td></tr>
+      </tbody>
+      </table></div>
+      <p>For each site a member gets, pick a level: <b>Manage</b> (all settings), <b>Deploy</b> (files, backups and restarts) or <b>View</b> (status only). A site someone can't see answers "not found", so they can't tell it exists.</p>
+      <ul>
+      <li>Owners and admins set up two-factor sign-in at their first sign-in. The <b>People</b> list shows who has it on, and Doctor names owners and admins who don't.</li>
+      <li>Some things are for owners only: updating Project OWN, setting up offsite copies, the recovery kit, and importing from cPanel.</li>
+      <li><b>Edit</b> changes a person's role, sites or password. <b>Disable</b> stops them signing in, and <b>Enable</b> lets them back. <b>Remove</b> signs them out everywhere, and their API tokens stop working.</li>
+      <li>Members see the server's host name, its system version and its overall memory and disk use on the Dashboard.</li>
+      </ul>
+
+      <h2 id="tokens">API tokens</h2>
+      <p>Tokens let scripts, CI and AI assistants use the panel. They're stored only as hashes, can be limited to chosen sites, set to expire and made read-only, and a token never has more access than the person who made it. See <a href="api.html#tokens">API tokens</a>.</p>
+
+      <h2 id="activity">The activity log</h2>
+      <p><b>Activity</b> shows who did what, and when: from the panel, the API, the command line or an AI assistant, including attempts that were refused. Entries are only ever added, never changed.</p>
+
+      <h2 id="limits">Known limits</h2>
+      <ul>
+      <li><b>No outside review yet.</b> The code hasn't had an independent security review. It's an early beta: try it on a spare machine first.</li>
+      <li><b>The panel's certificate is its own.</b> It's self-signed, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.</li>
+      <li><b>No signed releases yet.</b> The installer checks downloads against a SHA-256 list from the same release. Signed releases are planned.</li>
+      <li><b>Members can see some server details</b>, as above.</li>
+      <li><b>Apps run in containers.</b> Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.</li>
+      </ul>
+      <p>Until version 1.0, only the latest release gets security fixes. <a href="troubleshooting.html#updating">Keep it updated</a>. Each fixed problem is described in the release notes and published as a <a href="https://github.com/zaimzamzuri/project-own/security/advisories">security advisory</a>.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="backups.html"><span>Previous</span><b>Backups</b></a>
+      <a class="next" href="api.html"><span>Next</span><b>API and AI assistants</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#built-in">Built in from the start</a></li>
+      <li><a href="#firewall">The firewall</a></li>
+      <li><a href="#fail2ban">Stop password guessing (fail2ban)</a></li>
+      <li><a href="#checkup">Security check-up and malware scan</a></li>
+      <li><a href="#remote-access">Remote access</a></li>
+      <li><a href="#people">People and roles</a></li>
+      <li><a href="#tokens">API tokens</a></li>
+      <li><a href="#activity">The activity log</a></li>
+      <li><a href="#limits">Known limits</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>

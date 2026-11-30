@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load balancers · Project OWN (Open Web Node) docs</title>
+<meta name="description" content="Build a load balancer in Project OWN (Open Web Node): one address in front of several servers, tested and proved by a guide.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Load balancers · Project OWN (Open Web Node) docs">
+<meta property="og:description" content="Build a load balancer in Project OWN (Open Web Node): one address in front of several servers, tested and proved by a guide.">
+<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// The theme you picked last time, before anything paints (no flash).
+try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M5.2 18.8l1.4-1.4M17.4 6.6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#content">Skip to the content</a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Project OWN, Open Web Node: home"><img src="../icon.svg" alt=""><b>Project OWN</b><span>Open Web Node</span></a>
+    <nav aria-label="Website">
+      <a href="../#start">Start</a>
+      <a href="../#features">Features</a>
+      <a href="../#apps">Apps</a>
+      <a href="../#releases">Releases</a>
+      <a href="./" aria-current="page">Docs</a>
+    </nav>
+    <div class="tools">
+      <button class="iconbtn menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false" aria-label="Docs menu"><svg class="i open"><use href="#i-menu"/></svg><svg class="i close"><use href="#i-x"/></svg><span class="t">Menu</span></button>
+      <button class="iconbtn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i theme-light"><use href="#i-moon"/></svg><svg class="i theme-dark"><use href="#i-sun"/></svg></button>
+      <a class="ghlink" href="https://github.com/zaimzamzuri/project-own" aria-label="Project OWN on GitHub"><svg class="i"><use href="#i-github"/></svg><span class="t">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="side" id="side" aria-label="Docs">
+    <nav aria-label="Docs pages">
+      <p class="group">Get started</p>
+      <ul>
+        <li><a href="./"><span class="k">00</span>Overview</a></li>
+        <li><a href="install.html"><span class="k">01</span>Install</a></li>
+      </ul>
+      <p class="group">Hosting</p>
+      <ul>
+        <li><a href="sites.html"><span class="k">02</span>Sites</a></li>
+        <li><a href="apps.html"><span class="k">03</span>Apps</a></li>
+        <li><a href="load-balancers.html"><span class="k">04</span>Load balancers</a></li>
+        <li><a href="email.html"><span class="k">05</span>Email</a></li>
+        <li><a href="backups.html"><span class="k">06</span>Backups</a></li>
+      </ul>
+      <p class="group">Server</p>
+      <ul>
+        <li><a href="security.html"><span class="k">07</span>Security</a></li>
+        <li><a href="api.html"><span class="k">08</span>API and AI assistants</a></li>
+        <li><a href="troubleshooting.html"><span class="k">09</span>Troubleshooting</a></li>
+      </ul>
+    </nav>
+    <div class="elsewhere">
+      <a href="../">The website</a>
+      <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Security policy</a>
+    </div>
+  </aside>
+
+  <main class="page" id="content">
+    <article>
+      <p class="kicker"><b>04</b>Hosting</p>
+      <h1>Load balancers</h1>
+      <p class="lead">A load balancer puts one address in front of several servers, so they share the visitors and keep the site up when one stops. In Project OWN (Open Web Node) it's a kind of site, built with a guide that tests every server first and then proves the result works.</p>
+
+      <h2 id="what">What it does</h2>
+      <ul>
+      <li>One domain, with HTTPS, in front of up to 16 servers, called <b>backends</b>: your other servers, other Project OWN servers, or apps on this one.</li>
+      <li>Each visitor goes to the least busy backend. Under light traffic the first one does most of the work; under load they share it.</li>
+      <li>A backend that stops answering is skipped, and tried again after 10 seconds.</li>
+      <li>There are no sticky sessions: one visitor's requests can go to different backends.</li>
+      </ul>
+
+      <h2 id="before">Before you start</h2>
+      <ul>
+      <li><b>Every backend should serve the same site.</b> The builder warns when they serve different pages.</li>
+      <li><b>Logins:</b> apps that keep logins on each server (session cookies such as <code>PHPSESSID</code> or <code>laravel_session</code>) sign people out behind a balancer, unless the backends share sessions and uploads. The builder warns when it sees one.</li>
+      <li><b>Private networks are best.</b> HTTPS to a backend keeps the traffic private on the way, but the backend's certificate isn't checked. Put backends on a private network, or connect the servers with <a href="security.html#remote-access">Tailscale</a>.</li>
+      </ul>
+
+      <h2 id="build">Build one</h2>
+      <p>Open <b>Sites</b>, click <b>Add a site</b>, type the domain visitors will use, and choose <b>Load balancer</b>. The builder takes over, in four steps.</p>
+      <ol class="steps">
+      <li><b>Where should visitors go?</b> Enter each backend as <code>address:port</code>, such as <code>10.0.0.5:80</code> for plain HTTP, or <code>https://app2.example.com:443</code>. Click <b>+ Add another backend</b> for more, then <b>Test them and continue</b>.</li>
+      <li><b>How should it check they're well?</b> Enter the <b>Health check page</b>: any page every backend serves quickly, such as <code>/</code> or <code>/health</code>. A page that needs a login won't do. Click <b>Test and continue</b>.</li>
+      <li><b>Which address will visitors use?</b> Check the domain, and tick <b>Also answer on the www. version</b> if you want it. Click <b>Continue</b>.</li>
+      <li><b>Build it, and prove it works.</b> Check the summary and click <b>Build and prove it</b>.</li>
+      </ol>
+
+      <h3 id="testing">When a backend doesn't answer</h3>
+      <p>Each backend is tested from this server as you add it. One that answers shows <b>Ready</b>, with its answer and how long it took. One that doesn't shows <b>Not answering</b>, says why in plain words, and adds <b>What to do:</b>. The usual reasons:</p>
+      <ul>
+      <li>nothing is listening on that port;</li>
+      <li>a firewall drops the connection;</li>
+      <li>the name doesn't resolve;</li>
+      <li>HTTP and HTTPS are mixed up;</li>
+      <li>the page is missing or forbidden.</li>
+      </ul>
+      <p>You go on only when every backend answers. Fix it and press the button again, or remove that backend.</p>
+
+      <h2 id="proof">The proof</h2>
+      <p>After building the balancer, Project OWN proves it works:</p>
+      <ol class="steps">
+      <li>It asks each backend again.</li>
+      <li>It sends 30 visits through the balancer.</li>
+      <li>It takes each backend out in turn (up to four) to show the others carry the site, then puts them all back.</li>
+      </ol>
+      <p>The result says "<i>DOMAIN</i> works", or "<i>DOMAIN</i> needs a fix" with each step marked <b>OK</b> or <b>Fix this</b> and what to do. Click <b>Done</b>.</p>
+      <p>Then point the domain at this server and <a href="sites.html#https">get a free certificate</a> on the site's page, like any site.</p>
+
+      <h2 id="after">Afterwards</h2>
+      <ul>
+      <li>The site's page has a <b>Load balancer</b> card that shows each backend and how it's answering.</li>
+      <li><b>Change backends</b> lets you add or remove backends and change the health check page, then <b>Save</b>.</li>
+      <li><b>Check it works</b> runs the proof again, any time.</li>
+      <li>Every backend is asked for the health check page every two minutes. <b>Doctor</b> says when one stops answering, with what to do.</li>
+      <li>A balancer has no files of its own, so it isn't backed up. It comes back from the <a href="backups.html#kit">recovery kit</a> on its settings alone.</li>
+      </ul>
+
+      <h2 id="api">From the API</h2>
+      <div class="tw"><table>
+      <thead><tr><th>Route</th><th>What it does</th></tr></thead>
+      <tbody>
+      <tr><td><code>POST /api/balancers/probe</code></td><td>Tests backends</td></tr>
+      <tr><td><code>POST /api/sites</code> with <code>"kind": "balancer"</code></td><td>Adds a balancer</td></tr>
+      <tr><td><code>GET</code>, <code>PUT /api/sites/{id}/balancer</code></td><td>Shows or changes its backends</td></tr>
+      <tr><td><code>POST /api/sites/{id}/balancer/check</code></td><td>Runs the proof</td></tr>
+      </tbody>
+      </table></div>
+      <p>See <a href="api.html">API and AI assistants</a> for tokens.</p>
+    </article>
+
+    <nav class="pager" aria-label="Previous and next page">
+      <a class="prev" href="apps.html"><span>Previous</span><b>Apps</b></a>
+      <a class="next" href="email.html"><span>Next</span><b>Email</b></a>
+    </nav>
+    <p class="edit">Something wrong or unclear on this page? <a href="https://github.com/zaimzamzuri/project-own/issues">Open an issue on GitHub</a>.</p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    <p class="toc-h">On this page</p>
+    <ol>
+      <li><a href="#what">What it does</a></li>
+      <li><a href="#before">Before you start</a></li>
+      <li><a href="#build">Build one</a></li>
+      <li><a href="#proof">The proof</a></li>
+      <li><a href="#after">Afterwards</a></li>
+      <li><a href="#api">From the API</a></li>
+    </ol>
+  </aside>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
+    <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
+  </div>
+</footer>
+</body>
+</html>
