@@ -418,7 +418,12 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 			if host == "" || strings.ContainsAny(host, " {};") {
 				host = "own"
 			}
-			sysx.Run(ctx, time.Minute, nil, "systemctl", "enable", "--now", webUnit(name))
+			// A full restart: the package started it as its own user, and
+			// the user it runs as (nobody, set by takeOver) only changes then.
+			sysx.Run(ctx, time.Minute, nil, "systemctl", "enable", webUnit(name))
+			if r, err := sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "restart", webUnit(name)); err != nil {
+				return fmt.Errorf("%s didn't start: %s", pkgs.Title(name), sysx.Tail(r.Output, 3))
+			}
 			return applyWeb(ctx, ols.Config{ServerName: host}, log)
 		}
 	case "mariadb":

@@ -92,7 +92,7 @@ check "backup listed" "c $P/api/sites/$SID/backups | jq -e '.backups | map(selec
 echo "-- Doctor says:"
 c "$P/api/doctor" | jq -r '.[] | "     [\(.level)] \(.title)"'
 check "doctor reports services fine" "! c $P/api/doctor | jq -e '.[] | select(.id|startswith(\"service-\"))' >/dev/null"
-check "doctor lists the running services" "c $P/api/doctor | jq -e '.[] | select(.id==\"services\") | .detail | test(\"lsws\")' >/dev/null"
+check "doctor lists the running services" "c $P/api/doctor | jq -e '.[] | select(.id==\"services\") | .detail | test(\"lsws|lshttpd|nginx|apache2\")' >/dev/null"
 echo "-- own status:"
 own status | sed 's/^/     /'
 echo "-- memory used (RSS, MB):"

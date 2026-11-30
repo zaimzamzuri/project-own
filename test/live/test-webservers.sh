@@ -121,6 +121,7 @@ echo "-- back to OpenLiteSpeed"
 switch openlitespeed
 serves openlitespeed litespeed "ols_runs && ! systemctl is-active -q nginx && ! systemctl is-active -q apache2"
 check "the PHP-FPM pools are gone with the switch back" "[ -z \"\$(ls /etc/php/*/fpm/pool.d/own-*.conf 2>/dev/null)\" ] || ! systemctl is-active -q php8.4-fpm"
+check "Doctor sees OpenLiteSpeed running (systemd knows it)" "c $P/api/doctor | jq -e '[.[] | select(.id | startswith(\"service-\"))] | length == 0' >/dev/null && c $P/api/doctor | jq -e '.[] | select(.id==\"services\") | .detail | test(\"lsws|lshttpd\")' >/dev/null"
 
 echo "-- removing"
 kill $APPPID 2>/dev/null

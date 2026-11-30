@@ -406,8 +406,26 @@ func switchWeb(ctx context.Context, to string, c ols.Config, log *logBuf) error 
 		return fmt.Errorf("%v; %s is back", err, pkgs.Title(from))
 	}
 	sysx.Run(ctx, time.Minute, nil, "systemctl", "disable", webUnit(from))
+	if to == pkgs.OpenLiteSpeed {
+		olsUnderSystemd(ctx)
+	}
 	log.Printf("Your sites are on %s now. %s is stopped and stays installed, so switching back is quick.", pkgs.Title(to), pkgs.Title(from))
 	return nil
+}
+
+// olsUnderSystemd makes sure systemd knows OpenLiteSpeed is running (Doctor
+// asks it): on Debian its service comes from an old-style init script, and
+// a server started outside it shows as stopped. If so, it's stopped and
+// started again through systemd.
+func olsUnderSystemd(ctx context.Context) {
+	unit := olsUnit()
+	if r, _ := sysx.Run(ctx, 10*time.Second, nil, "systemctl", "is-active", unit); strings.TrimSpace(r.Output) == "active" {
+		return
+	}
+	sysx.Run(ctx, time.Minute, nil, olsCtl, "stop")
+	waitPortsFree(ctx, webPorts, 15*time.Second)
+	sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "start", unit)
+	waitRunning(ctx)
 }
 
 // webPorts are the ports every web server listens on.
