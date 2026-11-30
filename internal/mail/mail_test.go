@@ -153,7 +153,9 @@ func TestSpamFilter(t *testing.T) {
 				t.Errorf("%s opens a port: %s", path, text)
 			}
 		}
-		if bayes := f[RspamdLocal+"/classifier-bayes.conf"]; !strings.Contains(bayes, `servers = "`+StoreSocket+`"`) || !strings.Contains(bayes, "autolearn {") {
+		// it teaches itself spam only from mail it refuses
+		if bayes := f[RspamdLocal+"/classifier-bayes.conf"]; !strings.Contains(bayes, `servers = "`+StoreSocket+`"`) || !strings.Contains(bayes, "autolearn {") ||
+			!strings.Contains(bayes, "spam_threshold = 15.0;") || !strings.Contains(f[RspamdLocal+"/actions.conf"], "reject = 15;") {
 			t.Errorf("bayes:\n%s", bayes)
 		}
 		if !strings.Contains(f[LearnDir+"/learn-spam.sh"], "rspamc -h "+ControllerSock+" learn_spam") || !strings.Contains(f[LearnDir+"/learn-ham.sh"], "learn_ham") ||

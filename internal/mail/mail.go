@@ -311,7 +311,7 @@ new_schema = true;
 expire = 8640000;
 min_learns = 200;
 autolearn {
-  spam_threshold = 6.0;
+  spam_threshold = 15.0;
   ham_threshold = -0.5;
   check_balance = true;
   min_balance = 0.9;
