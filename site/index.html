@@ -209,6 +209,7 @@ h3 { font-weight: 760; font-stretch: 100%; font-size: 1.22rem; letter-spacing: -
 .frame .top { display: flex; gap: 6px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
 .frame .top i { width: 9px; height: 9px; border-radius: 50%; background: var(--rule-2); }
 .frame .top span { margin-left: 8px; font: 500 .68rem var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shotwide { margin-top: 28px; }
 .figure figcaption { font: 500 .74rem var(--mono); color: var(--muted); margin-top: 10px; letter-spacing: .02em; }
 .figure figcaption b { color: var(--signal-ink); font-weight: 600; margin-right: 6px; }
 @media (min-width: 900px) {
@@ -529,6 +530,7 @@ footer a { color: var(--paper); }
       <li><span class="n">STEP 3</span><span class="t">a few minutes</span><div class="ic"><svg class="i"><use href="#i-box"/></svg></div><h3>Pick a starting set</h3><p>WordPress, Laravel, static sites or the bare minimum, each showing the memory and disk it needs first.</p></li>
       <li><span class="n">STEP 4</span><span class="t">seconds</span><div class="ic"><svg class="i"><use href="#i-globe"/></svg></div><h3>Add your site</h3><p>Type the domain. It gets its own Linux user, PHP version, a database if you want one, and a free certificate.</p></li>
     </ol>
+    <figure class="figure shotwide rv"><div class="frame"><div class="top"><i></i><i></i><i></i><span>https://my-server:8443 · Dashboard</span></div><img src="img/dashboard.webp" width="1440" height="900" loading="lazy" alt="The Project OWN dashboard: memory, disk, sites and health as tiles, what needs attention, and the version"></div><figcaption><b>FIG. 0</b>Then this is your server: the dashboard, in light or dark.</figcaption></figure>
   </div>
 </section>
 
@@ -569,7 +571,7 @@ footer a { color: var(--paper); }
               <li><b>Logs</b> on each site's page: PHP errors, web server errors, visits and the app's own output.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Sites › shop.example.com</span></div><img src="img/site.webp" width="1280" height="800" loading="lazy" alt="A site's page in Project OWN: deploy from Git, upload files over SFTP, and a share link with a QR code"></div><figcaption><b>FIG. 1</b>A site's page: Git deploys, SFTP and a share link.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Sites › shop.example.com</span></div><img src="img/site.webp" width="1440" height="900" loading="lazy" alt="A site's page in Project OWN: deploy from Git, upload files over SFTP, and a share link with a QR code"></div><figcaption><b>FIG. 1</b>A site's page: Git deploys, SFTP and a share link.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-deploy" aria-labelledby="t-deploy" hidden>
@@ -610,7 +612,7 @@ footer a { color: var(--paper); }
               <li><b>Game servers</b> open only their game port, with a console in the panel for <code>whitelist add</code> and <code>op</code>.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Apps</span></div><img src="img/apps.webp" width="1280" height="800" loading="lazy" alt="The Apps page: Uptime Kuma, Vaultwarden and Forgejo running, each at its own address, and the catalogue below"></div><figcaption><b>FIG. 3</b>Three apps running, more one click away.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Apps</span></div><img src="img/apps.webp" width="1440" height="900" loading="lazy" alt="The Apps page: Uptime Kuma, Vaultwarden, Forgejo and Roundcube webmail running, each at its own address, and the catalogue below"></div><figcaption><b>FIG. 3</b>Four apps running, more one click away.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-mail" aria-labelledby="t-mail" hidden>
@@ -626,18 +628,7 @@ footer a { color: var(--paper); }
               <li><b>In backups</b>, and restorable on its own.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Email › example.com</span></div>
-            <div class="mock">
-              <h4>DNS records for example.com <span class="pill">All found</span></h4>
-              <table><thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead><tbody>
-                <tr><td>MX</td><td>example.com</td><td>10 example.com</td></tr>
-                <tr><td>TXT</td><td>example.com</td><td>v=spf1 mx -all</td></tr>
-                <tr><td>TXT</td><td>own._domainkey</td><td>v=DKIM1; k=rsa; p=MIIBIjANBgkqh…</td></tr>
-                <tr><td>TXT</td><td>_dmarc</td><td>v=DMARC1; p=quarantine</td></tr>
-              </tbody></table>
-              <h4 style="margin-top:16px">Spam filter and webmail</h4>
-              <p style="margin:0;font-size:.84rem"><span class="pill">Spam filter on</span> Spam goes to each mailbox's Junk folder. Webmail: <span class="mono" style="font-size:.78rem">https://mail.example.com</span></p>
-            </div></div><figcaption><b>FIG. 4</b>The Email page lists and checks each domain's records.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Email</span></div><img src="img/email.webp" width="1440" height="900" loading="lazy" alt="The Email page: blog.example.com with two mailboxes and a forward, its DNS records, and the spam filter and webmail switched on"></div><figcaption><b>FIG. 4</b>Mailboxes, forwards and the DNS records each domain needs, checked for you.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-backups" aria-labelledby="t-backups" hidden>
@@ -676,7 +667,7 @@ footer a { color: var(--paper); }
               <li><b>Works with cloud firewalls</b>, such as Oracle Cloud's built-in rules, and says where to open ports.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Security</span></div><img src="img/security.webp" width="1280" height="800" loading="lazy" alt="The Security page: fail2ban, a security check-up scoring 67 of 100 with one warning, and a malware scan that found nothing"></div><figcaption><b>FIG. 6</b>Banned guessers, a check-up score and a malware scan.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Security</span></div><img src="img/security.webp" width="1440" height="900" loading="lazy" alt="The Security page: fail2ban, a security check-up scoring 66 of 100 with one warning, and a malware scan that found nothing"></div><figcaption><b>FIG. 6</b>Banned guessers, a check-up score and a malware scan.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-remote" aria-labelledby="t-remote" hidden>
@@ -689,7 +680,7 @@ footer a { color: var(--paper); }
               <li><b>Share links</b> give a site a temporary public address with a QR code, with no account. They stop after 24 hours.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Remote access</span></div><img src="img/remote.webp" width="1280" height="800" loading="lazy" alt="The Remote access page with Tailscale and Cloudflare Tunnel"></div><figcaption><b>FIG. 7</b>Tailscale and Cloudflare Tunnel, side by side.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Remote access</span></div><img src="img/remote.webp" width="1440" height="900" loading="lazy" alt="The Remote access page with Tailscale and Cloudflare Tunnel"></div><figcaption><b>FIG. 7</b>Tailscale and Cloudflare Tunnel, side by side.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-cpanel" aria-labelledby="t-cpanel" hidden>
@@ -747,7 +738,7 @@ footer a { color: var(--paper); }
               <li><b>One-click updates</b> of the panel, checked against SHA-256 lists, with nobody signed out.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Doctor</span></div><img src="img/doctor.webp" width="1280" height="800" loading="lazy" alt="The Doctor page: a security warning and sites waiting for DNS, each with its fix, then checks that passed"></div><figcaption><b>FIG. 10</b>Doctor: what needs a look, and how to fix it.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Doctor</span></div><img src="img/doctor.webp" width="1440" height="900" loading="lazy" alt="The Doctor page: mail DNS records missing, a security warning and sites waiting for DNS, each with its fix, then checks that passed"></div><figcaption><b>FIG. 10</b>Doctor: what needs a look, and how to fix it.</figcaption></figure>
         </div>
       </div>
     </div>
