@@ -20,7 +20,7 @@ What changed in each release, newest first. The development history at the end r
 - **Ubuntu 26.04 LTS** is supported. PHP 8.1 isn't available there (LiteSpeed doesn't build it for 26.04, and it's past its end of life); choose 8.2 or newer.
 - **Documentation**, on the website at [/docs](https://zaimzamzuri.github.io/project-own/docs/): installing, sites, apps, email, backups, security, load balancers, the API and troubleshooting.
 
-**Security**
+**Security** ([GHSA-62r5-hwpc-v8gx](https://github.com/zaimzamzuri/project-own/security/advisories/GHSA-62r5-hwpc-v8gx))
 - **OpenLiteSpeed sites no longer serve hidden files.** A PHP or static site served any hidden file in its folder to anyone who asked for it by name: a `.env` with database passwords, a `.git` folder from a manual clone, `.user.ini`. Only `.htaccess` was refused. Now any path with a part that starts with a dot is refused, except `/.well-known/`. Git deploys already left `.git` out. To see whether a site had such files: `find /srv/own/sites/*/public -name '.*' ! -name .htaccess ! -name .well-known`; change any secrets they held.
 
 **Changed**
