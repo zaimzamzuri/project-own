@@ -163,6 +163,20 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       </ul>
       <p>PHP's errors are in the site's <a href="#logs">logs</a>.</p>
 
+      <h2 id="web-server">The web server</h2>
+      <p>OpenLiteSpeed serves your sites unless you choose Nginx or Apache. The owner chooses on the <b>Packages</b> page, under <b>Web server</b>, or when installing, with <code>--web=nginx</code> or <code>--web=apache</code>.</p>
+      <div class="tw"><table>
+      <thead><tr><th>Web server</th><th>Good to know</th></tr></thead>
+      <tbody>
+      <tr><td><b>OpenLiteSpeed</b> (the default)</td><td>Reads <code>.htaccess</code> files, and has LiteSpeed Cache, the page cache <a href="#optimize">Optimize</a> turns on for WordPress.</td></tr>
+      <tr><td><b>Nginx</b></td><td>Fast and light. It doesn't read <code>.htaccess</code>: WordPress and Laravel links still work, but other rules people add there don't. No LiteSpeed Cache.</td></tr>
+      <tr><td><b>Apache</b></td><td>Reads <code>.htaccess</code> like most shared hosting, so apps that come with one work as they are. Uses a little more memory. No LiteSpeed Cache.</td></tr>
+      </tbody>
+      </table></div>
+      <p>Whichever you choose, each PHP site runs as its own user (with Nginx and Apache, through a PHP-FPM pool of its own, from Ondřej Surý's PHP packages), hidden files such as <code>.env</code> are never served, certificate checks work, and each site keeps its own log.</p>
+      <p><b>Switching</b> moves every site at once. Project OWN installs the new web server and the PHP your sites use, stops the old one, applies every site to the new one and starts it; sites are unreachable for a few seconds. If anything fails, the old web server comes back as it was. The old one stays installed, so switching back is quick.</p>
+      <p>Not on <b>Ubuntu 26.04</b> yet: Ondřej Surý's packages are signed with a key Ubuntu 26.04 no longer accepts. OpenLiteSpeed works there as usual.</p>
+
       <h2 id="databases">Databases</h2>
       <p>Databases are MariaDB, and only answer inside the server. Each one has its own user, which can reach only that database, only from the server itself. In your app's settings, the host is <code>localhost</code>.</p>
       <p>Make one with the site (tick <b>Create a database for this site</b>), or later:</p>
@@ -264,6 +278,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#dns">Point the domain at the server</a></li>
       <li><a href="#https">HTTPS certificates</a></li>
       <li><a href="#php">PHP versions</a></li>
+      <li><a href="#web-server">The web server</a></li>
       <li><a href="#databases">Databases</a></li>
       <li><a href="#sftp">Upload files with SFTP</a></li>
       <li><a href="#logs">Site logs</a></li>
