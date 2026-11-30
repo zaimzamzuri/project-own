@@ -231,11 +231,35 @@ function route() {
 async function render() {
   const app = document.getElementById('app');
   const r = route();
+  if (r.name === 'link') { app.replaceChildren(await linkSignIn(r.arg)); return; }
+  if (!state.status.hasOwner && state.status.desktop) { app.replaceChildren(desktopHint()); return; }
   if (!state.status.hasOwner) { app.replaceChildren(setupWizard(r.name === 'setup' ? r.arg : '')); return; }
   if (!state.me) { app.replaceChildren(loginView()); return; }
   if (state.me.needTotpSetup) { app.replaceChildren(totpEnroll(true)); return; }
   if (!state.me.setupDone && state.me.role === 'owner') { app.replaceChildren(await setupContinue()); return; }
   app.replaceChildren(await shell(r));
+}
+
+function desktopHint() {
+  return h('div', { class: 'center' }, h('div', { class: 'card' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
+    h('h1', {}, 'Open it from the app'), h('p', {}, 'This is Project OWN Desktop. Click Open panel in the Project OWN Desktop app to sign in; it makes your account the first time.'),
+    h('p', { class: 'muted small' }, 'Or run sudo own desktop-link inside it for a one-time link.')));
+}
+
+// Project OWN Desktop signs you in with a one-time link from the app.
+async function linkSignIn(token) {
+  try {
+    const r = await api('POST', '/api/login/link', { token });
+    state.csrf = r.csrf;
+    state.me = await api('GET', '/api/me'); state.csrf = state.me.csrf;
+    state.status = await api('GET', '/api/setup/status');
+    history.replaceState(null, '', '#/');
+    render();
+    return h('div', { class: 'center' }, h('p', {}, h('span', { class: 'spinner' })));
+  } catch (e) {
+    return h('div', { class: 'center' }, h('div', { class: 'card' }, h('h1', {}, 'That link has run out'),
+      h('p', {}, e.message), h('p', { class: 'muted' }, 'Sign-in links work once, for two minutes. Click Open panel in Project OWN Desktop for a new one.')));
+  }
 }
 
 // ---------------------------------------------------------------- first-run setup
@@ -328,7 +352,7 @@ async function setupContinue() {
       box.replaceChildren(firewallStep());
     } catch (e) { err.show(e); next.disabled = false; }
   } }, 'Install and continue');
-  box.append(h('div', { class: 'card' }, stepsBar(4, 4), h('h1', {}, 'What will this server do?'),
+  box.append(h('div', { class: 'card' }, stepsBar(4, 4), h('h1', {}, state.me.desktop ? 'What will you build on this PC?' : 'What will this server do?'),
     h('p', {}, 'Pick a starting point. Only what it needs gets installed; you can add or remove anything later in Packages.'),
     cards, err, h('div', { class: 'actions' }, next)));
   return box;
@@ -380,7 +404,7 @@ function loginView() {
     } catch (e2) { err.show(e2); btn.disabled = false; }
   } }, field('Username', user), field('Password', pass), codeField, err, h('div', { class: 'actions' }, btn));
   box.append(h('div', { class: 'card' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
-    h('h1', {}, 'Sign in'), form));
+    h('h1', {}, 'Sign in'), state.status.desktop ? h('p', { class: 'muted small' }, 'On Project OWN Desktop, click Open panel in the app to sign in without a password.') : null, form));
   setTimeout(() => user.focus(), 0);
   return box;
 }
@@ -480,7 +504,8 @@ async function shell(r) {
     onclick: () => { setTheme(theme() === 'dark' ? 'light' : 'dark'); mode.replaceChildren(icon(theme() === 'dark' ? 'sun' : 'moon')); } }, icon(theme() === 'dark' ? 'sun' : 'moon'));
   const me = h('div', { class: 'me' }, h('div', { class: 'avatar', 'aria-hidden': 'true' }, (state.me.username || '?').slice(0, 1)),
     h('div', { class: 'who' }, h('b', { title: state.me.username }, state.me.username), h('span', { class: 'role' }, state.me.role)), h('div', { class: 'tools' }, mode, out));
-  const side = h('aside', { class: 'side' }, h('a', { class: 'brand', href: '#/', style: 'text-decoration:none;color:inherit' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))), nav, me);
+  const side = h('aside', { class: 'side' }, h('a', { class: 'brand', href: '#/', style: 'text-decoration:none;color:inherit' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
+    state.me.desktop ? h('div', { class: 'badge accent where', title: 'Project OWN Desktop: only this computer can reach this panel' }, 'On this PC') : null, nav, me);
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
@@ -597,13 +622,14 @@ async function addSiteWizard() {
   const draw = () => {
     err.show(null);
     if (step === 1) {
-      const d = h('input', { type: 'text', placeholder: 'shop.example.com', value: data.domain, autocapitalize: 'off', spellcheck: 'false' });
+      const d = h('input', { type: 'text', placeholder: state.me.desktop ? 'shop.localhost' : 'shop.example.com', value: data.domain, autocapitalize: 'off', spellcheck: 'false' });
       const www = h('input', { type: 'checkbox', checked: data.www });
       box.replaceChildren(stepsBar(1, total), h('h1', {}, 'Which domain?'),
         h('form', { onsubmit: (e) => { e.preventDefault(); data.domain = d.value.trim().toLowerCase(); data.www = www.checked;
           if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(data.domain)) { err.show(new Error('Enter a domain such as shop.example.com')); return; }
           step = 2; draw(); } },
-        field('Domain', d, 'You can add the site now and point the domain at this server later.'),
+        field('Domain', d, state.me.desktop ? 'On this PC, use a name ending in .localhost, such as shop.localhost: browsers open it here with no setup. A real domain works too, through a share link or a tunnel.'
+          : 'You can add the site now and point the domain at this server later.'),
         h('label', { class: 'check' }, www, h('span', {}, 'Also answer on the www. version')), err, nav(false)));
       d.focus();
     } else if (step === 2) {
