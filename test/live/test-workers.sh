@@ -38,7 +38,7 @@ for _ in 1 2; do
   sleep $(( 31 - $(date +%s) % 30 ))
 done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
-check "seven kinds of app to choose from" "[ \"\$(c $P/api/runtimes | jq '.kinds | length')\" = 7 ]"
+check "eight kinds of app to choose from" "[ \"\$(c $P/api/runtimes | jq '.kinds | length')\" = 8 ]"
 
 echo "-- a Bun worker (no website)"
 R=$(post POST /api/sites '{"domain":"pingbot","kind":"bun","worker":true,"start":"bun bot.ts"}')
