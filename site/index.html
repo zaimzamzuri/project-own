@@ -3,8 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project OWN · Open Web Node</title>
+<title>Project OWN (Open Web Node): free open-source server control panel</title>
 <meta name="description" content="Project OWN (Open Web Node) is a free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites, apps, email and game servers, in one line.">
+<link rel="canonical" href="https://zaimzamzuri.github.io/project-own/">
+<meta property="og:url" content="https://zaimzamzuri.github.io/project-own/">
+<meta property="og:site_name" content="Project OWN">
+<meta name="twitter:title" content="Project OWN (Open Web Node): own your whole stack, in one line">
+<meta name="twitter:description" content="A free, open-source server control panel for Debian and Ubuntu: sites, apps, email, backups, Git deploys and security, guided step by step.">
+<meta name="twitter:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Project OWN (Open Web Node)",
+  "alternateName": "Project OWN",
+  "description": "A free, open-source control panel that turns a fresh Debian or Ubuntu server into a home for websites, Node.js, Python and Ruby apps, email, backups and game servers, installed in one line.",
+  "url": "https://zaimzamzuri.github.io/project-own/",
+  "downloadUrl": "https://zaimzamzuri.github.io/project-own/install",
+  "softwareVersion": "0.21.1",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "codeRepository": "https://github.com/zaimzamzuri/project-own",
+  "image": "https://zaimzamzuri.github.io/project-own/img/social.png",
+  "author": {
+    "@type": "Person",
+    "name": "zaimzamzuri",
+    "url": "https://github.com/zaimzamzuri"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is it really free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, every feature, forever. There's no paid tier, no licence key and no account. It's AGPL-3.0, so it stays open, and changed versions run as a service must share their source too."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What happens if the project stops?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Your server is plain Debian or Ubuntu with standard configuration files. Your sites keep running without the panel, and anyone can carry the code on."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does it send anything anywhere?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "No telemetry, no account, no tracking. It contacts GitHub only to check for updates when you ask (or daily if you turn that on), Let's Encrypt for certificates, and the package repositories you install from. This page has no tracking or cookies either, and its fonts are served from here."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I run it at home, behind my router?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Tailscale reaches it from your own devices, Cloudflare Tunnel puts sites online without opening ports, and share links work with no account at all."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I install it on a server that already has sites?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "It's meant for a fresh server, and the installer stops if it finds another web server or panel. To move from cPanel, import the account backup into a fresh server instead."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How much server do I need?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "1 GB of memory for sites, email and the smaller apps. Apps need more, from 512 MB for Vaultwarden to 4 GB for Immich, and the panel checks before installing. Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does the AI see my data?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Only if you connect an assistant, and then only what you allow: over SSH it can look but not change anything unless you say so, and an API token can be read-only. Project OWN itself never talks to any AI company."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I build sites on my own PC first?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, on Windows: Project OWN Desktop (OwnDesktop.exe, in each release) runs the same stack in WSL, with sites at NAME.localhost and no passwords to remember. On a Linux desktop, the installer's --desktop option does the same."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is it ready for production?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Not yet. It's an early beta that hasn't had an outside security review. It's tested on fresh installs of four systems before every release, but please try it on a spare machine before trusting it with real sites."
+      }
+    }
+  ]
+}
+</script>
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e0e0b" media="(prefers-color-scheme: dark)">
@@ -1099,6 +1213,8 @@ footer a { color: var(--paper); }
 
 <footer>
   <div class="wrap">
+    <nav class="own-more" aria-label="More free tools by zaimzamzuri"><b>More free tools by zaimzamzuri</b><div><a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit<span>A portable dev stack for Windows</span></a><a href="https://zaimzamzuri.github.io/riftline/">Riftline<span>Lower your game ping, free</span></a><a href="https://zaimzamzuri.github.io/oled-saver/">OLED Saver<span>Burn-in protection for just your OLED</span></a><a href="https://zaimzamzuri.github.io/dns-picker/">DNS Picker<span>The fastest DNS for your Windows PC</span></a><a href="https://zaimzamzuri.github.io/">All projects<span>Everything, in one place</span></a></div></nav>
+<style>:has(> .own-more){flex-wrap:wrap}.own-more{flex:1 0 100%;width:100%;margin:6px 0 18px;font-size:14px}.own-more b{display:block;margin-bottom:10px}.own-more div{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.own-more a{display:block;text-decoration:none;color:inherit;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px;padding:10px 12px}.own-more a:hover{border-color:color-mix(in srgb,currentColor 40%,transparent)}.own-more span{display:block;opacity:.7;font-size:12.5px;margin-top:2px}</style>
     <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
     <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>
   </div>
