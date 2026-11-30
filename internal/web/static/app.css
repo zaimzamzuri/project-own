@@ -106,7 +106,7 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .65rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 th { font: 600 .68rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; padding-top: .3rem; }
 tbody tr:hover td { background: color-mix(in srgb, var(--paper) 60%, transparent); }
-tr:last-child td { border-bottom: 0; }
+tr:last-child td, tr:last-child th { border-bottom: 0; }
 td a { font-weight: 600; }
 .empty { text-align: center; padding: 2.4rem 1rem; color: var(--muted); }
 .stat { font-size: 2.1rem; font-weight: 750; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
