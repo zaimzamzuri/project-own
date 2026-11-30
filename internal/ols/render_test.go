@@ -1,6 +1,7 @@
 package ols
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,56 @@ func TestWorkersAndRuntimes(t *testing.T) {
 	} {
 		if bad.Validate() == nil {
 			t.Errorf("%+v was accepted", bad)
+		}
+	}
+}
+
+func TestTune(t *testing.T) {
+	plain := Site{ID: "abcdef123456", Domain: "plain.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456"}
+	tuned := Site{ID: "bcdefa123456", Domain: "blog.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_bcdefa123456",
+		Tune: Tune{BlockXMLRPC: true, KeepWarm: true, PHPMemoryMB: 512, Cron: "wordpress"}}
+	files, err := Render(Config{ServerName: "test", Sites: []Site{plain, tuned}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vh := func(s Site) string {
+		return string(files[filepath.Join(ServerRoot, "conf", "vhosts", s.ID, "vhconf.conf")])
+	}
+	server := string(files[filepath.Join(ServerRoot, "conf", "httpd_config.conf")])
+	// every site: browsers keep scripts and fonts (OLS calls JavaScript
+	// text/javascript), old sessions are cleaned up, phone photos upload,
+	// and PHP's idle setting is one PHP reads
+	for _, want := range []string{"text/javascript=A604800", "application/font-woff=A604800", "application/x-font-ttf=A604800"} {
+		if !strings.Contains(server, want) {
+			t.Errorf("server config lacks %s", want)
+		}
+	}
+	for _, s := range []Site{plain, tuned} {
+		for _, want := range []string{"session.gc_probability 1", "php_value upload_max_filesize 64M", "env                     LSAPI_MAX_IDLE=60"} {
+			if !strings.Contains(vh(s), want) {
+				t.Errorf("%s lacks %q", s.Domain, want)
+			}
+		}
+		if strings.Contains(vh(s), "PHP_LSAPI_MAX_IDLE") {
+			t.Errorf("%s still sets PHP_LSAPI_MAX_IDLE, which PHP doesn't read", s.Domain)
+		}
+	}
+	if p := vh(plain); strings.Contains(p, "xmlrpc") || !strings.Contains(p, "extMaxIdleTime          60\n") || strings.Contains(p, "memory_limit") {
+		t.Errorf("an untuned site got tuning:\n%s", p)
+	}
+	p := vh(tuned)
+	for _, want := range []string{`context exp:^/xmlrpc\.php {` + "\n  allowBrowse             0", "extMaxIdleTime          600\n", "php_value memory_limit 512M"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the tuned site lacks %q", want)
+		}
+	}
+	for _, bad := range []Site{
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456", Tune: Tune{PHPMemoryMB: 300}},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456", Tune: Tune{Cron: "joomla"}},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "static", SysUser: "own_abcdef123456", Tune: Tune{KeepWarm: true}},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v was accepted", bad.Tune)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -43,7 +44,28 @@ type Site struct {
 	// Worker is an app with no website, such as a Discord bot: it runs, but
 	// the web server doesn't serve it.
 	Worker bool `json:"worker,omitempty"`
+
+	// A PHP site's tuning, from its Optimize card (package optimize).
+	Tune
 }
+
+// Tune is how a PHP site is tuned beyond the defaults every site gets.
+type Tune struct {
+	// BlockXMLRPC answers xmlrpc.php with 403 Forbidden at the web server,
+	// before WordPress starts (Jetpack and old publishing apps need it).
+	BlockXMLRPC bool `json:"blockXmlrpc,omitempty"`
+	// KeepWarm keeps the site's PHP, and its OPcache, for 10 minutes after
+	// the last visit instead of 1, so the next visit is fast. It costs memory.
+	KeepWarm bool `json:"keepWarm,omitempty"`
+	// PHPMemoryMB raises PHP's memory limit (256, 512 or 1024; 0 is PHP's own).
+	PHPMemoryMB int `json:"phpMemoryMb,omitempty"`
+	// Cron runs the background jobs of the PHP app on the site, every few
+	// minutes as the site's user (see CronApps).
+	Cron string `json:"cron,omitempty"`
+}
+
+// CronApps are the PHP apps whose background jobs Project OWN can run.
+var CronApps = []string{"wordpress", "nextcloud", "matomo", "mediawiki"}
 
 // Root is the site's directory; DocRoot is what the web serves.
 func (s Site) Root() string    { return filepath.Join(SitesRoot, s.Domain) }
@@ -73,6 +95,17 @@ func (s Site) Validate() error {
 	}
 	if s.Worker && !s.RunsApp() {
 		return fmt.Errorf("only an app Project OWN runs can be a worker")
+	}
+	if s.Tune != (Tune{}) && s.Kind != "php" {
+		return fmt.Errorf("only a PHP site has these settings")
+	}
+	switch s.PHPMemoryMB {
+	case 0, 256, 512, 1024:
+	default:
+		return fmt.Errorf("PHP's memory limit can be 256, 512 or 1024 MB, not %d", s.PHPMemoryMB)
+	}
+	if s.Cron != "" && !slices.Contains(CronApps, s.Cron) {
+		return fmt.Errorf("unknown app %q for background jobs", s.Cron)
 	}
 	if s.RunsApp() {
 		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
@@ -215,7 +248,7 @@ accessLog logs/access.log {
 
 expires {
   enableExpires           1
-  expiresByType           image/*=A604800,text/css=A604800,application/javascript=A604800,font/*=A604800
+  expiresByType           image/*=A604800,text/css=A604800,text/javascript=A604800,application/javascript=A604800,application/x-javascript=A604800,font/*=A604800,application/font-woff=A604800,application/x-font-woff=A604800,application/x-font-ttf=A604800,application/vnd.ms-fontobject=A604800
 }
 
 tuning {
@@ -382,6 +415,13 @@ context /.well-known/acme-challenge/ {
   location                {{acme}}{{.Domain}}/
   allowBrowse             1
 }
+{{- if .BlockXMLRPC}}
+
+# XML-RPC is turned off on the site's Optimize card.
+context exp:^/xmlrpc\.php {
+  allowBrowse             0
+}
+{{- end}}
 
 rewrite {
   enable                  1
@@ -417,7 +457,7 @@ extprocessor own_{{.ID}} {
   maxConns                10
   env                     PHP_LSAPI_CHILDREN=10
   env                     LSAPI_AVOID_FORK=200M
-  env                     PHP_LSAPI_MAX_IDLE=60
+  env                     LSAPI_MAX_IDLE=60
   initTimeout             60
   retryTimeout            0
   persistConn             1
@@ -426,7 +466,7 @@ extprocessor own_{{.ID}} {
   path                    {{php .PHPVersion}}
   extUser                 {{.SysUser}}
   extGroup                {{.SysUser}}
-  extMaxIdleTime          60
+  extMaxIdleTime          {{if .KeepWarm}}600{{else}}60{{end}}
   memSoftLimit            2047M
   memHardLimit            2047M
   procSoftLimit           400
@@ -443,6 +483,14 @@ phpIniOverride {
   php_admin_value session.save_path "{{.Root}}/tmp"
   php_admin_value sys_temp_dir "{{.Root}}/tmp"
   php_admin_value error_log syslog
+  # PHP as packaged never cleans up old sessions (gc_probability 0).
+  php_admin_value session.gc_probability 1
+  # A phone photo is 3 to 5 MB; PHP's own limit is 2 MB. Apps may change these.
+  php_value upload_max_filesize 64M
+  php_value post_max_size 64M
+{{- if .PHPMemoryMB}}
+  php_value memory_limit {{.PHPMemoryMB}}M
+{{- end}}
 }
 {{end}}
 vhssl {
