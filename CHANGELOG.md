@@ -2,6 +2,17 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.16.0 (2026-11-30)
+
+**Changed**
+- **Game Route is now Riftline**, with a home of its own: [github.com/zaimzamzuri/riftline](https://github.com/zaimzamzuri/riftline) and [its website](https://zaimzamzuri.github.io/riftline/). The Windows app installs in one line (`irm https://zaimzamzuri.github.io/riftline/win | iex`), and so does a relay on any Linux server without Project OWN.
+- The app catalogue's relay is now **Riftline relay**, and its codes start with `rift1:`. Relays installed by 0.15.0 (as "Game Route relay") keep working, show as Riftline relays, and their codes come out in the new form; Riftline reads the old `gr1:` codes too. The relay program is Riftline's own copy, which also learned to find the server's public address over STUN.
+- The relay's install note says how to get Riftline, and its website link goes to Riftline's site.
+- The Go package `gameroute` is now `riftline`.
+
+**Fixed**
+- The README's release list was missing v0.15.0.
+
 ## v0.15.0 (2026-11-30)
 
 **Added**
