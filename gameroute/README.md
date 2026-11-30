@@ -58,3 +58,7 @@ Every packet starts with a 16-byte header: `GR`, the protocol version (1), the k
 | 8 `CLOSE` | to the relay | Close the session. Quiet sessions close by themselves after a minute |
 
 The live test, [`test/live/test-relay.sh`](../test/live/test-relay.sh), speaks this protocol to a freshly installed relay: it checks the refusals, carries a real STUN request to Google and back, makes sure a stranger can't use someone else's session, and pings through it.
+
+## Licence
+
+`relay.py` is under the MIT License, like the Game Route app it came from, so either project can carry it; its notice is in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). The rest of Project OWN, this package's Go code included, is AGPL-3.0.

@@ -12,8 +12,8 @@ with one click from the Apps page. Anywhere else, run it with:
   python3 relay.py --key-file /etc/gameroute-relay.key
   python3 relay.py --new-key        (makes a key)
 
-Standard library only. Python 3.7 or newer. Licensed under the AGPL-3.0,
-like the rest of Project OWN.
+Standard library only. Python 3.7 or newer. MIT License (see Project
+OWN's THIRD_PARTY_NOTICES.md), like the Game Route app it came from.
 """
 
 import argparse
