@@ -476,7 +476,7 @@ footer a { color: var(--paper); }
 <section class="hero" aria-labelledby="h1">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><b>v0.14.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><b>v0.15.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
       <p class="lead"><strong>Project OWN</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words.</p>
       <div class="cmd">
@@ -509,7 +509,7 @@ footer a { color: var(--paper); }
   <div class="wrap">
     <div class="num"><b>37<small>MB</small></b><span>The panel and its helper, together</span></div>
     <div class="num"><b>1<small>GB</small></b><span>Smallest server it's made for</span></div>
-    <div class="num"><b>13</b><span>Open-source apps in one click</span></div>
+    <div class="num"><b>14</b><span>Open-source apps in one click</span></div>
     <div class="num"><b>4</b><span>Linux systems tested before each release</span></div>
     <div class="num"><b>0</b><span>Trackers, accounts or licence keys</span></div>
     <div class="num"><b>$0</b><span>For every feature, forever</span></div>
@@ -603,7 +603,7 @@ footer a { color: var(--paper); }
         <div class="panel" role="tabpanel" id="p-apps" aria-labelledby="t-apps" hidden>
           <div>
             <h3>Popular apps, each at its own address</h3>
-            <p class="pitch">Immich, Nextcloud, Jellyfin, Vaultwarden, Roundcube and more, plus Minecraft servers for your friends.</p>
+            <p class="pitch">Immich, Nextcloud, Jellyfin, Vaultwarden, Roundcube and more, plus Minecraft servers for your friends and a Game Route relay for lower ping.</p>
             <ul class="ticks">
               <li><b>One click</b>: a site with HTTPS, the app in Docker at a tested version, passwords made and shown once.</li>
               <li><b>Only inside the server</b>: apps listen on 127.0.0.1, so Docker can't slip past the firewall.</li>
@@ -611,6 +611,7 @@ footer a { color: var(--paper); }
               <li><b>Updates</b> keep data and passwords; if a download fails, nothing changes.</li>
               <li><b>Backups</b> like a site's: on a schedule, offsite, and in the recovery kit.</li>
               <li><b>Game servers</b> open only their game port, with a console in the panel for <code>whitelist add</code> and <code>op</code>.</li>
+              <li><b>Game Route relay</b>: lower ping in online games, through your own server. Paste its code into Game Route on Windows.</li>
             </ul>
           </div>
           <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Apps</span></div><img src="img/apps.webp" width="1440" height="900" loading="lazy" alt="The Apps page: Uptime Kuma, Vaultwarden, Forgejo and Roundcube webmail running, each at its own address, and the catalogue below"></div><figcaption><b>FIG. 3</b>Four apps running, more one click away.</figcaption></figure>
@@ -902,7 +903,7 @@ footer a { color: var(--paper); }
   <div class="wrap">
     <div class="head rv">
       <div class="label"><b>05</b>Apps</div>
-      <div><h2>Thirteen apps, <span class="accent">one click each.</span></h2>
+      <div><h2>Fourteen apps, <span class="accent">one click each.</span></h2>
       <p class="intro">Popular open-source apps for a home lab, a family or a small team. Each gets its own address with HTTPS, runs in Docker at a tested version, and listens only inside the server.</p></div>
     </div>
     <div class="filters rv" role="group" aria-label="Show apps by kind" id="filters"></div>
@@ -920,6 +921,7 @@ footer a { color: var(--paper); }
       <div class="app" data-cat="Email"><div class="row"><div class="ic"><svg class="i"><use href="#i-mail"/></svg></div><div><b>Roundcube</b><span class="cat">Email</span></div></div><p>Webmail for the mailboxes on your server: read and send mail in any browser.</p><div class="specs"><span class="need">needs 768 MB</span><span>50 MB used</span><span>1.1 GB disk</span></div></div>
       <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Java</b><span class="cat">Games</span></div></div><p>For PCs and Macs: Paper with plugins, plain Vanilla, or Fabric with mods.</p><div class="specs"><span class="need">needs 2 GB</span><span>1.2 GB set aside</span><span>1.5 GB disk</span></div></div>
       <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Bedrock</b><span class="cat">Games</span></div></div><p>For phones, tablets, Windows, Xbox, PlayStation and Switch. Light enough for a small server.</p><div class="specs"><span class="need">needs 1 GB</span><span>350 MB used</span><span>0.4 GB disk</span></div></div>
+      <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Game Route relay</b><span class="cat">Games</span></div></div><p>Lower, steadier ping: Game Route on Windows sends a game's traffic through your server, on a better path.</p><div class="specs"><span class="need">needs 512 MB</span><span>14 MB used</span><span>0.1 GB disk</span></div></div>
     </div>
     <p class="apps-note rv">"Needs" is the least server memory the app is happy with, next to Project OWN; "used" was measured a minute after its first start, empty. The panel checks before installing and never fills the disk. Your own app works too: a site can forward to any program on a local port, WebSockets included.</p>
   </div>
@@ -987,7 +989,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.14.0</span><span class="d">Nov 30</span><p>Project OWN Desktop for Windows, and desktop mode.</p></li>
+      <li class="latest"><span class="v">v0.15.0</span><span class="d">Nov 30</span><p>A Game Route relay, for lower ping in online games.</p></li>
+      <li><span class="v">v0.14.0</span><span class="d">Nov 30</span><p>Project OWN Desktop for Windows, and desktop mode.</p></li>
       <li><span class="v">v0.13.0</span><span class="d">Nov 30</span><p>A spam filter, webmail, and a new look.</p></li>
       <li><span class="v">v0.12.0</span><span class="d">Nov 30</span><p>cPanel imports bring email; a security fix for imported backups.</p></li>
       <li><span class="v">v0.11.0</span><span class="d">Nov 30</span><p>Email: mailboxes, forwards, DKIM and DNS checks.</p></li>
