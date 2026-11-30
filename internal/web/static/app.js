@@ -495,7 +495,7 @@ async function shell(r) {
   const admin = state.me.role === 'owner' || state.me.role === 'admin';
   // Drop admin-only links, then any group left with nothing in it.
   const items = NAV.filter((n) => n[0] === 'group' || !n[2] || admin).filter((n, i, all) => n[0] !== 'group' || (all[i + 1] && all[i + 1][0] !== 'group'));
-  const isActive = (n) => r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'bin' || r.name === 'import'));
+  const isActive = (n) => r.name === n[0] || (n[0] === 'sites' && (r.name === 'site' || r.name === 'add-site' || r.name === 'add-balancer' || r.name === 'bin' || r.name === 'import'));
   const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, items.map((n) => n[0] === 'group'
     ? h('div', { class: 'group' }, n[1])
     : h('a', { href: '#/' + n[0], class: isActive(n) ? 'active' : '', 'aria-current': isActive(n) ? 'page' : null }, icon(n[3]), h('span', {}, n[1]))));
@@ -507,7 +507,7 @@ async function shell(r) {
   const side = h('aside', { class: 'side' }, h('a', { class: 'brand', href: '#/', style: 'text-decoration:none;color:inherit' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
     state.me.desktop ? h('div', { class: 'badge accent where', title: 'Project OWN Desktop: only this computer can reach this panel' }, 'On this PC') : null, nav, me);
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
-  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
+  const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, 'add-balancer': balancerBuilder, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
@@ -600,7 +600,7 @@ async function sitesView() {
     : h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', {}, 'Type'), h('th', {}, 'Backups'), h('th', {}, 'Your access'))),
       h('tbody', {}, sites.map((s) => h('tr', {},
         h('td', {}, h('a', { href: `#/site/${s.id}` }, s.domain), s.aliases && s.aliases.length ? h('div', { class: 'small muted' }, s.aliases.join(', ')) : null),
-        h('td', {}, s.kind === 'php' ? `PHP ${s.phpVersion}` : isApp(s.kind) ? `${runtimeTitle(s.kind, s.runtime)}${s.worker ? ' worker' : ''}` : s.kind === 'proxy' ? 'App' : 'Static'),
+        h('td', {}, s.kind === 'php' ? `PHP ${s.phpVersion}` : isApp(s.kind) ? `${runtimeTitle(s.kind, s.runtime)}${s.worker ? ' worker' : ''}` : s.kind === 'proxy' ? 'App' : s.kind === 'balancer' ? 'Load balancer' : 'Static'),
         h('td', { class: 'small' }, s.plan ? `${s.plan.schedule}, last ${ago(s.plan.lastOk)}` : 'off'),
         h('td', {}, h('span', { class: 'badge accent' }, s.level))))));
   return h('div', {}, pageTop('Sites', 'Each site has its own folder, its own PHP and its own backups.',
@@ -646,7 +646,9 @@ async function addSiteWizard() {
       d.focus();
     } else if (step === 2) {
       box.replaceChildren(stepsBar(2, total), h('h1', {}, 'What kind of site?'),
-        h('form', { onsubmit: (e) => { e.preventDefault(); if (data.worker && !isApp(data.kind)) data.kind = 'node'; data.start = ''; step = data.kind === 'static' ? 4 : 3; draw(); } },
+        h('form', { onsubmit: (e) => { e.preventDefault();
+          if (data.kind === 'balancer') { state.lbDraft = { domain: data.domain, www: data.www }; location.hash = '#/add-balancer'; return; }
+          if (data.worker && !isApp(data.kind)) data.kind = 'node'; data.start = ''; step = data.kind === 'static' ? 4 : 3; draw(); } },
           choiceCards([
             data.worker ? null : { value: 'php', title: 'PHP site', text: 'WordPress, Laravel, or any PHP app.', recommended: true },
             data.worker ? null : { value: 'static', title: 'Static site', text: 'Plain HTML, or a built React, Vue or Astro site. No PHP.' },
@@ -658,6 +660,7 @@ async function addSiteWizard() {
             { value: 'java', title: 'Java app', text: 'Spring Boot or any runnable jar, on Eclipse Temurin.' },
             { value: 'command', title: 'Any command', text: 'Anything else the server can run, such as a script or a program you upload.' },
             data.worker ? null : { value: 'proxy', title: 'An app you run yourself', text: 'Anything that listens on a port on this server. For ready-made apps, see Apps.' },
+            data.worker ? null : { value: 'balancer', title: 'Load balancer', text: 'Share visitors between several servers, with health checks and failover. A guide walks you through it and proves it works.' },
           ].filter(Boolean), data.kind, (v) => { data.kind = v; }), nav(true)));
     } else if (step === 3 && isApp(data.kind)) {
       const k = (rt.kinds.find((x) => x.kind.name === data.kind) || {}).kind || {};
@@ -722,6 +725,152 @@ async function addSiteWizard() {
   return h('div', {}, box);
 }
 
+// ---------------------------------------------------------------- load balancer builder
+
+// probeList shows what testing backends found, each with what to do.
+function probeList(sum) {
+  return h('div', {},
+    h('div', { class: 'opts' }, sum.probes.map((p) => h('div', { class: 'opt' },
+      h('div', {}, h('strong', { class: 'mono' }, p.address),
+        p.ok ? h('div', { class: 'small' }, `Answered ${p.status} in ${p.millis} ms`) : h('div', { class: 'small' }, p.problem),
+        !p.ok && p.advice ? h('div', { class: 'small muted' }, 'What to do: ', p.advice) : null),
+      h('span', { class: `badge ${p.ok ? 'good' : 'bad'}` }, p.ok ? 'Ready' : 'Not answering')))),
+    (sum.advice || []).filter((a) => !a.startsWith('Fix the backends')).map((a) => h('div', { class: 'notice warn small', style: 'margin-top:.6rem' }, a)));
+}
+
+function backendEditor(list) {
+  const wrap = h('div', {});
+  const draw = () => {
+    wrap.replaceChildren(...list.map((b, i) => h('div', { class: 'row', style: 'margin:.35rem 0' },
+      h('input', { type: 'text', value: b, placeholder: i === 0 ? '10.0.0.5:80' : 'https://app2.example.com:443', autocapitalize: 'off', spellcheck: 'false',
+        'aria-label': `Backend ${i + 1}`, oninput: (e) => { list[i] = e.target.value.trim(); } }),
+      list.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => { list.splice(i, 1); draw(); } }, 'Remove') : null)),
+    h('button', { type: 'button', class: 'link', onclick: () => { list.push(''); draw(); } }, '+ Add another backend'));
+  };
+  draw();
+  return wrap;
+}
+
+async function balancerBuilder() {
+  const draft = state.lbDraft || {};
+  const data = { domain: draft.domain || '', www: draft.www !== false, backends: ['', ''], healthPath: '/', sum: null };
+  const box = h('div', { class: 'card', style: 'max-width:760px' });
+  const err = errorBox();
+  let step = 1;
+  const total = 4;
+  const backends = () => data.backends.filter(Boolean).map((address) => ({ address }));
+  const test = async (out) => {
+    err.show(null);
+    out.replaceChildren(h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Asking each backend from this server...'));
+    try {
+      data.sum = await api('POST', '/api/balancers/probe', { backends: backends(), healthPath: data.healthPath, domain: data.domain });
+      out.replaceChildren(probeList(data.sum));
+    } catch (e) { data.sum = null; out.replaceChildren(); err.show(e); }
+  };
+  const nav = (back, label, onNext) => h('div', { class: 'actions' },
+    back ? h('button', { type: 'button', onclick: () => { step--; draw(); } }, 'Back') : h('a', { class: 'btn', href: '#/sites' }, 'Cancel'),
+    h('button', { class: 'primary', type: 'button', onclick: onNext }, label));
+  const draw = () => {
+    err.show(null);
+    if (step === 1) {
+      const out = h('div', {});
+      box.replaceChildren(stepsBar(1, total), h('h1', {}, 'Where should visitors go?'),
+        h('p', {}, 'A load balancer shares one address between several servers (backends). Each visitor goes to the least busy one; one that stops answering is skipped until it answers again.'),
+        h('p', { class: 'small muted' }, 'Enter each backend as address:port, such as 10.0.0.5:80 for plain HTTP, or https://app2.example.com:443. Each should serve the same site. Servers on a private network (or connected with Tailscale) are best: HTTPS to a backend is encrypted, but its certificate isn\'t checked.'),
+        backendEditor(data.backends), out, err,
+        nav(false, 'Test them and continue', async () => {
+          if (!backends().length) { err.show(new Error('Add at least one backend')); return; }
+          await test(out);
+          if (data.sum && data.sum.ready) { step = 2; draw(); } else if (data.sum) err.show(new Error('Not every backend answered yet: each one above says what to do. Fix it and press the button again, or remove it.'));
+        }));
+      if (data.sum) out.replaceChildren(probeList(data.sum));
+    } else if (step === 2) {
+      const path = h('input', { type: 'text', value: data.healthPath, autocapitalize: 'off', spellcheck: 'false', style: 'max-width:20rem' });
+      const out = h('div', {}, data.sum ? probeList(data.sum) : null);
+      box.replaceChildren(stepsBar(2, total), h('h1', {}, 'How should it check they\'re well?'),
+        h('p', {}, 'Project OWN asks every backend for this page every two minutes, and Doctor tells you when one stops answering, with what to do.'),
+        field('Health check page', path, 'Any page every backend serves quickly, such as / or /health. A page that needs a login won\'t do.'),
+        out, err,
+        nav(true, 'Test and continue', async () => {
+          data.healthPath = path.value.trim() || '/';
+          await test(out);
+          if (data.sum && data.sum.ready) { step = 3; draw(); }
+        }));
+    } else if (step === 3) {
+      const d = h('input', { type: 'text', value: data.domain, placeholder: 'www.example.com', autocapitalize: 'off', spellcheck: 'false' });
+      const www = h('input', { type: 'checkbox', checked: data.www });
+      box.replaceChildren(stepsBar(3, total), h('h1', {}, 'Which address will visitors use?'),
+        field('Domain', d, 'Point it at this server once it\'s built; until then you can test it here. It gets a free certificate like any site.'),
+        h('label', { class: 'check' }, www, h('span', {}, 'Also answer on the www. version')),
+        err,
+        nav(true, 'Continue', () => {
+          const v = d.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+          if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) { err.show(new Error('Enter a domain such as www.example.com')); return; }
+          data.domain = v; data.www = www.checked && !v.startsWith('www.'); step = 4; draw();
+        }));
+      d.focus();
+    } else {
+      const rows = [['Address', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Backends', backends().map((b) => b.address).join(', ')], ['Health check', data.healthPath]];
+      const out = h('div', {});
+      box.replaceChildren(stepsBar(4, total), h('h1', {}, 'Build it, and prove it works'),
+        h('table', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
+        h('p', { class: 'small muted' }, 'Project OWN builds the balancer, then proves it: it asks each backend again, sends 30 visits through the balancer, and takes each backend out in turn (up to four) to show the others carry the site.'),
+        out, err,
+        nav(true, 'Build and prove it', async () => {
+          try {
+            const r = await api('POST', '/api/sites', { domain: data.domain, www: data.www, kind: 'balancer', backends: backends(), healthPath: data.healthPath });
+            await runJob(r.job, `Building ${data.domain}`);
+            state.lbDraft = null;
+            location.hash = `#/site/${r.siteId}`;
+            setTimeout(() => proveBalancer(r.siteId, data.domain), 300);
+          } catch (e) { err.show(e); }
+        }));
+    }
+  };
+  draw();
+  return h('div', {}, box);
+}
+
+// proveBalancer runs the proof and shows each step, and what to do if one failed.
+async function proveBalancer(id, domain) {
+  try {
+    const r = await api('POST', `/api/sites/${id}/balancer/check`, {});
+    const res = await runJob(r.job, `Proving ${domain} works`);
+    const close = modal([h('h2', {}, res.ok ? `${domain} works` : `${domain} needs a fix`),
+      res.ok ? h('p', {}, 'Visitors are shared between the backends, and when one stops answering, the others carry on. Next: point the domain at this server, then get a free certificate on this page.')
+        : h('p', {}, 'Something below didn\'t work. Each step says what to do; fix it, then press Check again on this page.'),
+      h('div', { class: 'opts' }, res.steps.map((s) => h('div', { class: 'opt' },
+        h('div', {}, h('strong', {}, s.title), s.detail ? h('div', { class: 'small' }, s.detail) : null),
+        h('span', { class: `badge ${s.ok ? 'good' : 'bad'}` }, s.ok ? 'OK' : 'Fix this')))),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))]);
+  } catch (e) { toast(e.message); }
+}
+
+// balancerCard is a load balancer's backends, how they are, and changing them.
+function balancerCard(site, manage, err) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Load balancer'));
+  const body = h('div', {}, h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Asking the backends...'));
+  card.append(body);
+  api('GET', `/api/sites/${site.id}/balancer`).then((b) => {
+    const list = b.backends.map((x) => x.address);
+    const path = h('input', { type: 'text', value: b.healthPath, style: 'max-width:16rem', autocapitalize: 'off', spellcheck: 'false' });
+    const editor = h('div', { hidden: true }, backendEditor(list), field('Health check page', path),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+        try {
+          const r = await api('PUT', `/api/sites/${site.id}/balancer`, { backends: list.filter(Boolean).map((address) => ({ address })), healthPath: path.value.trim() || '/' });
+          await runJob(r.job, `Changing ${site.domain}'s backends`); render();
+        } catch (e) { err.show(e); }
+      } }, 'Save')));
+    body.replaceChildren(h('p', { class: 'small muted' }, `Each visitor goes to the least busy backend; one that stops answering is skipped. Health check: ${b.healthPath}, every two minutes.`),
+      probeList(b.check),
+      manage ? h('div', { class: 'actions' },
+        h('button', { onclick: () => { editor.hidden = !editor.hidden; } }, 'Change backends'),
+        h('button', { class: 'primary', onclick: () => proveBalancer(site.id, site.domain) }, 'Check it works')) : null,
+      editor);
+  }).catch((e) => body.replaceChildren(h('p', { class: 'small muted' }, e.message)));
+  return card;
+}
+
 function showSiteCreated(domain, id, res) {
   const db = res && res.database;
   // Secrets are shown once: only the button closes this, not a stray click.
@@ -740,7 +889,8 @@ async function siteView(id) {
   const info = h('div', { class: 'card' }, h('table', {}, h('tbody', {},
     h('tr', {}, h('th', {}, 'Address'), h('td', {}, h('a', { href: `http://${site.domain}`, target: '_blank', rel: 'noopener noreferrer' }, site.domain), site.aliases && site.aliases.length ? ` (also ${site.aliases.join(', ')})` : '')),
     h('tr', {}, h('th', {}, 'Type'), h('td', {}, site.kind === 'php' ? `PHP ${site.phpVersion}` : isApp(site.kind) ? `${runtimeTitle(site.kind, site.runtime)} ${site.worker ? 'worker (no website)' : 'app'}` : site.kind === 'proxy'
-      ? (site.appId ? h('span', {}, 'An app from the catalogue · ', h('a', { href: '#/apps' }, 'Apps')) : `Forwards to an app on this server, port ${site.proxyPort}`) : 'Static site')),
+      ? (site.appId ? h('span', {}, 'An app from the catalogue · ', h('a', { href: '#/apps' }, 'Apps')) : `Forwards to an app on this server, port ${site.proxyPort}`)
+      : site.kind === 'balancer' ? `Load balancer, to ${(site.backends || []).length} backends` : 'Static site')),
     h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, `${site.root}/public`))),
     h('tr', {}, h('th', {}, 'Certificate'), h('td', {},
       site.ssl === 'letsencrypt' ? [h('span', { class: 'badge good' }, 'Valid'), ` until ${fmtDate(site.certUntil)}, renews by itself`]
@@ -782,9 +932,9 @@ async function siteView(id) {
       if (!(await confirmBox(`Delete ${site.domain}?`, 'The site stops answering now. Its files and databases are kept in the bin for 7 days.', 'Move to bin', true))) return;
       try { const r = await api('DELETE', `/api/sites/${id}`); toast(r.message); location.hash = '#/sites'; } catch (e) { err.show(e); }
     } }, 'Move to bin')) : null;
-  const files = site.kind !== 'proxy'; // an app keeps its own files; Git and SFTP don't apply
+  const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
-    isApp(site.kind) ? appCard(site, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
+    isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
     files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
@@ -1794,9 +1944,9 @@ async function backupsView() {
       if (k.kind !== 'project-own-recovery-kit' || !Array.isArray(k.sites)) { err.show(new Error('That file isn\'t a Project OWN recovery kit.')); return; }
       let there = [];
       try { there = (await api('GET', '/api/backups/offsite/sites')).ids; } catch (e) { err.show(e); return; }
-      const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app' };
+      const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app', balancer: (s) => `Load balancer to ${(s.backends || []).length} backends` };
       const boxes = k.sites.map((s) => {
-        const ok = there.includes(s.id);
+        const ok = there.includes(s.id) || s.kind === 'balancer'; // a balancer is just its settings
         const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: s.id });
         return h('label', { class: 'check' }, box, h('span', {}, s.domain, h('div', { class: 'hint' }, ok
           ? `${(kinds[s.kind] || (() => s.kind))(s)}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
