@@ -49,3 +49,23 @@ func TestRunKeepsTheLastLines(t *testing.T) {
 		t.Errorf("the error at the end was lost: %q", Tail(r.Output, 2))
 	}
 }
+
+// A program that starts a daemon (as lswsctrl starts OpenLiteSpeed) leaves
+// it holding its output; Run still returns once the program itself is done.
+func TestRunDoesNotWaitForADaemonsOutput(t *testing.T) {
+	old := outputWait
+	outputWait = 300 * time.Millisecond
+	defer func() { outputWait = old }()
+	start := time.Now()
+	r, err := Run(context.Background(), 20*time.Second, nil, "sh", "-c", "sleep 10 & echo started")
+	if err != nil || !strings.Contains(r.Output, "started") {
+		t.Fatalf("err=%v output=%q", err, r.Output)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("waited %s for the daemon's output", d)
+	}
+	// a real failure is still one
+	if _, err := Run(context.Background(), 20*time.Second, nil, "sh", "-c", "sleep 10 & exit 3"); err == nil {
+		t.Error("exit 3 was taken as success")
+	}
+}

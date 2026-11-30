@@ -6,6 +6,7 @@ package sysx
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -81,6 +82,11 @@ func RunInput(ctx context.Context, timeout time.Duration, input string, name str
 	return run(ctx, timeout, nil, strings.NewReader(input), name, args...)
 }
 
+// outputWait is how long a finished program's output is still read: a
+// daemon it started (lswsctrl starting OpenLiteSpeed, say) inherits the
+// output and would otherwise keep it open, and the wait, forever.
+var outputWait = 5 * time.Second
+
 func run(ctx context.Context, timeout time.Duration, env []string, stdin io.Reader, name string, args ...string) (Result, error) {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
@@ -101,7 +107,11 @@ func run(ctx context.Context, timeout time.Duration, env []string, stdin io.Read
 	}
 	cmd.Stdout = &out
 	cmd.Stderr = &out
+	cmd.WaitDelay = outputWait
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it finished well; something it started still holds its output
+	}
 	r := Result{Cmd: name + " " + strings.Join(args, " "), Output: out.String()}
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
