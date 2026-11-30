@@ -672,8 +672,8 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**: a web dev stack for Windows (a Laragon alternative) in its own repo. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
-- An optimizer: one-click tune-ups for PHP (OPcache), WordPress and MariaDB, each explained and undoable
+- **OWN DevKit**, now out at [own-devkit](https://github.com/zaimzamzuri/own-devkit): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
+- A load balancer builder that proves it works
 - Ubuntu 26.04, and ARM tested on every change
 - Ruby among the runtimes
 - For email: a spam filter that learns from what you mark as spam
