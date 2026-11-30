@@ -18,9 +18,14 @@ import (
 // defaultAppPlan is how a newly installed app is backed up. Backups are kept
 // on the same disk first, so for apps that can hold a lot (a photo library)
 // the owner turns them on; a game's world is small and worth keeping.
+//
+// The first scheduled backup comes a day after the install: a new world has
+// nothing to keep yet, and a backup stops a game for a moment, which would
+// cut into its first start (LinuxGSM's games are still settling then).
 func defaultAppPlan(app *apps.App, id string) *store.BackupPlan {
 	if app.Game != nil {
-		return &store.BackupPlan{SiteID: id, Schedule: "daily", KeepLast: 7}
+		now := time.Now().UTC()
+		return &store.BackupPlan{SiteID: id, Schedule: "daily", KeepLast: 7, LastRun: &now}
 	}
 	return &store.BackupPlan{SiteID: id, Schedule: "off", KeepLast: 7}
 }

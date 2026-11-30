@@ -1455,8 +1455,19 @@ func TestAppBackups(t *testing.T) {
 	if !fh.saw("appbackup.restore") {
 		t.Error("restore never reached the helper")
 	}
-	// the scheduler backs up the game (daily, never yet)
+	// a new game's first backup waits a day: a backup stops it for a moment,
+	// and it's still settling into its first start
 	before := fh.count("appbackup.run")
+	s.runDueAppBackups(context.Background())
+	if fh.count("appbackup.run") != before {
+		t.Error("a game was backed up straight after it was installed")
+	}
+	// a day later, the scheduler backs it up
+	s.store.Update(func(st *store.State) error {
+		old := time.Now().Add(-25 * time.Hour)
+		st.PlanFor(gid).LastRun = &old
+		return nil
+	})
 	s.runDueAppBackups(context.Background())
 	if fh.count("appbackup.run") != before+1 {
 		t.Errorf("scheduled app backups: %d new", fh.count("appbackup.run")-before)
