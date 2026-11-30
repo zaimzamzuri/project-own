@@ -194,7 +194,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 | Roundcube | Webmail for the mailboxes on this server | 768 MB | 50 MB | 1.1 GB |
 | Minecraft: Java Edition | A game server for PCs and Macs: Paper (plugins), Vanilla or Fabric (mods) | 2 GB | 1.2 GB set aside | 1.5 GB |
 | Minecraft: Bedrock Edition | A game server for phones, tablets, Windows and consoles | 1 GB | 350 MB | 0.4 GB |
-| Game Route relay | Lower ping in online games, with the Game Route app for Windows | 512 MB | 14 MB | 0.1 GB |
+| Riftline relay | Lower ping in online games, with the Riftline app for Windows | 512 MB | 14 MB | 0.1 GB |
 
 Memory was measured about a minute after each app's first start, with nothing in it yet; apps use more while busy.
 
@@ -210,7 +210,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 </details>
 
 <details>
-<summary><b>Game servers</b>: Minecraft for your friends, and a Game Route relay for lower ping</summary>
+<summary><b>Game servers</b>: Minecraft for your friends, and a Riftline relay for lower ping</summary>
 
 <br>
 
@@ -219,7 +219,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - You pick the game mode, difficulty, memory, server name, version and who may join (only invited players, by default). You accept Minecraft's EULA when installing.
 - **A console in the panel** takes commands such as `whitelist add`, `allowlist add` and `op`.
 - Backed up daily by default; a Java server keeps running during its backup with saving paused, so nobody is disconnected.
-- **Game Route relay**: lower, steadier ping in online games. Game Route, a Windows app, sends a game's traffic through your server on a better path than your internet provider's. Install the relay with no settings and no licence; the panel opens UDP port 29870 and shows a **relay code** (`gr1:` with the server's address, port and key) to paste into Game Route, and shows it again from the Apps page when a friend needs it. It carries game packets only: a key is required, private addresses and ports below 1024 are refused, and each session is rate-limited. It runs as `nobody` with no privileges, in about 14 MB of memory, so it fits the smallest server. How it works, the protocol, and running it without Project OWN: [gameroute](gameroute).
+- **Riftline relay**: lower, steadier ping in online games. [Riftline](https://github.com/zaimzamzuri/riftline), a free Windows app (`irm https://zaimzamzuri.github.io/riftline/win | iex`), sends a game's traffic through your server on a better path than your internet provider's. Install the relay with no settings and no licence; the panel opens UDP port 29870 and shows a **relay code** (`rift1:` with the server's address, port and key) to paste into Riftline, and shows it again from the Apps page when a friend needs it. It carries game packets only: a key is required, private addresses and ports below 1024 are refused, and each session is rate-limited. It runs as `nobody` with no privileges, in about 14 MB of memory, so it fits the smallest server. More, and running it without Project OWN: [riftline](riftline).
 
 </details>
 
@@ -330,14 +330,14 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 - Fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each, before every release.
 - All the web apps installed, reached through their sites and removed on Ubuntu 24.04.
 - Debian 13 in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers: every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
-- A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Game Route relay's live test passed there (14 MB of memory).
+- A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Riftline relay's live test passed there (14 MB of memory).
 
 **Not tested yet:**
 
 - **arm64 hardware.** The arm64 program is built and its unit tests pass under emulation on every change, but it hasn't run on a real arm64 server.
 - **Tailscale and Cloudflare Tunnel with real accounts.** They're tested up to signing in: installing, the sign-in link, saving the tunnel token safely. Share links are tested for real; they need no account.
 - **Ubuntu 26.04.** Not supported yet.
-- **A game through a Game Route relay across the internet.** The relay's live test speaks Game Route's protocol to it on every system and on the Oracle server, and carries real traffic to Google and back, but from the server itself. From a PC over the internet, it was stopped by Oracle's own cloud firewall, which needs UDP 29870 opened in the provider's console first, as the panel says.
+- **A game through a Riftline relay across the internet.** The relay's live test speaks Riftline's protocol to it on every system and on the Oracle server, and carries real traffic to Google and back, but from the server itself. From a PC over the internet, it was stopped by Oracle's own cloud firewall, which needs UDP 29870 opened in the provider's console first, as the panel says.
 
 </details>
 
@@ -444,7 +444,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Game Route relay's code again; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
@@ -591,7 +591,7 @@ Live tests on a real server, before every release, on each of the four systems:
 | `helpers` | Sites, databases, backups and restores, straight through the helper |
 | `security`, `fw` | fail2ban, the check-up, the malware scan; the firewall and its undo |
 | `sftp`, `deploy` | SFTP sign-ins; Git deploys, webhooks and rollback |
-| `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Game Route relay, with real traffic through it |
+| `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Riftline relay, with real traffic through it |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
 | `runtimes` | Node.js and Python apps |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
@@ -612,6 +612,8 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
+| v0.16.0 | 2026-11-30 | The relay becomes Riftline's, with its own app, site and one-line installers |
+| v0.15.0 | 2026-11-30 | A relay for lower ping in online games |
 | v0.14.0 | 2026-11-30 | Project OWN Desktop for Windows, and desktop mode |
 | v0.13.0 | 2026-11-30 | A spam filter (Rspamd) and webmail (Roundcube); a new website and README |
 | v0.12.0 | 2026-11-30 | cPanel imports bring email; a security fix for links in imported backups |
