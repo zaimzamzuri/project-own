@@ -395,7 +395,7 @@ func (s *Server) listPackages(r *http.Request, p *principal) (any, error) {
 	if usingAlt == nil {
 		usingAlt = map[string]string{}
 	}
-	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "usingAlt": usingAlt, "web": webServerOf(si), "webChoice": webChoiceReady, "memTotalMb": si.MemTotalMB,
+	return map[string]any{"packages": pkgs.All(), "installed": si.Packages, "partial": partial, "usingAlt": usingAlt, "web": webServerOf(si), "webChoice": webChoiceReady && si.WebBlocked == "", "webBlocked": si.WebBlocked, "memTotalMb": si.MemTotalMB,
 		"memAvailMb": si.MemAvailMB, "diskFreeMb": si.DiskFreeMB, "estimatedMb": used}, nil
 }
 

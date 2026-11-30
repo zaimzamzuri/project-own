@@ -274,6 +274,9 @@ func installPackagesFor(ctx context.Context, names []string, web string, log *lo
 		os.Remove(storeOwns) // Valkey is chosen now: it's no longer only the spam filter's
 	}
 	for _, s := range services {
+		if s == "lsws" {
+			s = olsUnit() // lshttpd on Ubuntu
+		}
 		if _, err := sysx.Run(ctx, time.Minute, nil, "systemctl", "enable", "--now", s); err != nil {
 			log.Printf("Couldn't start %s: %v", s, err)
 		}

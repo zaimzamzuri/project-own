@@ -49,8 +49,14 @@ func (s *Server) switchWebServer(r *http.Request, p *principal) (any, error) {
 	if !slices.Contains(ols.WebServers, a.To) {
 		return nil, errf(http.StatusBadRequest, "choose OpenLiteSpeed, Nginx or Apache")
 	}
-	if a.To == s.webServer() {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	si := s.sysInfo(ctx)
+	cancel()
+	if a.To == webServerOf(si) {
 		return nil, errf(http.StatusConflict, pkgs.Title(a.To)+" is already the web server")
+	}
+	if si.WebBlocked != "" && a.To != pkgs.OpenLiteSpeed {
+		return nil, errf(http.StatusConflict, si.WebBlocked)
 	}
 	j := s.startJob("Switching the web server to "+pkgs.Title(a.To), p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "web.switch", map[string]any{"to": a.To, "config": s.olsConfig(s.liveSites())})

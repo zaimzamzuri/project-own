@@ -23,7 +23,8 @@ type SystemInfo struct {
 	OS           string            `json:"os"`
 	Codename     string            `json:"codename"`
 	Supported    bool              `json:"supported"`
-	WebServer    string            `json:"webServer"` // openlitespeed, nginx or apache
+	WebServer    string            `json:"webServer"`            // openlitespeed, nginx or apache
+	WebBlocked   string            `json:"webBlocked,omitempty"` // why Nginx and Apache can't be chosen here
 	Arch         string            `json:"arch"`
 	CPUs         int               `json:"cpus"`
 	MemTotalMB   int               `json:"memTotalMb"`
@@ -86,6 +87,7 @@ func ReadSystemInfo(ctx context.Context) SystemInfo {
 	}
 	_, si.Supported = SupportedCodenames[si.Codename]
 	si.WebServer = activeWeb()
+	si.WebBlocked = webChoiceBlocked()
 	si.Hostname, _ = os.Hostname()
 	mem := meminfo()
 	si.MemTotalMB, si.MemAvailMB, si.SwapTotalMB = mem["MemTotal"]/1024, mem["MemAvailable"]/1024, mem["SwapTotal"]/1024

@@ -44,6 +44,17 @@ done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 check "OpenLiteSpeed is the web server to begin with" "c $P/api/packages | jq -e '.web == \"openlitespeed\"' >/dev/null"
 
+# Ubuntu 26.04: no Nginx or Apache yet (Ondřej Surý's PHP packages are signed
+# with a key it refuses). The panel doesn't offer them, and says why if asked.
+if [ "$(. /etc/os-release && echo "$VERSION_CODENAME")" = resolute ]; then
+  check "Ubuntu 26.04: the choice isn't offered, with the reason" "c $P/api/packages | jq -e '.webChoice == false and (.webBlocked | test(\"26.04\"))' >/dev/null"
+  R=$(post POST /api/webserver '{"to":"nginx"}')
+  check "and asking for Nginx is refused, nothing installed" "echo '$R' | jq -e '.error | test(\"isn.t available on Ubuntu 26.04\")' >/dev/null && ! dpkg -s nginx >/dev/null 2>&1"
+  check "OpenLiteSpeed still serves" "pgrep -f 'lshttpd - main' >/dev/null"
+  echo "== $pass passed, $fail failed"
+  exit 0
+fi
+
 # a PHP site, a static site, and a forward to an app on this server
 R=$(post POST /api/sites '{"domain":"php.web.test","kind":"php","phpVersion":"8.4"}'); PHPS=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
 R=$(post POST /api/sites '{"domain":"static.web.test","kind":"static"}'); STAT=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null

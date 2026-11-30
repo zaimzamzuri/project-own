@@ -10,6 +10,7 @@ package helper
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -43,7 +44,28 @@ func webUnit(web string) string {
 	case pkgs.Apache:
 		return "apache2"
 	}
+	return olsUnit()
+}
+
+// olsUnit is OpenLiteSpeed's own systemd service: lshttpd where LiteSpeed's
+// package installs one (Ubuntu; lsws is only an alias there, which systemd
+// starts but won't enable), and lsws, made from its init script, on Debian.
+func olsUnit() string {
+	for _, d := range []string{"/etc/systemd/system", "/lib/systemd/system", "/usr/lib/systemd/system"} {
+		if fi, err := os.Lstat(filepath.Join(d, "lshttpd.service")); err == nil && fi.Mode().IsRegular() {
+			return "lshttpd"
+		}
+	}
 	return "lsws"
+}
+
+// webChoiceBlocked says why Nginx and Apache can't be chosen on this
+// system, or "" when they can.
+func webChoiceBlocked() string {
+	if OSRelease()["VERSION_CODENAME"] == "resolute" {
+		return "Nginx and Apache aren't available on Ubuntu 26.04 yet: the PHP they use comes from Ondřej Surý's packages, which are signed with a key Ubuntu 26.04 no longer accepts. OpenLiteSpeed works as usual"
+	}
+	return ""
 }
 
 // phpCLI is the command-line PHP for a version, for the web server in use.
@@ -324,6 +346,9 @@ func switchWeb(ctx context.Context, to string, c ols.Config, log *logBuf) error 
 	from := activeWeb()
 	if to == from {
 		return applyWeb(ctx, c, log)
+	}
+	if why := webChoiceBlocked(); why != "" && to != pkgs.OpenLiteSpeed {
+		return errors.New(why)
 	}
 	// PHP for every version a site uses, built for the new server.
 	names := []string{to}

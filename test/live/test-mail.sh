@@ -117,6 +117,8 @@ check "and reads fine" "curl -sk 'imaps://$IP/INBOX' -u 'bob@$D:$BPW' -X 'STATUS
 echo "-- password guessing"
 command -v fail2ban-client >/dev/null || job "$(post POST /api/packages/install '{"names":["fail2ban"]}' | jq -r .job)" >/dev/null
 if command -v fail2ban-client >/dev/null && systemctl is-active -q fail2ban; then
+  # (fail2ban restarts as mail's settings change: give it a moment to answer)
+  for _ in $(seq 1 20); do fail2ban-client status 2>/dev/null | grep -q own-mail-read && break; sleep 1; done
   check "fail2ban watches mail sign-ins" "fail2ban-client status | grep -q 'own-mail-send' && fail2ban-client status | grep -q 'own-mail-read'"
   # The guesses come from the server's own address, which fail2ban never
   # bans unless told to for now.
