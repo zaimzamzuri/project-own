@@ -166,6 +166,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 			}
 		}
 	}
+	if s.cfg.Desktop {
+		noTOTP = nil // only this PC can reach the panel
+	}
 	for _, u := range noTOTP {
 		add(Check{ID: "totp-" + u, Level: "bad", Title: u + " has no two-factor sign-in",
 			Fix: "Owners and admins must turn on two-factor sign-in; they're asked to at their next sign-in."})
@@ -203,11 +206,17 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	resolver := &net.Resolver{}
 	var waiting []string // sites whose domain doesn't point anywhere yet
 	for _, site := range sites {
-		lctx, lcancel := context.WithTimeout(ctx, 5*time.Second)
-		addrs, err := resolver.LookupHost(lctx, site.Domain)
-		lcancel()
+		local := isLocalOnly(site.Domain) // NAME.localhost: only on this computer, no DNS
+		var addrs []string
+		var err error
+		if !local {
+			lctx, lcancel := context.WithTimeout(ctx, 5*time.Second)
+			addrs, err = resolver.LookupHost(lctx, site.Domain)
+			lcancel()
+		}
 		pointsHere := false
 		switch {
+		case local:
 		case err != nil || len(addrs) == 0:
 			waiting = append(waiting, site.Domain)
 		default:

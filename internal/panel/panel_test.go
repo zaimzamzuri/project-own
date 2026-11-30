@@ -1825,6 +1825,9 @@ func TestDesktop(t *testing.T) {
 	if _, out := link(`{}`); out["created"] != false {
 		t.Fatal("a second link made a second owner")
 	}
+	if checks := c.must("GET", "/api/doctor", nil, 200); strings.Contains(fmt.Sprint(checks), "two-factor") {
+		t.Fatal("Doctor asks for two-factor sign-in on a desktop")
+	}
 
 	// On a server, none of it exists.
 	_, _, _, owner := setup(t)

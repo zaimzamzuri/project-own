@@ -38,6 +38,9 @@ func (s *Server) issueSSL(r *http.Request, p *principal) (any, error) {
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
 	}
+	if isLocalOnly(site.Domain) {
+		return nil, errf(http.StatusConflict, site.Domain+" only exists on this computer, so Let's Encrypt can't reach it. It keeps its self-signed certificate; share it with a share link or a tunnel instead.")
+	}
 	names := namesWithDNS(r.Context(), site)
 	if len(names) == 0 || names[0] != site.Domain {
 		return nil, errf(http.StatusConflict, site.Domain+" doesn't point anywhere yet. Add an A record for it with this server's public IP address, wait a few minutes, then try again.")
