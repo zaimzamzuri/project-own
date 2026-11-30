@@ -2,6 +2,15 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.15.0 (2026-11-30)
+
+**Added**
+- **Game Route relay**, in the app catalogue under Games: lower, steadier ping in online games. Game Route, a Windows app, sends a game's traffic through a relay you run, on a better path than your internet provider's; this is that relay, on your own server. Install it with no settings and no licence to accept. The panel opens UDP port 29870 (or the next free one, for a second relay) and shows a **relay code**, `gr1:` with the server's address, the port and a random key, to paste into Game Route's Add relay. **Relay code** on the Apps page shows it again, for a friend; the key is read back from the root-only file on the server, never kept in the panel's data.
+  - It carries game packets only: apps must send its key, each session goes to one game server, private addresses (the server itself included) and ports below 1024 are refused, and each session is held to 1,500 packets and 1 MB a second. It can echo probes and ping a game server's address, so Game Route can pick the fastest path.
+  - It's one small standard-library Python program ([gameroute/relay.py](gameroute/relay.py)), run from the official Python image as `nobody` with every privilege dropped, in about 14 MB of memory, with Docker's log for it capped. It runs without Project OWN too; [gameroute](gameroute) explains how, and documents the protocol.
+  - It isn't offered on Project OWN Desktop: a relay on the player's own PC can't give the game a better path.
+- Game servers can come with no licence to accept; the install dialog asks only when there is one.
+
 ## v0.14.0 (2026-11-30)
 
 **Added**
