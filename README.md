@@ -175,7 +175,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>Apps</b>: 13 popular open-source apps in one click, each at its own address with HTTPS</summary>
+<summary><b>Apps</b>: 14 popular open-source apps in one click, each at its own address with HTTPS</summary>
 
 <br>
 
@@ -194,6 +194,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 | Roundcube | Webmail for the mailboxes on this server | 768 MB | 50 MB | 1.1 GB |
 | Minecraft: Java Edition | A game server for PCs and Macs: Paper (plugins), Vanilla or Fabric (mods) | 2 GB | 1.2 GB set aside | 1.5 GB |
 | Minecraft: Bedrock Edition | A game server for phones, tablets, Windows and consoles | 1 GB | 350 MB | 0.4 GB |
+| Game Route relay | Lower ping in online games, with the Game Route app for Windows | 512 MB | 14 MB | 0.1 GB |
 
 Memory was measured about a minute after each app's first start, with nothing in it yet; apps use more while busy.
 
@@ -209,7 +210,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 </details>
 
 <details>
-<summary><b>Game servers</b>: Minecraft for your friends, with a console in the panel</summary>
+<summary><b>Game servers</b>: Minecraft for your friends, and a Game Route relay for lower ping</summary>
 
 <br>
 
@@ -218,6 +219,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - You pick the game mode, difficulty, memory, server name, version and who may join (only invited players, by default). You accept Minecraft's EULA when installing.
 - **A console in the panel** takes commands such as `whitelist add`, `allowlist add` and `op`.
 - Backed up daily by default; a Java server keeps running during its backup with saving paused, so nobody is disconnected.
+- **Game Route relay**: lower, steadier ping in online games. Game Route, a Windows app, sends a game's traffic through your server on a better path than your internet provider's. Install the relay with no settings and no licence; the panel opens UDP port 29870 and shows a **relay code** (`gr1:` with the server's address, port and key) to paste into Game Route, and shows it again from the Apps page when a friend needs it. It carries game packets only: a key is required, private addresses and ports below 1024 are refused, and each session is rate-limited. It runs as `nobody` with no privileges, in about 14 MB of memory, so it fits the smallest server. How it works, the protocol, and running it without Project OWN: [gameroute](gameroute).
 
 </details>
 
@@ -441,7 +443,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | Node.js and Python apps | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Game Route relay's code again; `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
@@ -588,7 +590,7 @@ Live tests on a real server, before every release, on each of the four systems:
 | `helpers` | Sites, databases, backups and restores, straight through the helper |
 | `security`, `fw` | fail2ban, the check-up, the malware scan; the firewall and its undo |
 | `sftp`, `deploy` | SFTP sign-ins; Git deploys, webhooks and rollback |
-| `apps`, `appbackup`, `games` | App installs, updates and backups; Minecraft servers |
+| `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Game Route relay, with real traffic through it |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
 | `runtimes` | Node.js and Python apps |
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
