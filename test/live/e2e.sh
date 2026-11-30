@@ -68,6 +68,20 @@ chown -R "own_$SID":nogroup $W/.env $W/.git $W/.well-known
 check "hidden files (.env, .git) are never served" "! curl -s -H 'Host: blog.example.test' http://127.0.0.1/.env | grep -q never-served && ! curl -s -H 'Host: blog.example.test' http://127.0.0.1/.git/config | grep -q never-served"
 check "but /.well-known/ is" "curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/.well-known/security.txt | grep -q own-test"
 rm -rf $W/.env $W/.git $W/.well-known
+# a new .htaccess rule (as a WordPress plugin or an SFTP upload adds one) works
+# with nothing done in the panel: OpenLiteSpeed is restarted gently when one
+# changes, Apache reads them anyway, Nginx never does
+if [ "$(cat /etc/own/webserver 2>/dev/null || echo openlitespeed)" != nginx ]; then
+  printf 'RewriteEngine On\nRewriteRule ^own-htaccess-check$ hi.php [L]\n' > $W/.htaccess
+  chown "own_$SID":nogroup $W/.htaccess
+  HT=0
+  for _ in $(seq 1 50); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: blog.example.test' http://127.0.0.1/own-htaccess-check)" = 200 ] && { HT=1; break; }
+    sleep 1
+  done
+  check "a new .htaccess rule works within a minute, with nothing done in the panel" "[ $HT = 1 ]"
+  rm -f $W/.htaccess
+fi
 # OpenLiteSpeed brings a basic PHP of its own (8.3 on Debian 13); it shows as "basic".
 BASIC=$(c $P/api/packages | jq -r '.partial | keys[]' | sed -n 's/^php//p' | head -1)
 hi() { curl -fsS -H 'Host: blog.example.test' http://127.0.0.1/hi.php; }

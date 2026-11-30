@@ -127,6 +127,7 @@ func Serve(ctx context.Context, panelUser string) error {
 		return err
 	}
 	go func() { <-ctx.Done(); ln.Close() }()
+	go watchHtaccess(ctx)
 	for {
 		c, err := ln.Accept()
 		if err != nil {
