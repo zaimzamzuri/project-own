@@ -89,3 +89,36 @@ func TestRenderProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkersAndRuntimes(t *testing.T) {
+	bot := Site{ID: "abcdef123456", Domain: "mybot.worker", Kind: "bun", Runtime: "bun@1", ProxyPort: 30001, SysUser: "own_abcdef123456", Worker: true}
+	web := Site{ID: "bcdefa123456", Domain: "api.example.com", Kind: "node", Runtime: "node@22", ProxyPort: 30002, SysUser: "own_bcdefa123456"}
+	for _, s := range []Site{bot, web} {
+		if err := s.Validate(); err != nil {
+			t.Fatalf("%s: %v", s.Domain, err)
+		}
+	}
+	files, err := Render(Config{ServerName: "test", Sites: []Site{bot, web}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := ""
+	for _, b := range files {
+		all += string(b)
+	}
+	if strings.Contains(all, "mybot") || !strings.Contains(all, "api.example.com") {
+		t.Error("a worker must have no website, and an app site must")
+	}
+	if bot.Forwards() || !web.Forwards() {
+		t.Error("Forwards")
+	}
+	for _, bad := range []Site{
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456", Worker: true},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "php", PHPVersion: "8.4", SysUser: "own_abcdef123456", Runtime: "node@22"},
+		{ID: "abcdef123456", Domain: "x.example.com", Kind: "node", Runtime: "node@1", ProxyPort: 30001, SysUser: "own_abcdef123456"},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v was accepted", bad)
+		}
+	}
+}

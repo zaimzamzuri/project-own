@@ -174,7 +174,7 @@ func sitePath(s ols.Site) string {
 	if s.Kind == "php" && s.PHPVersion != "" {
 		p = filepath.Dir(ols.PHPBinary(s.PHPVersion)) + ":" + p
 	}
-	if s.Kind == "python" {
+	if s.RunsApp() {
 		p = runtimePATH(s)
 	}
 	return p

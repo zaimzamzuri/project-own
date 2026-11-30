@@ -17,6 +17,7 @@ import (
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/ols"
+	"github.com/projectownhq/own/internal/runtimes"
 	"github.com/projectownhq/own/internal/store"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -35,8 +36,10 @@ type kitSite struct {
 	Key        string   `json:"key"`
 	// Node.js and Python sites: how the app starts, and its settings (which
 	// live outside the site's folder, so they're not in its backups).
-	Start string            `json:"start,omitempty"`
-	Env   map[string]string `json:"env,omitempty"`
+	Start   string            `json:"start,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	Runtime string            `json:"runtime,omitempty"` // its runtime version, such as node@22
+	Worker  bool              `json:"worker,omitempty"`  // no website
 }
 
 // recoveryKit is the file the owner keeps somewhere safe, off the server.
@@ -267,7 +270,8 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 			if site.DeletedAt != nil || site.AppID != "" || key == "" {
 				continue
 			}
-			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start}
+			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start,
+				Runtime: site.Runtime, Worker: site.Worker}
 			for _, d := range st.Databases {
 				if d.SiteID == site.ID {
 					ks.Databases = append(ks.Databases, d.Name)
@@ -449,12 +453,16 @@ func checkKitSite(ks kitSite) error {
 			return err
 		}
 	case "static":
-	case "node", "python":
+	default:
+		if _, ok := runtimes.KindOf(ks.Kind); !ok {
+			return fmt.Errorf("sites of kind %q can't be brought back this way", ks.Kind)
+		}
 		if err := helper.CheckStart(ks.Start); err != nil {
 			return err
 		}
-	default:
-		return fmt.Errorf("sites of kind %q can't be brought back this way", ks.Kind)
+		if _, _, err := runtimes.Parse(ks.Kind, ks.Runtime); err != nil {
+			return err
+		}
 	}
 	for _, d := range ks.Databases {
 		if err := validate.DBName(d); err != nil {
@@ -483,9 +491,9 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	if len(ks.Databases) > 0 && !si.Packages["mariadb"] {
 		need = append(need, "mariadb")
 	}
-	runtimePkg := map[string]string{"node": "nodejs", "python": "python"}[ks.Kind]
-	if runtimePkg != "" && !si.Packages[runtimePkg] {
-		need = append(need, runtimePkg)
+	kind, runsApp := runtimes.KindOf(ks.Kind)
+	if runsApp && ks.Runtime == "" && kind.Package != "" && !si.Packages[kind.Package] {
+		need = append(need, kind.Package)
 	}
 	if len(need) > 0 {
 		j.logf("Installing what it needs: %s", titles(need))
@@ -496,8 +504,9 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	}
 	site := &store.Site{ID: ks.ID, Domain: strings.ToLower(ks.Domain), Aliases: ks.Aliases, Kind: ks.Kind, PHPVersion: ks.PHPVersion,
 		SysUser: ols.SysUser(ks.ID), Root: ols.Site{Domain: ks.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
-	if runtimePkg != "" {
-		// A Node.js or Python app gets a free port here; the old one may be taken.
+	if runsApp {
+		site.Runtime, site.Worker = ks.Runtime, ks.Worker
+		// An app gets a free port here; the old one may be taken.
 		port, release, err := s.reservePort(site.Domain, 30000, 40000)
 		if err != nil {
 			return nil, err

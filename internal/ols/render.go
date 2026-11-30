@@ -11,6 +11,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/projectownhq/own/internal/runtimes"
 	"github.com/projectownhq/own/internal/validate"
 )
 
@@ -29,12 +30,19 @@ type Site struct {
 	ID      string   `json:"id"`
 	Domain  string   `json:"domain"`
 	Aliases []string `json:"aliases,omitempty"`
-	// Kind is php, static, proxy (an app on this server that you run), or
-	// node or python (an app Project OWN runs for you).
+	// Kind is php, static, proxy (an app on this server that you run), or a
+	// kind of app Project OWN runs for you (node, python, bun, deno, go,
+	// java or command: see package runtimes).
 	Kind       string `json:"kind"`
 	PHPVersion string `json:"phpVersion,omitempty"`
-	ProxyPort  int    `json:"proxyPort,omitempty"` // proxy, node, python: the app's port on 127.0.0.1
+	ProxyPort  int    `json:"proxyPort,omitempty"` // proxy and apps: the app's port on 127.0.0.1
 	SysUser    string `json:"sysUser"`
+	// Runtime is an app's runtime version, such as node@22; empty runs it on
+	// the server's own Node.js or Python package (or, for command, nothing).
+	Runtime string `json:"runtime,omitempty"`
+	// Worker is an app with no website, such as a Discord bot: it runs, but
+	// the web server doesn't serve it.
+	Worker bool `json:"worker,omitempty"`
 }
 
 // Root is the site's directory; DocRoot is what the web serves.
@@ -42,10 +50,10 @@ func (s Site) Root() string    { return filepath.Join(SitesRoot, s.Domain) }
 func (s Site) DocRoot() string { return filepath.Join(s.Root(), "public") }
 
 // Forwards says whether the site hands its visitors to an app on a port.
-func (s Site) Forwards() bool { return s.Kind == "proxy" || s.RunsApp() }
+func (s Site) Forwards() bool { return (s.Kind == "proxy" || s.RunsApp()) && !s.Worker }
 
 // RunsApp says whether Project OWN runs the site's app (Node.js or Python).
-func (s Site) RunsApp() bool { return s.Kind == "node" || s.Kind == "python" }
+func (s Site) RunsApp() bool { _, ok := runtimes.KindOf(s.Kind); return ok }
 
 // Validate checks every field that ends up in a config file.
 func (s Site) Validate() error {
@@ -63,9 +71,23 @@ func (s Site) Validate() error {
 	if s.SysUser != SysUser(s.ID) {
 		return fmt.Errorf("unexpected system user %q", s.SysUser)
 	}
+	if s.Worker && !s.RunsApp() {
+		return fmt.Errorf("only an app Project OWN runs can be a worker")
+	}
+	if s.RunsApp() {
+		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
+			return fmt.Errorf("the app's port must be between 1024 and 65535, not %d", s.ProxyPort)
+		}
+		if _, _, err := runtimes.Parse(s.Kind, s.Runtime); err != nil {
+			return err
+		}
+		return nil
+	} else if s.Runtime != "" {
+		return fmt.Errorf("only an app has a runtime")
+	}
 	switch s.Kind {
 	case "static":
-	case "proxy", "node", "python":
+	case "proxy":
 		if s.ProxyPort < 1024 || s.ProxyPort > 65535 {
 			return fmt.Errorf("the app's port must be between 1024 and 65535, not %d", s.ProxyPort)
 		}
@@ -114,6 +136,14 @@ func Render(c Config) (map[string][]byte, error) {
 			seen[d] = s.Domain
 		}
 	}
+	// Workers have no website: they run, but the web server leaves them out.
+	web := sites[:0:0]
+	for _, s := range sites {
+		if !s.Worker {
+			web = append(web, s)
+		}
+	}
+	sites = web
 	if strings.ContainsAny(c.ServerName, " \t\n{}") {
 		return nil, fmt.Errorf("bad server name %q", c.ServerName)
 	}

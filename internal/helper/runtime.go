@@ -44,13 +44,25 @@ type AppState struct {
 	Restarts  int       `json:"restarts"`
 }
 
-func unitName(id string) string     { return "own-app-" + id + ".service" }
-func unitPath(id string) string     { return filepath.Join(unitDir, unitName(id)) }
-func startPath(id string) string    { return filepath.Join(appStartDir, id+".sh") }
-func envPath(id string) string      { return filepath.Join(appEnvDir, id+".env") }
-func venvDir(s ols.Site) string     { return filepath.Join(s.Root(), "venv") }
-func appHasUnit(id string) bool     { return fileExists(unitPath(id)) }
-func runtimePATH(s ols.Site) string { return venvDir(s) + "/bin:/usr/local/bin:/usr/bin:/bin" }
+func unitName(id string) string  { return "own-app-" + id + ".service" }
+func unitPath(id string) string  { return filepath.Join(unitDir, unitName(id)) }
+func startPath(id string) string { return filepath.Join(appStartDir, id+".sh") }
+func envPath(id string) string   { return filepath.Join(appEnvDir, id+".env") }
+func venvDir(s ols.Site) string  { return filepath.Join(s.Root(), "venv") }
+func appHasUnit(id string) bool  { return fileExists(unitPath(id)) }
+
+// runtimePATH puts a Python site's environment, then the site's runtime
+// version, before the server's own programs.
+func runtimePATH(s ols.Site) string {
+	p := "/usr/local/bin:/usr/bin:/bin"
+	if b, ok := siteRuntime(s); ok {
+		p = b.BinDir() + ":" + p
+	}
+	if s.Kind == "python" {
+		p = venvDir(s) + "/bin:" + p
+	}
+	return p
+}
 
 // CheckStart checks a start command. It runs as the site's own user, which
 // a site's managers can already do with build commands; it just mustn't
@@ -85,6 +97,7 @@ Environment=HOST=127.0.0.1
 Environment=HOME=%[5]s
 Environment=PATH=%[6]s
 Environment=NODE_ENV=production
+Environment=GOTOOLCHAIN=local
 EnvironmentFile=-%[7]s
 ExecStart=/bin/bash %[8]s
 Restart=always
@@ -228,7 +241,7 @@ func checkAppSite(s ols.Site) error {
 		return err
 	}
 	if !s.RunsApp() {
-		return errors.New("this site doesn't run a Node.js or Python app")
+		return errors.New("this site doesn't run an app")
 	}
 	return nil
 }
@@ -254,19 +267,37 @@ func runtimeApply(ctx context.Context, s ols.Site, start string, log *logBuf) er
 	if err := CheckStart(start); err != nil {
 		return err
 	}
-	switch s.Kind {
-	case "node":
-		if !fileExists("/usr/bin/node") {
-			return errors.New("Node.js isn't installed; install it from Packages first")
+	build, own := siteRuntime(s)
+	if own {
+		if err := ensureRuntime(ctx, build, log); err != nil {
+			return err
 		}
-	case "python":
-		if !fileExists("/usr/bin/python3") {
-			return errors.New("Python isn't installed; install it from Packages first")
+	}
+	switch {
+	case s.Kind == "node" && !own:
+		if !fileExists("/usr/bin/node") {
+			return errors.New("Node.js isn't installed; install it from Packages, or choose a Node.js version for the site")
+		}
+	case s.Kind == "python":
+		python := "/usr/bin/python3"
+		if own {
+			python = filepath.Join(build.BinDir(), "python3")
+		} else if !fileExists(python) {
+			return errors.New("Python isn't installed; install it from Packages, or choose a Python version for the site")
+		}
+		// A venv belongs to one Python: make it again when the version changes.
+		mark := filepath.Join(venvDir(s), ".own-python")
+		if b, _ := os.ReadFile(mark); fileExists(filepath.Join(venvDir(s), "bin", "python")) && strings.TrimSpace(string(b)) != python && len(b) > 0 {
+			log.Printf("The Python version changed: making the site's environment again (deploy again, or pip install, to put its packages back)")
+			os.RemoveAll(venvDir(s))
 		}
 		if !fileExists(filepath.Join(venvDir(s), "bin", "python")) {
 			log.Printf("Making the site's Python environment (venv)")
-			if r, err := asSite(ctx, s, 5*time.Minute, s.Root(), nil, "/usr/bin/python3", "-m", "venv", venvDir(s)); err != nil {
+			if r, err := asSite(ctx, s, 5*time.Minute, s.Root(), nil, python, "-m", "venv", venvDir(s)); err != nil {
 				return fmt.Errorf("couldn't make the Python environment: %s", sysx.Tail(r.Output, 3))
+			}
+			if r, err := asSite(ctx, s, time.Minute, s.Root(), nil, "/bin/sh", "-c", "printf '%s\n' \"$1\" > \"$2\"", "sh", python, mark); err != nil {
+				log.Printf("(couldn't note the venv's Python: %s)", sysx.Tail(r.Output, 1))
 			}
 		}
 	}

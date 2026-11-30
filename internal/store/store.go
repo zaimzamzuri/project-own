@@ -79,8 +79,10 @@ type Site struct {
 	Aliases    []string   `json:"aliases,omitempty"`
 	Kind       string     `json:"kind"` // php, static, or proxy (an app)
 	ProxyPort  int        `json:"proxyPort,omitempty"`
-	Start      string     `json:"start,omitempty"` // node, python: the command that starts the app
-	AppID      string     `json:"appId,omitempty"` // the app this site belongs to
+	Start      string     `json:"start,omitempty"`   // apps: the command that starts the app
+	Runtime    string     `json:"runtime,omitempty"` // apps: the runtime version, such as node@22 ("" is the server's own package)
+	Worker     bool       `json:"worker,omitempty"`  // apps: no website (a bot or worker)
+	AppID      string     `json:"appId,omitempty"`   // the app this site belongs to
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`

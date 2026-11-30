@@ -38,6 +38,9 @@ const desktopLinkLife = 2 * time.Minute
 // isLocalOnly says whether a domain only exists on this machine: browsers
 // send every NAME.localhost to the computer they run on.
 func isLocalOnly(domain string) bool {
+	if strings.HasSuffix(domain, ".worker") {
+		return true // a worker has no website
+	}
 	return domain == "localhost" || strings.HasSuffix(domain, ".localhost")
 }
 

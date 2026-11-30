@@ -1,6 +1,9 @@
 package helper
 
 import (
+	"archive/zip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -65,5 +68,37 @@ func TestAppEnv(t *testing.T) {
 		if _, err := formatAppEnv(bad); err == nil {
 			t.Errorf("accepted %v", bad)
 		}
+	}
+}
+
+func TestUnzip(t *testing.T) {
+	dir := t.TempDir()
+	zpath := filepath.Join(dir, "a.zip")
+	f, _ := os.Create(zpath)
+	z := zip.NewWriter(f)
+	for name, body := range map[string]string{"bun-linux-x64/bun": "#!bin", "bun-linux-x64/README.md": "hi"} {
+		w, _ := z.Create(name)
+		w.Write([]byte(body))
+	}
+	z.Close()
+	f.Close()
+	out := filepath.Join(dir, "out")
+	os.MkdirAll(out, 0o755)
+	if err := unzip(zpath, out, 1); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(filepath.Join(out, "bun")); err != nil || st.Mode()&0o111 == 0 {
+		t.Errorf("bun = %v, %v (it must be runnable)", st, err)
+	}
+	// a name that climbs out of the folder is refused
+	evil := filepath.Join(dir, "evil.zip")
+	f, _ = os.Create(evil)
+	z = zip.NewWriter(f)
+	w, _ := z.Create("x/../../escaped")
+	w.Write([]byte("no"))
+	z.Close()
+	f.Close()
+	if err := unzip(evil, out, 0); err == nil {
+		t.Error("a zip slip was unpacked")
 	}
 }

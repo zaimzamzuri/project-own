@@ -14,6 +14,7 @@ import (
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/pkgs"
+	"github.com/projectownhq/own/internal/runtimes"
 	"github.com/projectownhq/own/internal/store"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -21,7 +22,8 @@ import (
 func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
 
 func toOLS(s *store.Site) ols.Site {
-	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser}
+	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser,
+		Runtime: s.Runtime, Worker: s.Worker}
 }
 
 // olsConfig is the whole web server setup for the given live sites.
@@ -143,6 +145,8 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		PHPVersion string   `json:"phpVersion"`
 		ProxyPort  int      `json:"proxyPort"`
 		Start      string   `json:"start"`
+		Runtime    string   `json:"runtime"` // apps: such as node@22; "" is the server's own package
+		Worker     bool     `json:"worker"`  // apps: no website, such as a Discord bot
 		Database   bool     `json:"database"`
 		WWW        bool     `json:"www"`
 	}
@@ -152,6 +156,11 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	a.Domain = trimLower(a.Domain)
 	a.Domain = strings.TrimPrefix(strings.TrimPrefix(a.Domain, "https://"), "http://")
 	a.Domain = strings.TrimSuffix(a.Domain, "/")
+	if a.Worker {
+		// A worker has no website, only a name, kept apart from real domains.
+		a.Domain = strings.TrimSuffix(a.Domain, ".worker") + ".worker"
+		a.Aliases, a.WWW = nil, false
+	}
 	if err := validate.Domain(a.Domain); err != nil {
 		return nil, err
 	}
@@ -167,10 +176,24 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	if a.Kind == "" {
 		a.Kind = "php"
 	}
-	switch a.Kind {
-	case "php", "static", "proxy", "node", "python":
+	kind, runsApp := runtimes.KindOf(a.Kind)
+	switch {
+	case a.Kind == "php", a.Kind == "static", a.Kind == "proxy", runsApp:
 	default:
-		return nil, errf(http.StatusBadRequest, "choose a PHP, static, Node.js or Python site, or an app you run yourself")
+		return nil, errf(http.StatusBadRequest, "choose a PHP or static site, an app (Node.js, Python, Bun, Deno, Go, Java or any command), or an app you run yourself")
+	}
+	if a.Worker && !runsApp {
+		return nil, errf(http.StatusBadRequest, "only an app that Project OWN runs can be a worker with no website")
+	}
+	if runsApp {
+		if a.Runtime == "" && !kind.System && a.Kind != "command" {
+			a.Runtime = a.Kind + "@" + runtimes.Lines(a.Kind)[0]
+		}
+		if _, _, err := runtimes.Parse(a.Kind, a.Runtime); err != nil {
+			return nil, errf(http.StatusBadRequest, err.Error())
+		}
+	} else {
+		a.Runtime, a.Worker = "", false
 	}
 	if a.Kind == "proxy" {
 		if a.ProxyPort < 1024 || a.ProxyPort > 65535 || a.ProxyPort == s.panelPort() || (a.ProxyPort >= 20000 && a.ProxyPort < 40000) {
@@ -179,11 +202,14 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	} else {
 		a.ProxyPort = 0
 	}
-	runtimePkg := map[string]string{"node": "nodejs", "python": "python"}[a.Kind]
-	if runtimePkg != "" {
+	runtimePkg := ""
+	if runsApp && a.Runtime == "" {
+		runtimePkg = kind.Package // the server's own Node.js or Python
+	}
+	if runsApp {
 		a.Start = strings.TrimSpace(a.Start)
 		if a.Start == "" {
-			a.Start = map[string]string{"node": "npm start", "python": "python app.py"}[a.Kind]
+			a.Start = kind.Start
 		}
 		if err := helper.CheckStart(a.Start); err != nil {
 			return nil, errf(http.StatusBadRequest, err.Error())
@@ -215,7 +241,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		return nil, errf(http.StatusConflict, clash)
 	}
 	release := func() {}
-	if runtimePkg != "" {
+	if runsApp {
 		port, rel, err := s.reservePort(a.Domain, 30000, 40000)
 		if err != nil {
 			return nil, err
@@ -224,6 +250,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	}
 	id := auth.RandomID()
 	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion, ProxyPort: a.ProxyPort, Start: a.Start,
+		Runtime: a.Runtime, Worker: a.Worker,
 		SysUser: ols.SysUser(id), Root: ols.Site{Domain: a.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
 	j := s.startJob("Add the site "+a.Domain, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
@@ -273,7 +300,11 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		s.audited(r, p, "site.create", a.Domain, err)
 		if err == nil {
 			s.refreshSecurity(ctx, nil)
-			j.logf("%s is ready. Point its DNS at this server, then it can get a free certificate.", a.Domain)
+			if site.Worker {
+				j.logf("%s is ready. Deploy it from Git or upload it, and it runs.", strings.TrimSuffix(a.Domain, ".worker"))
+			} else {
+				j.logf("%s is ready. Point its DNS at this server, then it can get a free certificate.", a.Domain)
+			}
 		}
 		return result, err
 	})

@@ -1399,6 +1399,47 @@ func TestRiftlineRelay(t *testing.T) {
 	owner.must("GET", "/api/apps/"+mcID+"/relay-code", nil, 400)
 }
 
+func TestRuntimesAndWorkers(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	kinds := owner.must("GET", "/api/runtimes", nil, 200)["kinds"].([]any)
+	if len(kinds) != 7 {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	// a Discord bot: Bun, no website
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "mybot", "kind": "bun", "worker": true}, 200)
+	waitJob(t, owner, out["job"].(string))
+	var bot store.Site
+	s.store.View(func(st *store.State) { bot = *st.SiteByID(out["siteId"].(string)) })
+	if bot.Domain != "mybot.worker" || !bot.Worker || !strings.HasPrefix(bot.Runtime, "bun@") || bot.Start != "bun run start" || bot.ProxyPort == 0 {
+		t.Fatalf("bot = %+v", bot)
+	}
+	if cfg := s.olsConfig(s.liveSites()); len(cfg.Sites) == 0 {
+		t.Error("no sites in the web server's config")
+	}
+	// a Node.js 22 site; then Node.js 24
+	out = owner.must("POST", "/api/sites", map[string]any{"domain": "api.example.com", "kind": "node", "runtime": "node@22"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	app := owner.must("GET", "/api/sites/"+id+"/app", nil, 200)
+	if app["runtime"] != "node@22" || len(app["lines"].([]any)) < 2 {
+		t.Errorf("app = %v", app)
+	}
+	up := owner.must("PUT", "/api/sites/"+id+"/app", map[string]any{"start": "npm start", "runtime": "node@24"}, 200)
+	waitJob(t, owner, up["job"].(string))
+	var site store.Site
+	s.store.View(func(st *store.State) { site = *st.SiteByID(id) })
+	if site.Runtime != "node@24" || !fh.saw("runtime.apply") {
+		t.Errorf("site = %+v", site)
+	}
+	owner.must("PUT", "/api/sites/"+id+"/app", map[string]any{"start": "npm start", "runtime": "python@3.13"}, 400)
+	owner.must("POST", "/api/sites", map[string]any{"domain": "x.example.com", "kind": "php", "worker": true}, 400)
+	owner.must("POST", "/api/sites", map[string]any{"domain": "y.example.com", "kind": "node", "runtime": "node@1"}, 400)
+	// workers never get DNS or certificate nags
+	if !isLocalOnly("mybot.worker") {
+		t.Error("a worker counts as having a website")
+	}
+}
+
 func TestRelayCodeHost(t *testing.T) {
 	for host, want := range map[string]string{"203.0.113.7:8443": "203.0.113.7", "panel.example.com": "panel.example.com", "[2001:db8::1]:8443": "2001:db8::1"} {
 		r := httptest.NewRequest("GET", "/", nil)
