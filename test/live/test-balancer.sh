@@ -44,16 +44,20 @@ start(){ setsid $PHP -S 127.0.0.1:$1 -t $B/$2 > $B/log-$1 2>&1 & echo $!; }
 P1=$(start 18201 same); P2=$(start 18202 same); P3=$(start 18203 other)
 sleep 1
 hits(){ grep -c ' GET /' $B/log-$1 2>/dev/null || echo 0; }
+# Answers hold apostrophes ("isn't"), which can't go inside the checks' quotes:
+# keep(R) puts one in a file the checks read.
+RJ=/tmp/own-lb-answer.json
+keep(){ printf '%s' "$1" > $RJ; }
 
 echo "-- testing backends before use"
 R=$(post POST /api/balancers/probe '{"backends":[{"address":"127.0.0.1:18201"},{"address":"127.0.0.1:18202"}],"healthPath":"/","domain":"lb.own.test"}')
-check "two good backends are ready, serving the same page" "echo '$R' | jq -e '.ready and .same and (.probes | length == 2) and (.probes[0].millis > 0)' >/dev/null"
+keep "$R"; check "two good backends are ready, serving the same page" "jq -e '.ready and .same and (.probes | length == 2) and (.probes[0].millis > 0)' $RJ >/dev/null"
 R=$(post POST /api/balancers/probe '{"backends":[{"address":"127.0.0.1:18201"},{"address":"127.0.0.1:18299"}],"healthPath":"/"}')
-check "a dead one isn't, and says what to do ($(echo "$R" | jq -r '.probes[1].problem'))" "echo '$R' | jq -e '(.ready | not) and (.probes[1].problem | test(\"Nothing is listening\")) and (.probes[1].advice | length > 20)' >/dev/null"
+keep "$R"; check "a dead one isn't, and says what to do ($(jq -r '.probes[1].problem' $RJ))" "jq -e '(.ready | not) and (.probes[1].problem | test(\"Nothing is listening\")) and (.probes[1].advice | length > 20)' $RJ >/dev/null"
 R=$(post POST /api/balancers/probe '{"backends":[{"address":"127.0.0.1:18201"},{"address":"127.0.0.1:18203"}],"healthPath":"/"}')
-check "a different app is noticed, and its sessions" "echo '$R' | jq -e '(.same | not) and (.sessions | index(\"PHPSESSID\")) != null' >/dev/null"
+keep "$R"; check "a different app is noticed, and its sessions" "jq -e '(.same | not) and (.sessions | index(\"PHPSESSID\")) != null' $RJ >/dev/null"
 R=$(post POST /api/balancers/probe '{"backends":[{"address":"127.0.0.1:8443"}],"healthPath":"/"}')
-check "the panel can't be a backend" "echo '$R' | jq -e '.error' >/dev/null"
+keep "$R"; check "the panel can't be a backend" "jq -e '.error' $RJ >/dev/null"
 
 echo "-- building it"
 R=$(post POST /api/sites '{"domain":"lb.own.test","kind":"balancer","backends":[{"address":"127.0.0.1:18201"},{"address":"127.0.0.1:18202"}],"healthPath":"/health.php"}')
@@ -63,18 +67,18 @@ V=/usr/local/lsws/conf/vhosts/$LB/vhconf.conf
 check "its web config balances over both" "grep -q 'workers                 proxy::own_${LB}_b0, proxy::own_${LB}_b1' $V"
 via(){ curl -sk --max-time 15 --resolve lb.own.test:443:127.0.0.1 -o /dev/null -w '%{http_code}\n' https://lb.own.test/; }
 : > $B/log-18201; : > $B/log-18202
-CODES=$(for i in $(seq 1 30); do via & done; wait)
+CODES=$(for _ in $(seq 1 30); do via & done; wait)
 check "30 visits at once all get a page" "[ \"\$(echo '$CODES' | grep -c '^200$')\" = 30 ]"
 check "and are shared between the backends ($(hits 18201) and $(hits 18202))" "[ \$(hits 18201) -gt 0 ] && [ \$(hits 18202) -gt 0 ]"
 R=$(post POST /api/sites/$LB/balancer/check '{}'); JB=$(echo "$R" | jq -r .job)
 job "$JB" >/dev/null
 RES=$(c "$P/api/jobs/$JB" | jq -c .result)
-check "the proof passes, failover drill included ($(echo "$RES" | jq '.steps | length') steps)" "echo '$RES' | jq -e '.ok and ([.steps[] | select(.title | test(\"the others carry\"))] | length == 2)' >/dev/null"
+keep "$RES"; check "the proof passes, failover drill included ($(jq '.steps | length' $RJ) steps)" "jq -e '.ok and ([.steps[] | select(.title | test(\"the others carry\"))] | length == 2)' $RJ >/dev/null"
 check "and puts every backend back" "grep -q 'workers                 proxy::own_${LB}_b0, proxy::own_${LB}_b1' $V"
 
 echo "-- a backend dies"
 kill $P1; sleep 1
-CODES=$(for i in $(seq 1 10); do via; done)
+CODES=$(for _ in $(seq 1 10); do via; done)
 check "visitors still get in" "[ \"\$(echo '$CODES' | grep -c '^200$')\" = 10 ]"
 c "$P/api/sites/$LB/balancer" >/dev/null
 check "its card says which one, and why" "c $P/api/sites/$LB/balancer | jq -e '.check.probes[0].ok == false and .check.probes[1].ok' >/dev/null"
