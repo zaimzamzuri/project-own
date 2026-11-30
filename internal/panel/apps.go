@@ -78,6 +78,9 @@ type installedApp struct {
 	Console bool   `json:"console,omitempty"`
 	// Relay is set for a Riftline relay, whose code can be shown again.
 	Relay bool `json:"relay,omitempty"`
+	// Ports are all a game's public ports; Game names a LinuxGSM game.
+	Ports []string `json:"ports,omitempty"`
+	Game  string   `json:"game,omitempty"`
 }
 
 func (s *Server) sysInfo(ctx context.Context) helper.SystemInfo {
@@ -142,6 +145,14 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 				Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
 			if site := st.SiteByID(x.SiteID); site != nil {
 				v.Domain, v.URL = site.Domain, "https://"+site.Domain
+			}
+			if x.Public != "" {
+				v.Ports = append([]string{x.Public}, x.MorePorts...)
+			}
+			if a.Game != nil && a.Game.Discover {
+				if name, _, ok := apps.LGSMGame(x.Options["game"]); ok {
+					v.Game, v.Title = name, name+" (LinuxGSM)"
+				}
 			}
 			installed = append(installed, v)
 		}
@@ -507,6 +518,12 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 				return nil
 			})
 			j.logf("%s now runs %s", app.Title, app.Version)
+			if app.Game != nil && app.Game.Discover {
+				// A newer game may use other ports.
+				if _, perr := s.discoverPorts(ctx, j, rec); perr == nil {
+					s.refreshFirewall(ctx, j)
+				}
+			}
 		}
 		s.audited(r, p, "app.update", what, err)
 		return nil, err

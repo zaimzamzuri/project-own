@@ -185,6 +185,7 @@ type App struct {
 	// Game servers: the public port the firewall opens ("25565/tcp"), the
 	// memory given to the game, and the choices made when installing.
 	Public    string            `json:"public,omitempty"`
+	MorePorts []string          `json:"morePorts,omitempty"` // a game's other ports, such as its query port
 	MemoryMB  int               `json:"memoryMb,omitempty"`
 	Options   map[string]string `json:"options,omitempty"`
 	SiteID    string            `json:"siteId"`

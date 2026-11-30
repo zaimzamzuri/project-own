@@ -91,6 +91,14 @@ type Game struct {
 	// RelayKey, for a Riftline relay, names the secret that is its key: the
 	// panel shows the relay code players paste into Riftline.
 	RelayKey string `json:"relayKey,omitempty"`
+	// Discover is set for games that use the server's own network and
+	// whose ports are only known once they run: the helper asks the game
+	// for them, and the firewall opens those.
+	Discover bool `json:"discover,omitempty"`
+	// ExecUser runs console commands as this user inside the container.
+	ExecUser string `json:"-"`
+	// StartMinutes is how long the first start may take (15 if unset).
+	StartMinutes int `json:"-"`
 }
 
 // Option is one choice when installing a game server.
@@ -99,7 +107,9 @@ type Option struct {
 	Label   string   `json:"label"`
 	Hint    string   `json:"hint,omitempty"`
 	Choices []string `json:"choices,omitempty"` // a fixed list, or free text matching pattern
-	Default string   `json:"default"`
+	// Labels names choices for people, such as "vh": "Valheim".
+	Labels  map[string]string `json:"labels,omitempty"`
+	Default string            `json:"default"`
 	pattern *regexp.Regexp
 }
 
@@ -164,7 +174,7 @@ func (a *App) Compose(in Install) ([]byte, error) {
 			return nil, fmt.Errorf("missing or bad secret %q", n)
 		}
 	}
-	t, err := template.New(a.Name).Option("missingkey=error").Parse(a.compose)
+	t, err := template.New(a.Name).Option("missingkey=error").Funcs(composeFuncs).Parse(a.compose)
 	if err != nil {
 		return nil, err
 	}

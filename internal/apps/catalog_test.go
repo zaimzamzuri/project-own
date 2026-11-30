@@ -1,6 +1,8 @@
 package apps
 
 import (
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -178,5 +180,79 @@ func TestRenamedApps(t *testing.T) {
 		if _, ok := catalog[old]; ok {
 			t.Errorf("%s is still in the catalogue under its old name", old)
 		}
+	}
+}
+
+func TestLinuxGSMGames(t *testing.T) {
+	a, err := Get("game-server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Game.Discover || a.Game.Port != 0 || len(lgsmGames) < 100 {
+		t.Fatalf("game = %+v, %d games", a.Game, len(lgsmGames))
+	}
+	digest := regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	for _, g := range lgsmGames {
+		opts, err := a.Game.CheckOptions(map[string]string{"game": g.Short})
+		if err != nil {
+			t.Fatalf("%s: %v", g.Short, err)
+		}
+		out, err := a.Compose(Install{ID: "abcdef123456", Data: "/srv/own/apps/abcdef123456", TZ: "UTC", Options: opts})
+		if err != nil {
+			t.Fatalf("%s: %v", g.Short, err)
+		}
+		y := string(out)
+		if !digest.MatchString(g.Digest) || !strings.Contains(y, "gameservermanagers/gameserver:"+g.Short+"@"+g.Digest+"\n") {
+			t.Errorf("%s: the image isn't pinned: %s", g.Short, y)
+		}
+		if a.Game.Options[0].Labels[g.Short] != g.Name || !strings.HasSuffix(g.Server, "server") {
+			t.Errorf("%s: name %q, server %q", g.Short, a.Game.Options[0].Labels[g.Short], g.Server)
+		}
+		if args := a.ConsoleArgs(opts); len(args) != 2 || args[0] != "./"+g.Server || args[1] != "send" {
+			t.Errorf("%s: console %v", g.Short, args)
+		}
+	}
+	// Only games that find their own ports share the server's network.
+	for _, x := range All() {
+		y := x.compose
+		if strings.Contains(y, "network_mode: host") != (x.Game != nil && x.Game.Discover) {
+			t.Errorf("%s: network_mode host only for games that find their own ports", x.Name)
+		}
+		if strings.Contains(y, "privileged") || strings.Contains(y, "/var/run/docker.sock") {
+			t.Errorf("%s asks for too much", x.Name)
+		}
+	}
+	if _, err := a.Game.CheckOptions(map[string]string{"game": "mc"}); err == nil {
+		t.Error("Minecraft through LinuxGSM (it has apps of its own)")
+	}
+	if _, err := a.Game.CheckOptions(map[string]string{"game": "vh; rm -rf /"}); err == nil {
+		t.Error("a game that isn't on the list")
+	}
+}
+
+func TestLGSMPorts(t *testing.T) {
+	b, err := os.ReadFile("testdata/lgsm-details-luanti.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LGSMPorts(string(b)); strings.Join(got, " ") != "30000/udp" {
+		t.Errorf("luanti ports = %v", got)
+	}
+	cs := `Ports
+================================================================================
+DESCRIPTION  PORT   PROTOCOL  LISTEN
+Game         27015  udp       1
+Game         27015  tcp       1
+Query        27015  udp       1
+SourceTV     27020  udp       0
+Client       27005  udp       0
+
+Status:	STARTED
+`
+	if got := LGSMPorts("Server IP: 0.0.0.0:27015\n" + cs); strings.Join(got, " ") != "27015/udp 27015/tcp 27020/udp 27005/udp" {
+		t.Errorf("cs2 ports = %v", got)
+	}
+	if LGSMPorts("no table here 27015 udp") != nil {
+		t.Error("ports without a table")
 	}
 }

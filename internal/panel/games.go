@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/projectownhq/own/internal/apps"
@@ -116,9 +118,26 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	} else {
 		memoryMB = 0
 	}
-	port, release, err := s.reserveGamePort(g)
-	if err != nil {
-		return nil, err
+	if g.Discover {
+		// Its ports are its own, so there's one of each game per server.
+		var dup bool
+		s.store.View(func(st *store.State) {
+			for _, a := range st.Apps {
+				if a.Name == app.Name && a.Options["game"] == opts["game"] {
+					dup = true
+				}
+			}
+		})
+		if dup {
+			name, _, _ := apps.LGSMGame(opts["game"])
+			return nil, errf(http.StatusConflict, name+" is already installed: a server can run one of each game, since each uses its own ports")
+		}
+	}
+	port, release, err := 0, func() {}, error(nil)
+	if !g.Discover {
+		if port, release, err = s.reserveGamePort(g); err != nil {
+			return nil, err
+		}
 	}
 	secrets := map[string]string{}
 	for _, n := range app.SecretNames() {
@@ -126,6 +145,9 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	}
 	appID := auth.RandomID()
 	public := strconv.Itoa(port) + "/" + g.Protocol
+	if g.Discover {
+		public = ""
+	}
 	host := requestHost(r)
 	j := s.startJob("Install "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
@@ -143,10 +165,22 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 			s.audited(r, p, "app.install", app.Name+" on port "+public, err)
 			return nil, err
 		}
-		j.logf("Opening port %s in the firewall", public)
+		var ports []string
+		if g.Discover {
+			if ports, err = s.discoverPorts(ctx, j, rec); err != nil {
+				j.logf("Removing what was set up, so nothing is left half-installed")
+				s.removeAppNow(ctx, j, appID, true)
+				s.audited(r, p, "app.install", app.Name+" "+opts["game"], err)
+				return nil, err
+			}
+			public = ports[0]
+		} else {
+			ports = []string{public}
+		}
+		j.logf("Opening %s in the firewall", strings.Join(ports, ", "))
 		s.refreshFirewall(ctx, j)
-		s.audited(r, p, "app.install", app.Name+" on port "+public, nil)
-		res := map[string]any{"appId": appID, "port": port, "public": public, "after": app.After, "login": []any{}}
+		s.audited(r, p, "app.install", app.Name+" on "+strings.Join(ports, ", "), nil)
+		res := map[string]any{"appId": appID, "port": port, "public": public, "ports": ports, "after": app.After, "login": []any{}}
 		if g.RelayKey != "" {
 			res["relayCode"], res["relayError"] = relayCode(host, port, secrets[g.RelayKey])
 		}
@@ -173,7 +207,7 @@ func (s *Server) gameCommand(r *http.Request, p *principal) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
-	resp, err := s.call(ctx, nil, "app.command", map[string]string{"id": rec.ID, "name": rec.Name, "command": a.Command})
+	resp, err := s.call(ctx, nil, "app.command", map[string]any{"id": rec.ID, "name": rec.Name, "options": rec.Options, "command": a.Command})
 	s.audited(r, p, "app.command", rec.Name+": "+a.Command, err)
 	if err != nil {
 		return nil, err
@@ -183,6 +217,42 @@ func (s *Server) gameCommand(r *http.Request, p *principal) (any, error) {
 	return out, nil
 }
 
+// discoverPorts asks a game that uses the server's own network which
+// ports it listens on, and keeps them for the firewall.
+func (s *Server) discoverPorts(ctx context.Context, j *Job, rec *store.App) ([]string, error) {
+	resp, err := s.call(ctx, j, "app.ports", map[string]any{"id": rec.ID, "name": rec.Name, "options": rec.Options})
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Ports []string `json:"ports"`
+	}
+	json.Unmarshal(resp.Result, &out)
+	var ports []string
+	for _, p := range out.Ports {
+		if gamePortRe.MatchString(p) {
+			ports = append(ports, p)
+		}
+	}
+	if len(ports) == 0 {
+		return nil, fmt.Errorf("the game didn't say which ports it uses")
+	}
+	s.store.Update(func(st *store.State) error {
+		for _, a := range st.Apps {
+			if a.ID == rec.ID {
+				a.Public, a.MorePorts = ports[0], ports[1:]
+			}
+		}
+		return nil
+	})
+	if j != nil {
+		j.logf("It uses %s", strings.Join(ports, ", "))
+	}
+	return ports, nil
+}
+
+var gamePortRe = regexp.MustCompile(`^([1-9][0-9]{1,4})/(tcp|udp)$`)
+
 // gamePorts are the public ports of installed game servers, for the
 // firewall.
 func gamePorts(st *store.State) []string {
@@ -190,6 +260,7 @@ func gamePorts(st *store.State) []string {
 	for _, a := range st.Apps {
 		if a.Public != "" {
 			out = append(out, a.Public)
+			out = append(out, a.MorePorts...)
 		}
 	}
 	return out

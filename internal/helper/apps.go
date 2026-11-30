@@ -54,8 +54,13 @@ func (a appArgs) check() (*apps.App, error) {
 	}
 	if g := app.Game; g != nil {
 		// The panel picks a game's port so no app or site already has it
-		// (Minecraft's own 25565 sits among the apps' ports).
-		if a.Port < 1024 || a.Port > 65535 {
+		// (Minecraft's own 25565 sits among the apps' ports). A game that uses
+		// the server's own network has none: its ports are asked for later.
+		if g.Discover {
+			if a.Port != 0 {
+				return nil, errors.New("this game picks its own ports")
+			}
+		} else if a.Port < 1024 || a.Port > 65535 {
 			return nil, errors.New("a game server's port must be 1024 to 65535")
 		}
 		if a.Domain != "" {
@@ -108,15 +113,28 @@ func init() {
 	})
 	register("app.command", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Command string `json:"command"`
+			ID      string            `json:"id"`
+			Name    string            `json:"name"`
+			Options map[string]string `json:"options"`
+			Command string            `json:"command"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		out, err := appCommand(ctx, a.ID, a.Name, a.Command)
+		out, err := appCommand(ctx, a.ID, a.Name, a.Options, a.Command)
 		return map[string]string{"output": out}, err
+	})
+	register("app.ports", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
+		var a struct {
+			ID      string            `json:"id"`
+			Name    string            `json:"name"`
+			Options map[string]string `json:"options"`
+		}
+		if err := decode(raw, &a); err != nil {
+			return nil, err
+		}
+		ports, err := appPorts(ctx, a.ID, a.Name, a.Options)
+		return map[string][]string{"ports": ports}, err
 	})
 	register("app.secret", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -387,12 +405,19 @@ func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error 
 // downloads the game and makes the world, which takes a few minutes.
 func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) error {
 	ready := "%s is ready for players"
-	if app.Game.RelayKey != "" {
+	minutes := app.Game.StartMinutes
+	if minutes == 0 {
+		minutes = 15
+	}
+	switch {
+	case app.Game.RelayKey != "":
 		ready = "%s is running"
-	} else {
+	case app.Game.Discover:
+		log.Printf("Downloading and installing the game: a few minutes for small games, up to an hour for big ones")
+	default:
 		log.Printf("Downloading the game and making the world (a few minutes the first time)")
 	}
-	deadline := time.Now().Add(15 * time.Minute)
+	deadline := time.Now().Add(time.Duration(minutes) * time.Minute)
 	for time.Now().Before(deadline) {
 		r, _ := compose(ctx, id, time.Minute, "ps", "--all", "--format", "json")
 		for _, c := range parseComposePS(r.Output) {
@@ -413,7 +438,7 @@ func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) err
 		case <-time.After(5 * time.Second):
 		}
 	}
-	return fmt.Errorf("%s started but wasn't ready within 15 minutes; its logs may say why", app.Title)
+	return fmt.Errorf("%s started but wasn't ready within %d minutes; its logs may say why", app.Title, minutes)
 }
 
 // gameCommandRe is what a console command may contain: printable text on
@@ -422,7 +447,7 @@ var gameCommandRe = regexp.MustCompile(`^[\x20-\x7e]{1,300}$`)
 
 // appCommand sends a command to a game server's console and returns what
 // it said.
-func appCommand(ctx context.Context, id, name, command string) (string, error) {
+func appCommand(ctx context.Context, id, name string, opts map[string]string, command string) (string, error) {
 	if err := validate.ID(id); err != nil {
 		return "", err
 	}
@@ -433,11 +458,18 @@ func appCommand(ctx context.Context, id, name, command string) (string, error) {
 	if app.Game == nil || len(app.Game.Console) == 0 {
 		return "", errors.New("this app has no console")
 	}
+	if opts, err = app.Game.CheckOptions(opts); err != nil {
+		return "", err
+	}
 	command = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(command), "/"))
 	if !gameCommandRe.MatchString(command) {
 		return "", errors.New("a command is one line of plain text, up to 300 characters")
 	}
-	args := append([]string{"exec", "-T", app.Game.Service}, app.Game.Console...)
+	args := []string{"exec", "-T"}
+	if app.Game.ExecUser != "" {
+		args = append(args, "--user", app.Game.ExecUser)
+	}
+	args = append(append(args, app.Game.Service), app.ConsoleArgs(opts)...)
 	r, err := compose(ctx, id, time.Minute, append(args, command)...)
 	if err != nil {
 		return "", fmt.Errorf("the server didn't take the command (is it running?): %s", sysx.Tail(r.Output, 2))
@@ -466,6 +498,69 @@ func appSecret(id, name, secret string) (string, error) {
 	}
 	return saved[secret], nil
 }
+
+// appPorts asks a game that uses the server's own network which ports it
+// listens on, so the firewall can open them.
+func appPorts(ctx context.Context, id, name string, opts map[string]string) ([]string, error) {
+	if err := validate.ID(id); err != nil {
+		return nil, err
+	}
+	app, err := apps.Get(name)
+	if err != nil {
+		return nil, err
+	}
+	if app.Game == nil || !app.Game.Discover {
+		return nil, errors.New("this app's ports are fixed")
+	}
+	if opts, err = app.Game.CheckOptions(opts); err != nil {
+		return nil, err
+	}
+	_, server, _ := apps.LGSMGame(opts["game"])
+	args := []string{"exec", "-T"}
+	if app.Game.ExecUser != "" {
+		args = append(args, "--user", app.Game.ExecUser)
+	}
+	// Docker's health check can pass while LinuxGSM is still starting the
+	// game, and after its first start LinuxGSM stops the game once to check
+	// for updates, then starts it again. So wait for the end of that (its
+	// "update will check every" line), then until it says the game runs.
+	deadline := time.Now().Add(10 * time.Minute)
+	for time.Now().Before(deadline) {
+		lr, _ := compose(ctx, id, time.Minute, "logs", "--no-color", app.Game.Service)
+		if strings.Contains(strings.ToLower(lr.Output), "update will check every") || strings.Contains(lr.Output, "UPDATE_CHECK") {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	var r sysx.Result
+	for {
+		r, err = compose(ctx, id, 2*time.Minute, append(args, app.Game.Service, "./"+server, "details")...)
+		if lgsmStarted.MatchString(ansiRe.ReplaceAllString(r.Output, "")) || time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(10 * time.Second):
+		}
+	}
+	ports := apps.LGSMPorts(ansiRe.ReplaceAllString(r.Output, ""))
+	if len(ports) == 0 {
+		if err == nil {
+			err = errors.New("the game didn't say which ports it uses")
+		}
+		return nil, fmt.Errorf("couldn't read the game's ports: %v", err)
+	}
+	return ports, nil
+}
+
+var lgsmStarted = regexp.MustCompile(`(?m)^Status:\s+STARTED`)
+
+var ansiRe = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
 
 func appStatus(ctx context.Context, id string) AppStatus {
 	st := AppStatus{Services: []string{}}

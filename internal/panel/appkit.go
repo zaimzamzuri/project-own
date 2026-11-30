@@ -94,9 +94,11 @@ func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
 	rec := &store.App{ID: ka.ID, Name: ka.Name, Version: app.Version, CreatedAt: time.Now().UTC()}
 	var site *store.Site
 	if g := app.Game; g != nil {
-		port, release, err := s.reserveGamePort(g)
-		if err != nil {
-			return err
+		port, release := 0, func() {}
+		if !g.Discover {
+			if port, release, err = s.reserveGamePort(g); err != nil {
+				return err
+			}
 		}
 		defer release()
 		opts, _ := g.CheckOptions(ka.Options)
@@ -108,6 +110,9 @@ func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
 			}
 		}
 		rec.Port, rec.Public, rec.MemoryMB, rec.Options = port, strconv.Itoa(port)+"/"+g.Protocol, memory, opts
+		if g.Discover {
+			rec.Public = ""
+		}
 		args["port"], args["memoryMb"], args["options"] = port, memory, opts
 	} else {
 		port, release, err := s.reserveApp(ka.Domain)
@@ -144,6 +149,18 @@ func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
 	s.store.Update(func(st *store.State) error {
 		st.Settings.KitSites = append(st.Settings.KitSites, rec.ID) // its key is the kit's
 		return nil
+	})
+	if app.Game != nil && app.Game.Discover {
+		if _, err := s.discoverPorts(ctx, j, rec); err != nil {
+			j.logf("%s is back, but its ports couldn't be read (%v): update it or reinstall to open them", app.Title, err)
+		}
+	}
+	s.store.View(func(st *store.State) {
+		for _, a := range st.Apps {
+			if a.ID == rec.ID {
+				rec.Public = a.Public
+			}
+		}
 	})
 	if rec.Public != "" {
 		s.refreshFirewall(ctx, j)

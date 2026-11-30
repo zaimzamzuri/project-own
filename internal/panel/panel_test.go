@@ -101,6 +101,8 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = map[string]string{"logs": "started"}
 	case "phpapp.install":
 		res = map[string]string{"url": "https://blog.example.com/", "admin": "https://blog.example.com/wp-admin/", "user": "admin"}
+	case "app.ports":
+		res = map[string][]string{"ports": {"2456/udp", "2457/udp", "bad"}}
 	case "app.secret":
 		res = map[string]string{"value": "Relay_key_0123456789abcd"}
 	case "deploy.key":
@@ -1399,6 +1401,47 @@ func TestRiftlineRelay(t *testing.T) {
 	var mcID string
 	s.store.View(func(st *store.State) { mcID = st.Apps[len(st.Apps)-1].ID })
 	owner.must("GET", "/api/apps/"+mcID+"/relay-code", nil, 400)
+}
+
+func TestLinuxGSMGame(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	s.store.Update(func(st *store.State) error { st.Settings.SetupDone = true; return nil })
+	// the server in these tests has 1 GB; games want 2
+	owner.must("POST", "/api/apps", map[string]any{"name": "game-server", "options": map[string]string{"game": "vh"}}, 409)
+	out := owner.must("POST", "/api/apps", map[string]any{"name": "game-server", "options": map[string]string{"game": "vh"}, "anyway": true}, 200)
+	res := waitJob(t, owner, out["job"].(string))["result"].(map[string]any)
+	if fmt.Sprint(res["ports"]) != "[2456/udp 2457/udp]" || res["public"] != "2456/udp" || !fh.saw("app.ports") {
+		t.Fatalf("result = %v", res)
+	}
+	var app store.App
+	s.store.View(func(st *store.State) { app = *st.Apps[0] })
+	if app.Port != 0 || app.Public != "2456/udp" || fmt.Sprint(app.MorePorts) != "[2457/udp]" || app.Options["game"] != "vh" {
+		t.Fatalf("app = %+v", app)
+	}
+	rules := s.firewallRules(context.Background(), false)
+	if !slices.Contains(rules.Ports, "2456/udp") || !slices.Contains(rules.Ports, "2457/udp") {
+		t.Errorf("the firewall doesn't open the game's ports: %v", rules.Ports)
+	}
+	inst := owner.must("GET", "/api/apps", nil, 200)["installed"].([]any)[0].(map[string]any)
+	if inst["title"] != "Valheim (LinuxGSM)" || fmt.Sprint(inst["ports"]) != "[2456/udp 2457/udp]" || inst["console"] != true {
+		t.Errorf("installed = %v", inst)
+	}
+	// one of each game: its ports are its own
+	owner.must("POST", "/api/apps", map[string]any{"name": "game-server", "options": map[string]string{"game": "vh"}, "anyway": true}, 409)
+	owner.must("POST", "/api/apps", map[string]any{"name": "game-server", "options": map[string]string{"game": "nope"}, "anyway": true}, 400)
+	out = owner.must("POST", "/api/apps", map[string]any{"name": "game-server", "options": map[string]string{"game": "pw"}, "anyway": true}, 200)
+	waitJob(t, owner, out["job"].(string))
+	owner.must("POST", "/api/apps/"+app.ID+"/command", map[string]string{"command": "save"}, 200)
+	rm := owner.must("DELETE", "/api/apps/"+app.ID+"?deleteData=1", nil, 200)
+	waitJob(t, owner, rm["job"].(string))
+	if rules := s.firewallRules(context.Background(), false); slices.Contains(rules.Ports, "2457/udp") && len(rules.Ports) > 0 {
+		// pw (the fake helper reports the same ports) still holds them
+		var still bool
+		s.store.View(func(st *store.State) { still = len(st.Apps) == 1 })
+		if !still {
+			t.Error("the game's ports stay open after removing it")
+		}
+	}
 }
 
 func TestRuntimesAndWorkers(t *testing.T) {

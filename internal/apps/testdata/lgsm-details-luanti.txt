@@ -1,0 +1,87 @@
+
+Distro Details
+================================================================================
+Date:         Mon Nov 30 04:03:20 AM UTC 2026
+Distro:       Ubuntu 26.04.1 LTS
+Arch:         x86_64
+Kernel:       6.18.58.1-microsoft-standard-WSL2
+Hostname:     DESKTOP-54CBRHG
+Environment:  wsl
+Uptime:       0d, 0h, 9m
+tmux:         3.6
+glibc:        2.43
+
+Server Resource
+================================================================================
+CPU         
+Model:      AMD Ryzen 7 5700X3D 8-Core Processor
+Cores:      8
+Threads:    16
+Frequency:  3000.03MHz per logical CPU
+Avg Load:   0.06, 0.08, 0.06
+
+Memory                                  
+Mem:       total  used   free   cached  available
+Physical:  24GB   660MB  23GB   541MB   23GB
+Swap:      6.0GB  0B     6.0GB          
+
+Storage      
+Filesystem:  overlay
+Total:       1007G
+Used:        3.4G
+Available:   953G
+
+Network       
+IP:           0.0.0.0
+Internet IP:  42.191.152.53
+
+Luanti Resource Usage
+================================================================================
+CPU Used:  0.2%  
+Mem Used:  0.1%  39MB
+
+Storage       
+Total:        24M
+Serverfiles:  17M
+Backups:      0
+
+Luanti Server Details
+================================================================================
+Server name:      LinuxGSM
+Server IP:        0.0.0.0:30000
+Internet IP:      42.191.152.53:30000
+Server password:  NOT SET
+Maxplayers:       20
+Status:           STARTED
+
+luantiserver Script Details
+================================================================================
+Script name:       luantiserver
+LinuxGSM version:  v26.6.0
+glibc required:    2.31
+Update on start:   off
+User:              linuxgsm
+Location:          /app
+Config file:       /data/serverfiles/luantiserver.cfg
+
+Backups
+================================================================================
+No Backups created
+
+Command-line Parameters
+================================================================================
+ ./luantiserver --config /data/serverfiles/luantiserver.cfg --world /data/serverfiles/worlds/world --gameid minetest --port 30000 --logfile /data/log/server/luantiserver-game.log --terminal
+
+Ports
+================================================================================
+Change ports by editing the parameters in:
+/data/config-lgsm/luantiserver
+
+Useful port diagnostic command:
+ss -tuplwn | grep luantiserver
+
+DESCRIPTION  PORT   PROTOCOL  LISTEN
+Game         30000  udp       1
+
+Status:	STARTED
+

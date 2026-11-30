@@ -197,7 +197,8 @@ func (a appArgs) checkInstalled() (*apps.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.Port < 1024 || a.Port > 65535 {
+	discover := app.Game != nil && app.Game.Discover
+	if (a.Port < 1024 || a.Port > 65535) && !(discover && a.Port == 0) {
 		return nil, errors.New("bad port")
 	}
 	return app, nil
@@ -223,13 +224,13 @@ func appBackup(ctx context.Context, a appArgs, app *apps.App, kind string, log *
 		// already at rest
 	case app.Backup.Live():
 		for _, c := range app.Backup.Before {
-			if _, err := appCommand(ctx, a.ID, a.Name, c); err != nil {
+			if _, err := appCommand(ctx, a.ID, a.Name, nil, c); err != nil {
 				return "", fmt.Errorf("couldn't pause its saving: %w", err)
 			}
 		}
 		defer func() {
 			for _, c := range app.Backup.After {
-				appCommand(context.WithoutCancel(ctx), a.ID, a.Name, c)
+				appCommand(context.WithoutCancel(ctx), a.ID, a.Name, nil, c)
 			}
 		}()
 		time.Sleep(2 * time.Second) // the last save finishes writing
