@@ -270,11 +270,58 @@ func removePackage(ctx context.Context, name string, log *logBuf) error {
 	if len(p.Alt) > 0 && allInstalled(ctx, p.Alt) {
 		names = p.Alt
 	}
+	names, kept := removable(ctx, names)
+	for _, k := range kept {
+		log.Printf("Keeping %s: other installed software needs it", k)
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("%s can't be removed: other installed software needs all of it", p.Title)
+	}
 	log.Printf("Removing %s", p.Title)
 	args := append([]string{"remove", "-y", "-q"}, names...)
 	r, err := aptGet(ctx, 10*time.Minute, log, args...)
 	log.Raw(r.Output)
 	return err
+}
+
+// removable splits a package's Debian packages into those apt can remove
+// without taking anything else along, and those other software needs. On
+// Debian 13, for one, Dovecot itself depends on dovecot-sieve, so removing
+// the spam filter must leave it, or the whole mail server would go too.
+func removable(ctx context.Context, names []string) (remove, keep []string) {
+	ours := map[string]bool{}
+	for _, n := range names {
+		ours[n] = true
+	}
+	for _, n := range names {
+		if !installed(ctx, n) {
+			continue
+		}
+		r, err := sysx.Run(ctx, time.Minute, nil, "apt-get", "-s", "remove", n)
+		if err != nil {
+			keep = append(keep, n)
+			continue
+		}
+		if others := alsoRemoved(r.Output, ours); len(others) > 0 {
+			keep = append(keep, n)
+		} else {
+			remove = append(remove, n)
+		}
+	}
+	return remove, keep
+}
+
+// alsoRemoved lists the packages a simulated removal (apt-get -s) takes
+// away beyond the ones given.
+func alsoRemoved(simulation string, ours map[string]bool) []string {
+	var out []string
+	for _, line := range strings.Split(simulation, "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] == "Remv" && !ours[f[1]] {
+			out = append(out, f[1])
+		}
+	}
+	return out
 }
 
 // aptFor picks the Debian packages and services for p on this system: its

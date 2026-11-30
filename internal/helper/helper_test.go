@@ -106,3 +106,22 @@ func TestRecoveryPoint(t *testing.T) {
 		t.Errorf("with only a safety snapshot, picked %s", got.ID)
 	}
 }
+
+func TestAlsoRemoved(t *testing.T) {
+	// apt-get -s remove dovecot-sieve on Debian 13, where Dovecot needs it
+	sim := `Reading package lists...
+The following packages will be REMOVED:
+  dovecot-core dovecot-imapd dovecot-lmtpd dovecot-sieve
+Remv dovecot-imapd [1:2.4.1+dfsg1-6+deb13u7]
+Remv dovecot-lmtpd [1:2.4.1+dfsg1-6+deb13u7]
+Remv dovecot-core [1:2.4.1+dfsg1-6+deb13u7] [dovecot-sieve:amd64 ]
+Remv dovecot-sieve [1:2.4.1+dfsg1-6+deb13u7]
+`
+	ours := map[string]bool{"rspamd": true, "dovecot-sieve": true}
+	if got := alsoRemoved(sim, ours); len(got) != 3 || got[0] != "dovecot-imapd" {
+		t.Fatalf("got %v", got)
+	}
+	if got := alsoRemoved("Remv rspamd [3.12.1-1]\n", ours); len(got) != 0 {
+		t.Fatalf("removing only our own package: got %v", got)
+	}
+}
