@@ -134,7 +134,7 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 	if !docrootEmpty(s) {
 		return nil, fmt.Errorf("%s's folder isn't empty: install %s on a new site, or empty its public folder first", s.Domain, app.Title)
 	}
-	php := filepath.Join(filepath.Dir(ols.PHPBinary(s.PHPVersion)), "php")
+	php := phpCLI(s.PHPVersion)
 	if !fileExists(php) {
 		return nil, fmt.Errorf("PHP %s isn't installed", s.PHPVersion)
 	}

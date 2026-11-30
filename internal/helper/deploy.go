@@ -173,7 +173,7 @@ func asSite(ctx context.Context, s ols.Site, timeout time.Duration, dir string, 
 func sitePath(s ols.Site) string {
 	p := "/usr/local/bin:/usr/bin:/bin"
 	if s.Kind == "php" && s.PHPVersion != "" {
-		p = filepath.Dir(ols.PHPBinary(s.PHPVersion)) + ":" + p
+		p = phpBinDir(s.PHPVersion) + ":" + p
 	}
 	if s.RunsApp() {
 		p = runtimePATH(s)

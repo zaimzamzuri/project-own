@@ -53,6 +53,31 @@ func phpCLI(version string) string {
 	return ols.FPMBinary(version)
 }
 
+// phpBinDir is a folder whose `php` is a PHP version's command line: LiteSpeed's
+// own, or one Project OWN keeps for PHP-FPM's (named php8.4 and so on).
+func phpBinDir(version string) string {
+	if activeWeb() == pkgs.OpenLiteSpeed {
+		return filepath.Dir(ols.PHPBinary(version))
+	}
+	return filepath.Join(fpmBinRoot, version)
+}
+
+const fpmBinRoot = "/opt/own/php"
+
+// ensureFPMBin makes phpBinDir's `php` for a PHP-FPM version.
+func ensureFPMBin(version string) error {
+	dir := filepath.Join(fpmBinRoot, version)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	link := filepath.Join(dir, "php")
+	if t, err := os.Readlink(link); err == nil && t == ols.FPMBinary(version) {
+		return nil
+	}
+	os.Remove(link)
+	return os.Symlink(ols.FPMBinary(version), link)
+}
+
 // phpInstalled says whether a PHP version is installed for the web server
 // in use (LiteSpeed's PHP, or PHP-FPM).
 func phpInstalled(version string) bool {
@@ -147,6 +172,11 @@ func applyFPMWeb(ctx context.Context, web string, c ols.Config, log *logBuf) err
 	for _, s := range c.Sites {
 		if s.Kind == "php" && !s.Worker && !phpInstalled(s.PHPVersion) {
 			return fmt.Errorf("PHP %s isn't installed; install it from Packages first", s.PHPVersion)
+		}
+		if s.Kind == "php" && s.PHPVersion != "" {
+			if err := ensureFPMBin(s.PHPVersion); err != nil {
+				return err
+			}
 		}
 	}
 	var files map[string][]byte
