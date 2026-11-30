@@ -17,7 +17,7 @@ import (
 
 // webChoiceReady turns on switching web servers (on the Packages page and
 // POST /api/webserver) once it has been proved on every system.
-const webChoiceReady = false
+const webChoiceReady = true
 
 // webServerOf is the web server in use, as the helper reports it.
 func webServerOf(si helper.SystemInfo) string {

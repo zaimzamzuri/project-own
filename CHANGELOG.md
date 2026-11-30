@@ -2,6 +2,25 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.21.0 (2026-12-01)
+
+**Added**
+- **Nginx or Apache, as choices beside OpenLiteSpeed.** On the Packages page, under **Web server**, the owner switches every site at once; or pick one when installing, with `--web=nginx` or `--web=apache`.
+  - **The same sites on each**: PHP sites run as their own user, each through a PHP-FPM pool of its own (from Ondřej Surý's packages, several PHP versions side by side); static sites, forwards to apps (WebSockets included) and load balancers (with Nginx, a balancer's backends must all be http:// or all https://); hidden files refused; certificate checks over plain HTTP; a log per site. Both run as `nobody`, like OpenLiteSpeed, so site files need no change.
+  - **Switching is safe**: the new web server and the PHP your sites use are installed without starting, the old one is stopped (and its ports waited for), every site is applied and checked, and if anything fails the old web server comes back as it was. The old one stays installed, so switching back is quick.
+  - **What differs**: Apache reads `.htaccess` like most shared hosting; Nginx doesn't (WordPress and Laravel links still work). LiteSpeed Cache, Optimize's page cache for WordPress, needs OpenLiteSpeed, so it isn't offered on the others.
+  - **Not on Ubuntu 26.04 yet**: its apt refuses Ondřej Surý's PPA, which is signed with a 1024-bit RSA key. The panel and the installer say so instead of offering it.
+
+**Fixed**
+- **The helper could hang** when OpenLiteSpeed wasn't running and site settings were applied: `lswsctrl restart` started the server in the background, which kept the helper's output open, so the helper waited forever and every later action queued behind it. Commands now stop reading output 5 seconds after they finish.
+- **On Ubuntu, OpenLiteSpeed's service is `lshttpd`** (`lsws` is only an alias there, which systemd won't enable): installing OpenLiteSpeed logged "Couldn't start lsws", and it's now enabled under its own name.
+
+**Tests**
+- `test-webservers.sh`: the same PHP, static and forwarded sites on OpenLiteSpeed, then Nginx, Apache and OpenLiteSpeed again: PHP as the site's own user, pretty links, hidden files, certificate checks, logs, `.htaccess` on Apache only, nothing else left running. up to 49 checks on Debian 12 and 13 and Ubuntu 22.04 and 24.04, Doctor included; on Ubuntu 26.04, that the choice is refused with the reason.
+- Fresh installs with `--web=nginx` and `--web=apache` pass the end-to-end suite.
+- Load balancers on Nginx and Apache are checked by unit tests (the settings they get), not yet live.
+- Ubuntu 26.04 now runs every live suite: offsite backups, runtimes, one-click PHP apps, LinuxGSM, community apps, Optimize, cPanel imports, MCP, email and the rest.
+
 ## v0.20.0 (2026-12-01)
 
 **Added**

@@ -65,7 +65,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 
   | Group | Packages |
   |---|---|
-  | Web | OpenLiteSpeed |
+  | Web | OpenLiteSpeed, or Nginx or Apache |
   | PHP | PHP 8.1, 8.2, 8.3, 8.4 and 8.5, side by side |
   | Runtimes | Node.js 22, Python 3 |
   | Databases and cache | MariaDB; Valkey (Redis stands in on systems that don't package Valkey yet) |
@@ -96,6 +96,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **The bin.** A deleted site waits there for 7 days, files, databases and settings together, and can be brought back in one click.
 - **Doctor** says when a site's domain doesn't point at the server yet, and suggests a certificate only once it does (Let's Encrypt needs that first).
 - **OpenLiteSpeed's configuration** is generated in full from the panel's state, tested before each reload, and put back if anything fails. OpenLiteSpeed's own admin console is turned off.
+- **Or Nginx or Apache**, chosen on the Packages page or with `--web=nginx` / `--web=apache` when installing. Switching moves every site at once: the new web server and the PHP your sites use are installed, every site is applied, and if anything fails the old one comes back as it was. PHP sites still run as their own user, through a PHP-FPM pool each (from Ondřej Surý's packages); Apache reads `.htaccess`, Nginx doesn't; LiteSpeed Cache needs OpenLiteSpeed. Not on Ubuntu 26.04 yet: those PHP packages are signed with a key it refuses.
 - **Site logs** on each site's page: PHP errors, web server errors and visits (and the app's own output for app sites). PHP's errors go to the system journal, which records the Linux user that sent each line, so each site sees only its own.
 
 </details>
@@ -378,7 +379,8 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 **Tested so far:**
 
 - Fresh installs of Debian 12, Debian 13, Ubuntu 22.04 and Ubuntu 24.04 (amd64, in WSL), with every live test passing on each, before every release.
-- Ubuntu 26.04, newly supported: ten of the live suites so far (fresh install, sites and backups, security, SFTP and Git, apps, Ruby, runtimes and workers, load balancers, spam and webmail, updates), with the rest still to run there.
+- Ubuntu 26.04 too, since v0.20.0: every live suite passes there.
+- The web server switch (OpenLiteSpeed to Nginx, to Apache and back) on Debian 12 and 13 and Ubuntu 22.04 and 24.04, and fresh installs with Nginx and with Apache.
 - All the web apps installed, reached through their sites and removed on Ubuntu 24.04.
 - Debian 13 in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers: every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
 - A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Riftline relay's live test passed there (14 MB of memory).
@@ -667,6 +669,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
+| v0.21.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; fixes for a stuck helper and for OpenLiteSpeed on Ubuntu |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
 | v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
 | v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |
@@ -700,7 +703,6 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 <br>
 
 - **OWN DevKit**, now out at [own-devkit](https://github.com/zaimzamzuri/own-devkit): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
-- Nginx or Apache as alternatives to OpenLiteSpeed
 - Signed releases, and an outside security review
 
 </details>
