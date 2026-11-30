@@ -476,7 +476,7 @@ footer a { color: var(--paper); }
 <section class="hero" aria-labelledby="h1">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><b>v0.16.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><b>v0.17.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
       <p class="lead"><strong>Project OWN</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words.</p>
       <div class="cmd">
@@ -561,11 +561,13 @@ footer a { color: var(--paper); }
         <div class="panel" role="tabpanel" id="p-sites" aria-labelledby="t-sites">
           <div>
             <h3>Each site kept apart, each with its own PHP</h3>
-            <p class="pitch">PHP and static sites, Node.js and Python apps, or a forward to any program of your own.</p>
+            <p class="pitch">PHP and static sites, apps in seven runtimes at the version you pick, bots with no website, or a forward to any program of your own.</p>
             <ul class="ticks">
               <li><b>Its own Linux user and folder</b>, with PHP limited to that folder and its own temporary files.</li>
               <li><b>PHP 8.1 to 8.5</b> side by side; switch a site's version at any time.</li>
-              <li><b>Node.js and Python apps</b> run as hardened services that restart by themselves and can only write to their own folder.</li>
+              <li><b>Apps in Node.js, Python, Bun, Deno, Go or Java</b>, each site on the version it needs (official builds, checksum-checked), run as hardened services that restart by themselves and can only write to their own folder.</li>
+              <li><b>Bots and workers</b>: a Discord or Telegram bot or a queue worker, with no website, DNS or certificate to deal with.</li>
+              <li><b>One-click PHP apps</b>: WordPress, Joomla, MediaWiki and Nextcloud installed in full; Drupal and Matomo ready to finish in the browser.</li>
               <li><b>Free Let's Encrypt certificates</b> that renew by themselves; self-signed until then, so HTTPS works from the start.</li>
               <li><b>A database</b> per site if you want one, with its own user that can't see the others.</li>
               <li><b>The bin</b> keeps a deleted site for 7 days: files, databases and settings.</li>
@@ -584,7 +586,7 @@ footer a { color: var(--paper); }
               <li><b>Build commands run as the site's own user</b> (<code>composer install</code>, <code>npm run build</code>, <code>pip install</code>), never as root.</li>
               <li><b>On every push</b> with signed webhooks, by hand, or from CI with a deploy-only API token.</li>
               <li><b>Files that survive deploys</b>, such as <code>.env</code> and uploads, live in a shared folder.</li>
-              <li><b>A Node.js or Python app that won't start</b> sends the site back to the release that worked.</li>
+              <li><b>An app that won't start</b> sends the site back to the release that worked.</li>
               <li><b>SFTP</b> for FileZilla, WinSCP or Cyberduck: each site its own sign-in, by password or key, files only.</li>
             </ul>
           </div>
@@ -603,14 +605,16 @@ footer a { color: var(--paper); }
         <div class="panel" role="tabpanel" id="p-apps" aria-labelledby="t-apps" hidden>
           <div>
             <h3>Popular apps, each at its own address</h3>
-            <p class="pitch">Immich, Nextcloud, Jellyfin, Vaultwarden, Roundcube and more, plus Minecraft servers for your friends and a Riftline relay for lower ping.</p>
+            <p class="pitch">Immich, Nextcloud, Jellyfin, Vaultwarden, Roundcube and more, over a hundred game servers, community apps, your own compose files, and a Riftline relay for lower ping.</p>
             <ul class="ticks">
               <li><b>One click</b>: a site with HTTPS, the app in Docker at a tested version, passwords made and shown once.</li>
               <li><b>Only inside the server</b>: apps listen on 127.0.0.1, so Docker can't slip past the firewall.</li>
               <li><b>Room checks</b>: each card says how much memory and disk it needs, and the panel won't fill the disk.</li>
               <li><b>Updates</b> keep data and passwords; if a download fails, nothing changes.</li>
               <li><b>Backups</b> like a site's: on a schedule, offsite, and in the recovery kit.</li>
-              <li><b>Game servers</b> open only their game port, with a console in the panel for <code>whitelist add</code> and <code>op</code>.</li>
+              <li><b>Game servers</b>: Minecraft, plus Valheim, Counter-Strike 2, Rust, Palworld, Factorio and over a hundred more through LinuxGSM. Each opens only its own ports, with a console in the panel.</li>
+              <li><b>Your own Docker apps</b>: paste a compose file or name an image from Docker Hub. It's checked first (no privileged mode, no host folders, no Docker socket) and gets its own HTTPS address.</li>
+              <li><b>Community apps</b>: an open app store anyone can add to, where every template is started and tested before it's merged.</li>
               <li><b>Riftline relay</b>: lower ping in online games, through your own server. Paste its code into <a href="https://zaimzamzuri.github.io/riftline/">Riftline</a> on Windows.</li>
             </ul>
           </div>
@@ -802,7 +806,7 @@ footer a { color: var(--paper); }
           <g>
             <rect class="dg-box" x="540" y="46" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="72">OpenLiteSpeed + PHP</text>
             <rect class="dg-box" x="540" y="96" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="122">MariaDB + Valkey</text>
-            <rect class="dg-box" x="540" y="146" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="172">Node.js + Python apps</text>
+            <rect class="dg-box" x="540" y="146" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="172">Apps in seven runtimes</text>
             <rect class="dg-box" x="540" y="196" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="222">Postfix · Dovecot · Rspamd</text>
             <rect class="dg-box" x="540" y="246" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="272">restic + rclone backups</text>
             <rect class="dg-box" x="540" y="296" width="210" height="42" rx="9"/><text class="dg-t" x="554" y="322">nftables + fail2ban</text>
@@ -834,7 +838,7 @@ footer a { color: var(--paper); }
           <text class="dg-l" x="8" y="410">THE SERVER</text>
           <rect class="dg-box" x="8" y="420" width="158" height="40" rx="8"/><text class="dg-t" x="18" y="445" style="font-size:11.5px">OpenLiteSpeed+PHP</text>
           <rect class="dg-box" x="174" y="420" width="158" height="40" rx="8"/><text class="dg-t" x="184" y="445" style="font-size:11.5px">MariaDB + Valkey</text>
-          <rect class="dg-box" x="8" y="466" width="158" height="40" rx="8"/><text class="dg-t" x="18" y="491" style="font-size:11.5px">Node.js + Python</text>
+          <rect class="dg-box" x="8" y="466" width="158" height="40" rx="8"/><text class="dg-t" x="18" y="491" style="font-size:11.5px">Apps, 7 runtimes</text>
           <rect class="dg-box" x="174" y="466" width="158" height="40" rx="8"/><text class="dg-t" x="184" y="491" style="font-size:11.5px">Email + Rspamd</text>
           <rect class="dg-box" x="8" y="512" width="158" height="40" rx="8"/><text class="dg-t" x="18" y="537" style="font-size:11.5px">Backups</text>
           <rect class="dg-box" x="174" y="512" width="158" height="40" rx="8"/><text class="dg-t" x="184" y="537" style="font-size:11.5px">Firewall + fail2ban</text>
@@ -903,7 +907,7 @@ footer a { color: var(--paper); }
   <div class="wrap">
     <div class="head rv">
       <div class="label"><b>05</b>Apps</div>
-      <div><h2>Fourteen apps, <span class="accent">one click each.</span></h2>
+      <div><h2>Fifteen apps, a hundred games, <span class="accent">one click each.</span></h2>
       <p class="intro">Popular open-source apps for a home lab, a family or a small team. Each gets its own address with HTTPS, runs in Docker at a tested version, and listens only inside the server.</p></div>
     </div>
     <div class="filters rv" role="group" aria-label="Show apps by kind" id="filters"></div>
@@ -921,9 +925,10 @@ footer a { color: var(--paper); }
       <div class="app" data-cat="Email"><div class="row"><div class="ic"><svg class="i"><use href="#i-mail"/></svg></div><div><b>Roundcube</b><span class="cat">Email</span></div></div><p>Webmail for the mailboxes on your server: read and send mail in any browser.</p><div class="specs"><span class="need">needs 768 MB</span><span>50 MB used</span><span>1.1 GB disk</span></div></div>
       <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Java</b><span class="cat">Games</span></div></div><p>For PCs and Macs: Paper with plugins, plain Vanilla, or Fabric with mods.</p><div class="specs"><span class="need">needs 2 GB</span><span>1.2 GB set aside</span><span>1.5 GB disk</span></div></div>
       <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Minecraft: Bedrock</b><span class="cat">Games</span></div></div><p>For phones, tablets, Windows, Xbox, PlayStation and Switch. Light enough for a small server.</p><div class="specs"><span class="need">needs 1 GB</span><span>350 MB used</span><span>0.4 GB disk</span></div></div>
+      <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Game server (LinuxGSM)</b><span class="cat">Games</span></div></div><p>Valheim, Counter-Strike 2, Rust, Palworld, Project Zomboid, Factorio and over a hundred more, kept up to date by LinuxGSM.</p><div class="specs"><span class="need">needs 2 GB</span><span>1 GB set aside</span><span>8 GB disk</span></div></div>
       <div class="app" data-cat="Games"><div class="row"><div class="ic"><svg class="i"><use href="#i-game"/></svg></div><div><b>Riftline relay</b><span class="cat">Games</span></div></div><p>Lower, steadier ping: Riftline on Windows sends a game's traffic through your server, on a better path.</p><div class="specs"><span class="need">needs 512 MB</span><span>14 MB used</span><span>0.1 GB disk</span></div></div>
     </div>
-    <p class="apps-note rv">"Needs" is the least server memory the app is happy with, next to Project OWN; "used" was measured a minute after its first start, empty. The panel checks before installing and never fills the disk. Your own app works too: a site can forward to any program on a local port, WebSockets included.</p>
+    <p class="apps-note rv">"Needs" is the least server memory the app is happy with, next to Project OWN; "used" was measured a minute after its first start, empty. The panel checks before installing and never fills the disk. Beyond these: <a href="https://zaimzamzuri.github.io/own-community-apps/">community apps</a> anyone can add to, your own compose file or Docker Hub image, one-click WordPress, Joomla, MediaWiki, Nextcloud, Drupal and Matomo, or a site that forwards to any program on a local port, WebSockets included.</p>
   </div>
 </section>
 
@@ -989,7 +994,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.16.0</span><span class="d">Nov 30</span><p>The relay becomes Riftline's, with its own app and site.</p></li>
+      <li class="latest"><span class="v">v0.17.0</span><span class="d">Nov 30</span><p>Over a hundred game servers, your own and community Docker apps, seven runtimes, bots, one-click PHP apps, Google Drive and OneDrive.</p></li>
+      <li><span class="v">v0.16.0</span><span class="d">Nov 30</span><p>The relay becomes Riftline's, with its own app and site.</p></li>
       <li><span class="v">v0.15.0</span><span class="d">Nov 30</span><p>A relay for lower ping in online games.</p></li>
       <li><span class="v">v0.14.0</span><span class="d">Nov 30</span><p>Project OWN Desktop for Windows, and desktop mode.</p></li>
       <li><span class="v">v0.13.0</span><span class="d">Nov 30</span><p>A spam filter, webmail, and a new look.</p></li>
@@ -1007,10 +1013,10 @@ footer a { color: var(--paper); }
       <li><span class="v">v0.1.0</span><span class="d">Nov 29</span><p>The first public beta.</p></li>
     </ol>
     <ul class="next rv" aria-label="Coming next">
-      <li><b>Desktop, further</b>Project OWN Desktop for macOS, and publishing a site from your PC straight to your server.</li>
-      <li><b>More systems and runtimes</b>Ubuntu 26.04; Go, Ruby and Java; a Node.js version per site.</li>
-      <li><b>More places for backups</b>Google Drive and OneDrive.</li>
-      <li><b>More to host</b>One-click WordPress, more game servers, Nginx or Apache as alternatives.</li>
+      <li><b>OWN DevKit</b>A web dev stack for Windows: PHP, Node.js, databases and more, portable or installed, only what you pick.</li>
+      <li><b>An optimizer</b>One-click tune-ups for PHP, WordPress and MariaDB, each explained and undoable.</li>
+      <li><b>More systems</b>Ubuntu 26.04, ARM tested on every change, and Ruby apps.</li>
+      <li><b>Your choice of web server</b>Nginx or Apache as alternatives to OpenLiteSpeed.</li>
     </ul>
   </div>
 </section>
@@ -1227,6 +1233,10 @@ footer a { color: var(--paper); }
     ['Apps and game servers', 'installs, updates, backups'],
     ['Offsite backups', 'copies and bringing sites back from a kit'],
     ['Node.js and Python apps', 'run, deploy, roll back'],
+    ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
+    ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],
+    ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal'],
+    ['Your own and community apps', 'compose files checked, dangerous ones refused'],
     ['Moving from cPanel', 'sites, databases and email, plus hostile backups'],
     ['AI assistants (MCP)', 'tools, permissions, the activity log'],
     ['Email', 'real mail in and out, DKIM, IMAP, fail2ban'],
