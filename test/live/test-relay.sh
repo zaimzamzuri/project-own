@@ -62,6 +62,7 @@ IMAGE=$(docker inspect -f '{{.Config.Image}}' "$CT")
 cat > /tmp/relay-client.py <<'EOF'
 import os, socket, struct, sys, time
 PORT, KEY = int(sys.argv[1]), sys.argv[2].encode()
+CAN_PING = sys.argv[3] == "1"
 H = struct.Struct("!2sBBQI")
 OPEN, OPENED, REFUSED, DATA, PROBE, PING, PING_RESULT, CLOSE = range(1, 9)
 at = ("127.0.0.1", PORT)
@@ -122,13 +123,21 @@ if kind(d) == PING_RESULT:
     n = d[16]
     rtts = [struct.unpack("!H", d[17 + 2 * i:19 + 2 * i])[0] for i in range(n)]
     print("     ping to 1.1.1.1 through the relay:", [None if r == 0xFFFF else r / 10 for r in rtts], "ms", flush=True)
-    check("a ping through the relay answers (for choosing the best path)", n == 4 and any(r != 0xFFFF for r in rtts))
+    check("it answers a ping request with a time for each ping", n == 4)
+    if CAN_PING:
+        check("a ping through the relay answers (for choosing the best path)", any(r != 0xFFFF for r in rtts))
+    else:
+        print("     skipped whether the pings come back: this server itself can't ping 1.1.1.1 (its network blocks ping)", flush=True)
 else:
-    check("a ping through the relay answers (for choosing the best path)", False)
+    check("it answers a ping request with a time for each ping", False)
 c.sendto(H.pack(b"GR", 1, CLOSE, 42, 0), at)
 time.sleep(0.5)
 EOF
-OUT=$(docker run --rm --network host -v /tmp/relay-client.py:/client.py:ro "$IMAGE" python /client.py 29870 "$KEY" 2>&1)
+# Some networks (GitHub's and other cloud test machines) block ping outright;
+# there, only whether the relay answers a ping request can be checked.
+CAN_PING=1
+if command -v ping >/dev/null && ! ping -c 2 -W 3 1.1.1.1 >/dev/null 2>&1; then CAN_PING=0; fi
+OUT=$(docker run --rm --network host -v /tmp/relay-client.py:/client.py:ro "$IMAGE" python /client.py 29870 "$KEY" "$CAN_PING" 2>&1)
 echo "$OUT" | grep -v '^PASS\|^FAIL'
 while read -r line; do
   case $line in PASS*) ok "${line#PASS }" ;; FAIL*) bad "${line#FAIL }" ;; esac

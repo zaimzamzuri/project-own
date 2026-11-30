@@ -45,7 +45,7 @@ check "connected" "echo '$D' | jq -e '.connected and .webDir==\"site\"' >/dev/nu
 HOOK=$(echo "$D" | jq -r .webhookSecret)
 check "a deploy key was made" "echo '$D' | jq -e '.publicKey | startswith(\"ssh-ed25519 \")' >/dev/null"
 if job "$(post POST "/api/sites/$SID/deploy" '{}' | jq -r .job)"; then ok "first deploy"; else bad "first deploy"; fi
-check "the site serves the repository's website folder" "web / | grep -q 'Own your whole stack'"
+check "the site serves the repository's website folder" "web / | grep -q '<title>Project OWN'"
 check "the build ran as the site's own user" "[ \"\$(web /whoami.txt)\" = 'own_$SID' ]"
 check "public is now a link to the release" "[ -L $ROOT/public ] && readlink $ROOT/public | grep -q '^releases/'"
 check "the old files were kept as a release" "[ -d $ROOT/releases/before-git ]"
