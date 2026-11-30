@@ -56,14 +56,31 @@ func init() {
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
+// Where GitHub is asked; tests point these at a server of their own.
+var (
+	githubAPI = "https://api.github.com"
+	githubWeb = "https://github.com"
+)
+
 func latestRelease(ctx context.Context) (Release, error) {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+ReleaseRepo+"/releases/latest", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, githubAPI+"/repos/"+ReleaseRepo+"/releases/latest", nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return Release{}, fmt.Errorf("couldn't reach GitHub to check for updates: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		// GitHub's API answers only 60 questions an hour from one address,
+		// and servers that share an address (behind a cloud's or a mobile
+		// carrier's NAT) can use them up between them. The release page
+		// isn't limited that way.
+		r, perr := latestFromPage(ctx)
+		if perr != nil {
+			return Release{}, fmt.Errorf("GitHub is limiting questions from this server's address (%d), and its release page didn't help either: %w", resp.StatusCode, perr)
+		}
+		return r, nil
+	}
 	if resp.StatusCode != 200 {
 		return Release{}, fmt.Errorf("GitHub answered %d when asked for the latest release", resp.StatusCode)
 	}
@@ -85,6 +102,33 @@ func latestRelease(ctx context.Context) (Release, error) {
 		r.Body = r.Body[:4000] + "..."
 	}
 	return Release{Tag: r.Tag, URL: r.URL, Notes: r.Body, Date: r.Date}, nil
+}
+
+// latestFromPage reads the latest release's name from where GitHub's
+// "latest release" page redirects (…/releases/tag/vX.Y.Z). It has no notes:
+// the panel links to the release instead.
+func latestFromPage(ctx context.Context) (Release, error) {
+	c := &http.Client{
+		Timeout:       time.Minute,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, githubWeb+"/"+ReleaseRepo+"/releases/latest", nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		return Release{}, err
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+	prefix := githubWeb + "/" + ReleaseRepo + "/releases/tag/"
+	loc := resp.Header.Get("Location")
+	if resp.StatusCode/100 != 3 || !strings.HasPrefix(loc, prefix) {
+		return Release{}, fmt.Errorf("the release page answered %d", resp.StatusCode)
+	}
+	tag := strings.TrimPrefix(loc, prefix)
+	if !tagRe.MatchString(tag) {
+		return Release{}, fmt.Errorf("the latest release has an unexpected name %q", tag)
+	}
+	return Release{Tag: tag, URL: loc}, nil
 }
 
 func download(ctx context.Context, url string, limit int64) ([]byte, error) {
