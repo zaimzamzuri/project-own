@@ -2,6 +2,17 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.19.0 (2026-11-30)
+
+**Added**
+- **Load balancers, with a builder that guides you until it works.** A new kind of site: one domain with HTTPS in front of up to 16 backends (your other servers, other Project OWN servers, or apps on this one; plain HTTP or HTTPS).
+  - **Backends are tested from the server as you add them.** One that doesn't answer says why in plain words (nothing listening on that port, a firewall dropping the connection, a name that doesn't resolve, HTTP and HTTPS mixed up, a missing or forbidden page) and what to do about it; you go on once every backend answers.
+  - **It warns before it hurts:** backends serving different pages, and apps that keep logins on each server (session cookies such as `PHPSESSID` or `laravel_session`), which would sign people out behind a balancer.
+  - **Built, then proved:** each backend is asked again, 30 visits go through the balancer, and each backend (up to four) is taken out in turn to show the others carry the site. **Check it works** on the site's page runs the proof again.
+  - **Watched afterwards:** every backend's health check page is asked for every two minutes; the site's page shows each backend, and Doctor says when one stops answering, with what to do.
+  - OpenLiteSpeed does the balancing: each request goes to the least busy backend, and one that stops answering is skipped and retried after 10 seconds.
+  - A balancer comes back from the recovery kit on its settings alone.
+
 ## v0.18.0 (2026-11-30)
 
 **Added**
