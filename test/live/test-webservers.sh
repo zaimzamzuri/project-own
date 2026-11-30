@@ -57,6 +57,8 @@ RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule . /index.php [L]'
+# OpenLiteSpeed reads a new .htaccess when it restarts (as it does after any change in the panel)
+/usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1; sleep 3
 put static.web.test index.html 'static page here'
 OWNER=$(stat -c %U /srv/own/sites/php.web.test)
 mkdir -p /tmp/own-web-app && echo 'the app answers' > /tmp/own-web-app/index.html
