@@ -45,6 +45,15 @@ jobs:
       - name: Panel script syntax
         run: node --check internal/web/static/app.js
 
+  desktop:
+    # Project OWN Desktop builds with the C# compiler that ships with Windows.
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build Project OWN Desktop
+        shell: cmd
+        run: call desktop\windows\build.bat
+
   dco:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04

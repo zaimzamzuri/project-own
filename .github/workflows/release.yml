@@ -46,6 +46,32 @@ jobs:
           bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME"
           /tmp/own-dl/own version | grep -F "${GITHUB_REF_NAME#v}"
 
+  desktop:
+    # Project OWN Desktop for Windows, built with the C# compiler that ships
+    # with Windows and published with the release, with its own checksum.
+    needs: release
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = ("$env:GITHUB_REF_NAME".TrimStart('v') -replace '-.*$', '') + '.0'
+          $f = 'desktop/windows/OwnDesktop.cs'
+          (Get-Content $f -Raw) -replace '"\d+\.\d+\.\d+\.0"', ('"' + $v + '"') | Set-Content $f -NoNewline
+          cmd /c desktop\windows\build.bat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd desktop/windows
+          sha256sum OwnDesktop.exe > OwnDesktop.exe.sha256 && cat OwnDesktop.exe.sha256
+          gh release upload "$GITHUB_REF_NAME" OwnDesktop.exe OwnDesktop.exe.sha256 --clobber
+
   website:
     # Start the Website workflow as its own run (calling it from here as a
     # reusable workflow sometimes can't find its uploaded files).
