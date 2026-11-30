@@ -509,7 +509,7 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 		return nil, err
 	}
 	if _, err := s.call(ctx, j, "ols.apply", s.olsConfig(append(s.liveSites(), site))); err != nil {
-		s.call(ctx, j, "site.purge", map[string]string{"id": site.ID})
+		s.dropSite(ctx, j, site)
 		return nil, err
 	}
 	s.store.Update(func(st *store.State) error {

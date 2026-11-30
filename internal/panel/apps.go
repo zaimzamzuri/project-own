@@ -296,7 +296,7 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			return fail(err)
 		}
 		if _, err := s.call(ctx, j, "ols.apply", s.olsConfig(append(s.liveSites(), site))); err != nil {
-			s.call(ctx, j, "site.purge", map[string]string{"id": site.ID})
+			s.dropSite(ctx, j, site)
 			return fail(err)
 		}
 		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, SiteID: siteID, Port: port, CreatedAt: time.Now().UTC()}
@@ -354,7 +354,7 @@ func (s *Server) removeAppNow(ctx context.Context, j *Job, appID string, deleteD
 		if _, err := s.call(ctx, j, "ols.apply", s.olsConfig(rest)); err != nil {
 			return err
 		}
-		s.call(ctx, j, "site.purge", map[string]string{"id": site.ID})
+		s.dropSite(ctx, j, site)
 	}
 	return s.store.Update(func(st *store.State) error {
 		for i, a := range st.Apps {

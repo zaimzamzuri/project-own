@@ -241,7 +241,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		}
 		sites := append(s.liveSites(), site)
 		if _, err := s.call(ctx, j, "ols.apply", s.olsConfig(sites)); err != nil {
-			s.call(ctx, j, "site.purge", map[string]string{"id": site.ID})
+			s.dropSite(ctx, j, site)
 			s.audited(r, p, "site.create", a.Domain, err)
 			return nil, err
 		}
@@ -465,6 +465,21 @@ func (s *Server) purgeFromBin(r *http.Request, p *principal) (any, error) {
 	err := s.purge(r.Context(), site)
 	s.audited(r, p, "site.purge", site.Domain, err)
 	return nil, err
+}
+
+// dropSite deletes a site that never went live, or an app's site, for good:
+// its folder (through the bin, so the helper only ever deletes from there)
+// and its Linux user. It's for clean-ups, so it carries on past errors.
+func (s *Server) dropSite(ctx context.Context, j *Job, site *store.Site) {
+	var trash string
+	if resp, err := s.call(ctx, j, "site.trash", toOLS(site)); err == nil {
+		var out struct {
+			Trash string `json:"trash"`
+		}
+		json.Unmarshal(resp.Result, &out)
+		trash = out.Trash
+	}
+	s.call(ctx, j, "site.purge", map[string]string{"id": site.ID, "trash": trash})
 }
 
 // purge deletes a binned site for good, with its databases.

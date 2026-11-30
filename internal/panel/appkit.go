@@ -122,7 +122,7 @@ func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
 			return err
 		}
 		if _, err := s.call(ctx, j, "ols.apply", s.olsConfig(append(s.liveSites(), site))); err != nil {
-			s.call(ctx, j, "site.purge", map[string]string{"id": site.ID})
+			s.dropSite(ctx, j, site)
 			return err
 		}
 		rec.Port, rec.SiteID = port, siteID
