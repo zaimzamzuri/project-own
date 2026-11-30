@@ -1,14 +1,15 @@
 // Command runtimes-gen writes internal/runtimes/builds.go: the runtime
-// versions a site can choose (Node.js, Python, Bun, Deno, Go, Java), each
-// pinned to an official build and its published SHA-256, for amd64 and
-// arm64. Run it from the repository's root before a release:
+// versions a site can choose (Node.js, Python, Ruby, Bun, Deno, Go, Java),
+// each pinned to an official build (for Ruby, its official source, built on
+// the server) and its published SHA-256, for amd64 and arm64. Run it from the repository's root before a release:
 //
 //	go run ./tools/runtimes-gen
 //
 // Sources: nodejs.org's release index and SHASUMS256.txt; Astral's
 // python-build-standalone releases and their SHA256SUMS; Bun's and Deno's
 // GitHub releases and their checksum files; go.dev's download list; and
-// Adoptium's API for Eclipse Temurin (Java).
+// Adoptium's API for Eclipse Temurin (Java); ruby-lang.org's release list
+// (_data/releases.yml in its website's repository) for Ruby.
 package main
 
 import (
@@ -232,9 +233,57 @@ func java(out *[]build) {
 	}
 }
 
+// ruby: the newest release of each line that's still looked after, as
+// ruby-lang.org lists it: the gzip source and its SHA-256. The source is the
+// same for both processors.
+func ruby(out *[]build) {
+	data := string(get("https://raw.githubusercontent.com/ruby/www.ruby-lang.org/master/_data/releases.yml"))
+	newest := map[string][3]string{} // line -> version, url, sha256
+	release := regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	for _, entry := range strings.Split(data, "\n- version: ")[1:] {
+		lines := strings.Split(entry, "\n")
+		v := strings.TrimSpace(lines[0])
+		if !release.MatchString(v) {
+			continue // previews and release candidates
+		}
+		line := v[:strings.LastIndex(v, ".")]
+		if line != "3.3" && line != "3.4" && line != "4.0" {
+			continue
+		}
+		var url, sum, section string
+		for _, l := range lines[1:] {
+			t := strings.TrimSpace(l)
+			if strings.HasSuffix(t, ":") && !strings.Contains(t, " ") {
+				section = strings.TrimSuffix(t, ":")
+				continue
+			}
+			if k, val, ok := strings.Cut(t, ":"); ok && k == "gz" {
+				switch section {
+				case "url":
+					url = strings.TrimSpace(val)
+				case "sha256":
+					sum = strings.TrimSpace(val)
+				}
+			}
+		}
+		if old, ok := newest[line]; url != "" && sum != "" && (!ok || patch(v) > patch(old[0])) {
+			newest[line] = [3]string{v, url, sum}
+		}
+	}
+	for _, line := range []string{"3.3", "3.4", "4.0"} {
+		r, ok := newest[line]
+		if !ok {
+			panic("no Ruby " + line)
+		}
+		for _, a := range arches {
+			*out = append(*out, build{"ruby", line, r[0], a, r[1], r[2], "source", 1, "bin"})
+		}
+	}
+}
+
 func main() {
 	var all []build
-	for _, f := range []func(*[]build){node, python, bun, deno, golang, java} {
+	for _, f := range []func(*[]build){node, python, ruby, bun, deno, golang, java} {
 		f(&all)
 	}
 	hex := regexp.MustCompile(`^[0-9a-f]{64}$`)

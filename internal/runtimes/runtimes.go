@@ -2,8 +2,9 @@
 // version pinned to an official build and its SHA-256 (builds.go, made by
 // tools/runtimes-gen). The helper downloads a build the first time a site
 // needs it, checks it, and unpacks it to /opt/own/runtimes/NAME-LINE, which
-// goes first on that site's PATH. Node.js and Python can also run from the
-// server's own packages, as before.
+// goes first on that site's PATH. Node.js, Python and Ruby can also run
+// from the server's own packages. Ruby has no official builds for Linux, so
+// its versions are its official source, built once on the server.
 package runtimes
 
 import (
@@ -20,13 +21,13 @@ const Root = "/opt/own/runtimes"
 
 // Build is one runtime version for one processor.
 type Build struct {
-	Runtime string // node, python, bun, deno, go, java
+	Runtime string // node, python, ruby, bun, deno, go, java
 	Line    string // what a site chooses: 22, 3.13, 1, 2, 1.25, 21
 	Version string // the exact version pinned: 22.21.0
 	Arch    string // amd64, arm64
 	URL     string
 	SHA256  string
-	Format  string // tar.gz, tar.xz, zip
+	Format  string // tar.gz, tar.xz, zip, or source (built on the server)
 	Strip   int    // leading folders to drop when unpacking
 	Bin     string // the folder with its programs, inside the unpacked one
 }
@@ -35,16 +36,17 @@ type Build struct {
 type Kind struct {
 	Name    string `json:"name"`
 	Title   string `json:"title"`
-	Start   string `json:"start"`           // the start command it suggests
-	Build   string `json:"build,omitempty"` // the build command it suggests for Git deploys
-	System  bool   `json:"system"`          // can run on the server's own package (node, python)
-	Package string `json:"-"`               // that package's name in Packages
+	Start   string `json:"start"`             // the start command it suggests
+	Build   string `json:"build,omitempty"`   // the build command it suggests for Git deploys
+	System  bool   `json:"system"`            // can run on the server's own package (node, python, ruby)
+	Package string `json:"package,omitempty"` // that package's name in Packages
 }
 
 // Kinds are the site kinds that run an app, in the order they're offered.
 var Kinds = []Kind{
 	{Name: "node", Title: "Node.js", Start: "npm start", Build: "npm ci && npm run build --if-present", System: true, Package: "nodejs"},
 	{Name: "python", Title: "Python", Start: "python app.py", Build: "pip install -r requirements.txt", System: true, Package: "python"},
+	{Name: "ruby", Title: "Ruby", Start: "bundle exec puma -b tcp://127.0.0.1:$PORT", Build: "bundle install", System: true, Package: "ruby"},
 	{Name: "bun", Title: "Bun", Start: "bun run start", Build: "bun install"},
 	{Name: "deno", Title: "Deno", Start: "deno task start"},
 	{Name: "go", Title: "Go", Start: "./app", Build: "go build -o app ."},
