@@ -65,6 +65,7 @@ type Server struct {
 	jobs      *jobStore
 	updates   updateCache
 	community communityCache
+	lbWatch   balancerWatch // the last probes of load balancers' backends
 	setupMu   sync.Mutex
 	setups    map[string]time.Time // setup cookie hash -> expiry
 	// desktopLinks: one-time sign-in link hash -> expiry (desktop only)

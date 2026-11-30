@@ -25,6 +25,7 @@ import (
 
 	"github.com/projectownhq/own/internal/apps"
 	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/balancer"
 	"github.com/projectownhq/own/internal/cpanel"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/mail"
@@ -98,6 +99,22 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.shares = append(f.shares, sh)
 		f.mu.Unlock()
 		res = sh
+	case "balancer.probe":
+		var a struct{ Backends []balancer.Backend }
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		var probes []balancer.Probe
+		for _, x := range a.Backends {
+			p := balancer.Probe{Address: x.Address, OK: true, Status: 200, Millis: 12, Hash: "aaaa"}
+			if strings.Contains(x.Address, "10.0.0.9") { // a backend that is down
+				p = balancer.Probe{Address: x.Address, Problem: "Nothing is listening on port 80 at 10.0.0.9", Advice: "Make sure the app is running"}
+			}
+			if strings.Contains(x.Address, "10.0.0.7") { // another app, with sessions
+				p.Hash, p.Sessions = "bbbb", []string{"PHPSESSID"}
+			}
+			probes = append(probes, p)
+		}
+		res = probes
 	case "optimize.status":
 		var a struct{ Site ols.Site }
 		b, _ := json.Marshal(args)
@@ -2226,5 +2243,96 @@ func TestOptimize(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the kit lost the tuning: %v", kit["sites"])
+	}
+}
+
+func TestBalancerBuilder(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	probe := func(backends ...string) map[string]any {
+		var bs []map[string]string
+		for _, b := range backends {
+			bs = append(bs, map[string]string{"address": b})
+		}
+		return owner.must("POST", "/api/balancers/probe", map[string]any{"backends": bs, "healthPath": "/", "domain": "www.example.com"}, 200)
+	}
+	// two good backends: ready, same page, nothing to warn about
+	if r := probe("10.0.0.5:80", "10.0.0.6:80"); r["ready"] != true || r["same"] != true || r["advice"] != nil {
+		t.Errorf("good backends: %v", r)
+	}
+	// one down: not ready, with what to do
+	r := probe("10.0.0.5:80", "10.0.0.9:80")
+	p := r["probes"].([]any)[1].(map[string]any)
+	if r["ready"] != false || p["problem"] == "" || p["advice"] == "" {
+		t.Errorf("a backend that is down: %v", r)
+	}
+	// a different app that keeps sessions: warned about both
+	r = probe("10.0.0.5:80", "10.0.0.7:80")
+	adv := fmt.Sprint(r["advice"])
+	if r["same"] != false || !strings.Contains(adv, "same version") || !strings.Contains(adv, "PHPSESSID") {
+		t.Errorf("different backends with sessions: %v", r)
+	}
+	// bad input is refused before anything is probed
+	owner.must("POST", "/api/balancers/probe", map[string]any{"backends": []map[string]string{{"address": "10.0.0.5"}}}, 400)
+	owner.must("POST", "/api/balancers/probe", map[string]any{"backends": []map[string]string{{"address": "127.0.0.1:8443"}}}, 400)
+
+	// build it
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "www.example.com", "kind": "balancer",
+		"backends": []map[string]string{{"address": "10.0.0.5:80"}, {"address": "https://10.0.0.6:443"}}, "healthPath": "/health"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	var site store.Site
+	s.store.View(func(st *store.State) { site = *st.SiteByID(id) })
+	if site.Kind != "balancer" || len(site.Backends) != 2 || site.HealthPath != "/health" || site.PHPVersion != "" {
+		t.Fatalf("site = %+v", site)
+	}
+	var plan *store.BackupPlan
+	s.store.View(func(st *store.State) { plan = st.PlanFor(id) })
+	if plan == nil || plan.Schedule != "off" {
+		t.Error("a balancer has no files to back up")
+	}
+	b := owner.must("GET", "/api/sites/"+id+"/balancer", nil, 200)
+	if b["healthPath"] != "/health" || b["check"].(map[string]any)["ready"] != true {
+		t.Errorf("balancer = %v", b)
+	}
+	// change its backends
+	waitJob(t, owner, owner.must("PUT", "/api/sites/"+id+"/balancer", map[string]any{"backends": []map[string]string{{"address": "10.0.0.5:80"}, {"address": "10.0.0.9:80"}}}, 200)["job"].(string))
+	s.store.View(func(st *store.State) { site = *st.SiteByID(id) })
+	if len(site.Backends) != 2 || site.Backends[1].Address != "10.0.0.9:80" || site.HealthPath != "/" {
+		t.Errorf("after the change: %+v", site.Backends)
+	}
+	owner.must("PUT", "/api/sites/"+id+"/balancer", map[string]any{"backends": []map[string]string{}}, 400)
+	// Doctor notices the backend that is down, once the watch has looked
+	s.lbWatch.last = time.Time{}
+	s.watchBalancers(context.Background())
+	found := false
+	for _, c := range s.balancerChecks() {
+		if strings.Contains(c.Title, "1 of 2 backends") && c.Fix != "" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("Doctor: %v", s.balancerChecks())
+	}
+	// the proof runs; with no web server in this test nothing gets through,
+	// and it says so instead of claiming success
+	j := waitJob(t, owner, owner.must("POST", "/api/sites/"+id+"/balancer/check", nil, 200)["job"].(string))
+	if res := j["result"].(map[string]any); res["ok"] != false || len(res["steps"].([]any)) < 3 {
+		t.Errorf("proof = %v", res)
+	}
+	// only load balancers have one; and the kit keeps it
+	php := owner.must("POST", "/api/sites", map[string]any{"domain": "shop.example.com", "kind": "php"}, 200)
+	waitJob(t, owner, php["job"].(string))
+	owner.must("GET", "/api/sites/"+php["siteId"].(string)+"/balancer", nil, 400)
+	fh.mu.Lock()
+	fh.keys = map[string]string{id: "k3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3yk3y"}
+	fh.mu.Unlock()
+	kept := false
+	for _, x := range owner.must("GET", "/api/backups/kit", nil, 200)["sites"].([]any) {
+		if ks := x.(map[string]any); ks["domain"] == "www.example.com" {
+			kept = len(ks["backends"].([]any)) == 2
+		}
+	}
+	if !kept {
+		t.Error("the recovery kit lost the backends")
 	}
 }

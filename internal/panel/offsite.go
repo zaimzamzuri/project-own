@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/balancer"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/runtimes"
@@ -42,6 +43,9 @@ type kitSite struct {
 	Worker  bool              `json:"worker,omitempty"`  // no website
 	// PHP sites: their Optimize settings (background jobs, XML-RPC and so on).
 	Tune ols.Tune `json:"tune,omitempty"`
+	// Load balancers: their backends and health check page.
+	Backends   []balancer.Backend `json:"backends,omitempty"`
+	HealthPath string             `json:"healthPath,omitempty"`
 }
 
 // recoveryKit is the file the owner keeps somewhere safe, off the server.
@@ -269,11 +273,12 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 		kit.Offsite = st.Settings.Offsite
 		for _, site := range st.Sites {
 			key := keys[site.ID]
-			if site.DeletedAt != nil || site.AppID != "" || key == "" {
+			// A load balancer has no files to back up: its settings are all it needs.
+			if site.DeletedAt != nil || site.AppID != "" || (key == "" && site.Kind != "balancer") {
 				continue
 			}
 			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start,
-				Runtime: site.Runtime, Worker: site.Worker, Tune: site.Tune}
+				Runtime: site.Runtime, Worker: site.Worker, Tune: site.Tune, Backends: site.Backends, HealthPath: site.HealthPath}
 			for _, d := range st.Databases {
 				if d.SiteID == site.ID {
 					ks.Databases = append(ks.Databases, d.Name)
@@ -455,6 +460,14 @@ func checkKitSite(ks kitSite) error {
 		}
 	}
 	switch ks.Kind {
+	case "balancer":
+		path := ks.HealthPath
+		if path == "" {
+			path = "/"
+		}
+		if err := balancer.Check(ks.Backends, path, 0); err != nil {
+			return err
+		}
 	case "php":
 		if err := validate.PHPVersion(ks.PHPVersion); err != nil {
 			return err
@@ -476,7 +489,7 @@ func checkKitSite(ks kitSite) error {
 			return err
 		}
 	}
-	if ks.Key == "" {
+	if ks.Key == "" && ks.Kind != "balancer" {
 		return fmt.Errorf("the kit has no backup key for it")
 	}
 	return nil
@@ -514,6 +527,9 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	if ks.Kind == "php" {
 		site.Tune = ks.Tune
 	}
+	if ks.Kind == "balancer" {
+		site.Backends, site.HealthPath = ks.Backends, ks.HealthPath
+	}
 	if runsApp {
 		site.Runtime, site.Worker = ks.Runtime, ks.Worker
 		// An app gets a free port here; the old one may be taken.
@@ -531,11 +547,20 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 		s.dropSite(ctx, j, site)
 		return nil, err
 	}
+	schedule := "daily"
+	if site.Kind == "balancer" {
+		schedule = "off"
+	}
 	s.store.Update(func(st *store.State) error {
 		st.Sites = append(st.Sites, site)
-		st.Plans = append(st.Plans, &store.BackupPlan{SiteID: site.ID, Schedule: "daily", KeepLast: 14})
+		st.Plans = append(st.Plans, &store.BackupPlan{SiteID: site.ID, Schedule: schedule, KeepLast: 14})
 		return nil
 	})
+	if site.Kind == "balancer" {
+		// Nothing to restore: it's back as soon as its settings are.
+		j.logf("%s is back, sending visitors to %s", site.Domain, backendList(site.Backends))
+		return &helper.RecoverResult{}, nil
+	}
 	resp, err := s.call(ctx, j, "backup.recover", map[string]any{"site": toOLS(site), "key": ks.Key, "databases": ks.Databases})
 	if err != nil {
 		// Keep the site: its folder and settings are fine, and the restore

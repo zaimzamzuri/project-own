@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/auth"
+	"github.com/projectownhq/own/internal/balancer"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/ols"
 	"github.com/projectownhq/own/internal/pkgs"
@@ -23,7 +24,7 @@ func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) 
 
 func toOLS(s *store.Site) ols.Site {
 	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser,
-		Runtime: s.Runtime, Worker: s.Worker, Tune: s.Tune}
+		Runtime: s.Runtime, Worker: s.Worker, Tune: s.Tune, Backends: s.Backends}
 }
 
 // olsConfig is the whole web server setup for the given live sites.
@@ -149,6 +150,9 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		Worker     bool     `json:"worker"`  // apps: no website, such as a Discord bot
 		Database   bool     `json:"database"`
 		WWW        bool     `json:"www"`
+		// A load balancer's servers, and the page its health checks ask for.
+		Backends   []balancer.Backend `json:"backends"`
+		HealthPath string             `json:"healthPath"`
 	}
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
@@ -178,9 +182,19 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	}
 	kind, runsApp := runtimes.KindOf(a.Kind)
 	switch {
-	case a.Kind == "php", a.Kind == "static", a.Kind == "proxy", runsApp:
+	case a.Kind == "php", a.Kind == "static", a.Kind == "proxy", a.Kind == "balancer", runsApp:
 	default:
-		return nil, errf(http.StatusBadRequest, "choose a PHP or static site, an app (Node.js, Python, Bun, Deno, Go, Java or any command), or an app you run yourself")
+		return nil, errf(http.StatusBadRequest, "choose a PHP or static site, an app (Node.js, Python, Bun, Deno, Go, Java or any command), an app you run yourself, or a load balancer")
+	}
+	if a.Kind == "balancer" {
+		if a.HealthPath == "" {
+			a.HealthPath = "/"
+		}
+		if err := balancer.Check(a.Backends, a.HealthPath, s.panelPort()); err != nil {
+			return nil, errf(http.StatusBadRequest, err.Error())
+		}
+	} else {
+		a.Backends, a.HealthPath = nil, ""
 	}
 	if a.Worker && !runsApp {
 		return nil, errf(http.StatusBadRequest, "only an app that Project OWN runs can be a worker with no website")
@@ -226,7 +240,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		}
 	} else {
 		a.PHPVersion = ""
-		a.Database = a.Database && a.Kind != "static" // an app may want a database
+		a.Database = a.Database && a.Kind != "static" && a.Kind != "balancer" // an app may want a database
 	}
 	var clash string
 	s.store.View(func(st *store.State) {
@@ -250,7 +264,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	}
 	id := auth.RandomID()
 	site := &store.Site{ID: id, Domain: a.Domain, Aliases: a.Aliases, Kind: a.Kind, PHPVersion: a.PHPVersion, ProxyPort: a.ProxyPort, Start: a.Start,
-		Runtime: a.Runtime, Worker: a.Worker,
+		Runtime: a.Runtime, Worker: a.Worker, Backends: a.Backends, HealthPath: a.HealthPath,
 		SysUser: ols.SysUser(id), Root: ols.Site{Domain: a.Domain}.Root(), SSL: "selfsigned", CreatedAt: time.Now().UTC()}
 	j := s.startJob("Add the site "+a.Domain, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
@@ -289,7 +303,11 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 			if db != nil {
 				st.Databases = append(st.Databases, db)
 			}
-			st.Plans = append(st.Plans, &store.BackupPlan{SiteID: site.ID, Schedule: "daily", KeepLast: 14})
+			plan := "daily"
+			if site.Kind == "balancer" {
+				plan = "off" // its settings are in the recovery kit; it has no files of its own
+			}
+			st.Plans = append(st.Plans, &store.BackupPlan{SiteID: site.ID, Schedule: plan, KeepLast: 14})
 			return nil
 		})
 		if err == nil && site.Start != "" {

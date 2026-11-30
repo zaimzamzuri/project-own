@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/apps"
+	"github.com/projectownhq/own/internal/balancer"
 	"github.com/projectownhq/own/internal/ols"
 )
 
@@ -100,6 +101,9 @@ type Site struct {
 	// A PHP site's tuning from its Optimize card: XML-RPC, keeping PHP
 	// warm, PHP's memory limit and its app's background jobs.
 	ols.Tune
+	// A load balancer's backends, and the page its health checks ask for.
+	Backends   []balancer.Backend `json:"backends,omitempty"`
+	HealthPath string             `json:"healthPath,omitempty"`
 }
 
 type Database struct {
