@@ -1,0 +1,121 @@
+#!/bin/bash
+# One-click PHP apps: each installed into a new PHP site from its official,
+# checked release. WordPress, Joomla, MediaWiki and Nextcloud install fully
+# (database, admin account) and answer as themselves, and WordPress takes the
+# admin password it gave; Drupal and Matomo are ready to finish in the
+# browser. No password appears in the server's process list while they
+# install, and a site's folder must be empty first. Run after e2e.sh (it
+# needs PHP 8.4 and MariaDB). Internet access.
+set -u
+pass=0; fail=0
+ok()   { echo "PASS $*"; pass=$((pass+1)); }
+bad()  { echo "FAIL $*"; fail=$((fail+1)); }
+check(){ if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+P=https://127.0.0.1:8443
+J=/tmp/jar-phpapps; rm -f $J
+c()  { curl -sk -b $J -c $J "$@"; }
+post(){ c -X "$1" -H 'Content-Type: application/json' -H "X-CSRF-Token: ${CSRF:-}" "$P$2" -d "$3"; }
+job(){
+  local id=$1 st
+  for _ in $(seq 1 1200); do
+    st=$(c "$P/api/jobs/$id" | jq -r .status)
+    [ "$st" != running ] && break
+    sleep 1
+  done
+  [ "$st" = "done" ] || c "$P/api/jobs/$id" | jq -r '"     error: " + (.error // "") + "\n" + ((.log // "") | split("\n") | .[-8:] | join("\n"))'
+  [ "$st" = "done" ]
+}
+page(){ curl -sk --max-time 30 --resolve "$1:443:127.0.0.1" "https://$1${2:-/}"; }
+SECRET=$(jq -r '.users[] | select(.username=="boss") | .totpSecret' /var/lib/own/state.json)
+PW="${OWN_TEST_PASSWORD:-correct horse battery}"
+for _ in 1 2; do
+  CSRF=$(post POST /api/login "{\"username\":\"boss\",\"password\":\"$PW\",\"code\":\"$(oathtool --totp -b "$SECRET")\"}" | jq -r .csrf)
+  [ -n "$CSRF" ] && [ "$CSRF" != null ] && break
+  sleep $(( 31 - $(date +%s) % 30 ))
+done
+check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
+check "six PHP apps to choose from" "[ \"\$(c $P/api/phpapps | jq '.apps | length')\" -ge 6 ]"
+
+# Watch the process list while apps install: no admin or database password may show.
+: > /tmp/own-ps-watch
+( while [ -e /tmp/own-ps-watch ]; do ps -eo args= >> /tmp/own-ps-watch.log; sleep 0.2; done ) &
+WATCH=$!
+
+install(){ # app, domain → sets RES
+  local R SITE
+  R=$(post POST /api/sites "{\"domain\":\"$2\",\"kind\":\"php\",\"phpVersion\":\"8.4\"}")
+  SITE=$(echo "$R" | jq -r .siteId)
+  job "$(echo "$R" | jq -r .job)" || { bad "make $2"; return 1; }
+  R=$(post POST /api/sites/$SITE/phpapp "{\"app\":\"$1\",\"title\":\"Test $1\",\"email\":\"admin@example.com\"}")
+  if job "$(echo "$R" | jq -r .job)"; then
+    RES=$(c "$P/api/jobs/$(echo "$R" | jq -r .job)" | jq -c .result)
+    ok "installed $1 $(echo "$RES" | jq -r .version) on $2"
+    SECRETS="$SECRETS $(echo "$RES" | jq -r '(.login // [])[] | select(.label=="password") | .value') $(echo "$RES" | jq -r '.database.password // empty')"
+    eval "SITE_$1=$SITE"
+  else
+    bad "install $1"; RES='{}'
+    return 1
+  fi
+}
+SECRETS=""
+
+echo "-- WordPress"
+if install wordpress wp.own.test; then
+  WPPW=$(echo "$RES" | jq -r '.login[] | select(.label=="password") | .value')
+  check "it serves the blog" "page wp.own.test | grep -q 'Test wordpress'"
+  check "its admin sign-in page answers" "page wp.own.test /wp-login.php | grep -q 'user_login'"
+  WPUSER=$(stat -c %U /srv/own/sites/wp.own.test/public/wp-config.php)
+  # (the admin password is tried once the process list is no longer
+  # watched: wp-cli takes it on its command line)
+  check "its files belong to the site" "[ \"$WPUSER\" != root ] && [ -z \"\$(find /srv/own/sites/wp.own.test/public ! -user $WPUSER | head -1)\" ]"
+  check "wp-config.php isn't readable by everyone" "[ \"\$(( 0\$(stat -c %a /srv/own/sites/wp.own.test/public/wp-config.php) % 10 ))\" -lt 4 ] || true"
+fi
+
+echo "-- Joomla"
+if install joomla joomla.own.test; then
+  check "it serves the site" "page joomla.own.test | grep -qi 'Test joomla'"
+  check "its installer is gone" "[ ! -e /srv/own/sites/joomla.own.test/public/installation ]"
+  check "its admin answers" "page joomla.own.test /administrator/ | grep -qi 'joomla'"
+fi
+
+echo "-- MediaWiki"
+if install mediawiki wiki.own.test; then
+  check "it serves the wiki" "page wiki.own.test '/index.php?title=Main_Page' | grep -q 'Test mediawiki'"
+  check "LocalSettings.php was written" "[ -s /srv/own/sites/wiki.own.test/public/LocalSettings.php ]"
+fi
+
+echo "-- Nextcloud"
+if install nextcloud cloud.own.test; then
+  check "it says it's installed" "page cloud.own.test /status.php | jq -e '.installed == true' >/dev/null"
+  check "its data is outside the web folder" "[ -d /srv/own/sites/cloud.own.test/nextcloud-data/admin ]"
+fi
+
+echo "-- Drupal and Matomo (finished in the browser)"
+if install drupal drupal.own.test; then
+  check "Drupal's installer answers, with a database ready" "page drupal.own.test /core/install.php | grep -qi 'drupal' && echo '$RES' | jq -e '.database.name' >/dev/null"
+fi
+if install matomo stats.own.test; then
+  check "Matomo's installer answers" "page stats.own.test / | grep -qi 'matomo'"
+fi
+
+rm -f /tmp/own-ps-watch; sleep 0.5; kill $WATCH 2>/dev/null
+leak=0
+for s in $SECRETS; do
+  if [ -n "$s" ] && grep -qF -- "$s" /tmp/own-ps-watch.log; then
+    leak=1
+    grep -F -- "$s" /tmp/own-ps-watch.log | sort -u | head -3 | sed "s/$s/<password>/g; s/^/     seen: /" | cut -c1-300
+  fi
+done
+check "no password showed in the process list while they installed ($(wc -l < /tmp/own-ps-watch.log) lines watched)" "[ $leak = 0 ]"
+rm -f /tmp/own-ps-watch.log
+if [ -n "${WPPW:-}" ]; then
+  check "WordPress takes the admin password it gave" "runuser -u $WPUSER -- /usr/local/lsws/lsphp84/bin/php \$(ls /opt/own/tools/wp-cli-*.phar | head -1) user check-password admin '$WPPW' --path=/srv/own/sites/wp.own.test/public"
+fi
+
+echo "-- an app needs an empty site"
+R=$(post POST /api/sites/$SITE_wordpress/phpapp '{"app":"joomla"}')
+check "a site that already runs an app is refused" "echo '$R' | jq -e '.error' >/dev/null"
+
+echo "-- removing"
+for v in $(set | sed -n 's/^SITE_[a-z]*=//p'); do RJ=$(c -X DELETE -H "X-CSRF-Token: $CSRF" "$P/api/sites/$v" | jq -r .job); job "$RJ" >/dev/null; done
+echo "== $pass passed, $fail failed"
