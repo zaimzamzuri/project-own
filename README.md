@@ -168,7 +168,8 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 <br>
 
 - Connect a site to GitHub, GitLab, Gitea, Forgejo or any Git server. Each site has its own read-only deploy key.
-- Each deploy is a fresh copy in its own release folder. Build commands (such as `composer install` or `npm run build`) run as the site's own user, with a clean environment and a time limit, never as root.
+- Each deploy is a fresh copy in its own release folder. Build commands (such as `composer install` or `npm run build`) run as the site's own user, with a clean environment and a time limit, never as root. An app's build sees the app's own settings (such as `DATABASE_URL`), handed over on standard input, never on a command line.
+- Quick settings match the kind of site: Laravel, WordPress or a built front-end for PHP sites; **Rails** (gems, assets, database, `storage` kept), Sinatra or Rack for Ruby; Django, Flask or FastAPI for Python; Node.js, Bun and Go apps.
 - The site switches to the new release in one step, and the last five releases are kept for one-click rollback.
 - Files that must survive deploys, such as `.env` or uploads, live in a shared folder linked into each release.
 - The `.git` folder is removed from each release, so a site never serves its history.
@@ -686,7 +687,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.21.0 to v0.21.1 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself |
+| v0.21.0 to v0.22.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
 | v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
 | v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |

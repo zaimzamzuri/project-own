@@ -2,6 +2,20 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.22.0 (2026-12-01)
+
+**Added**
+- **A Rails app deploys from Git as it is.** Connecting a Ruby site to its repository offers **Rails** in the quick settings: `bundle config set --local without 'development test'`, `bundle install`, `bin/rails assets:precompile` and `bin/rails db:prepare` as the build, and `storage` kept between deploys, where Rails keeps its SQLite databases (the app's own, and Solid Cache, Queue and Cable's) and uploads. A new app from `rails new`, or from OWN DevKit's Rails template, runs in production with no changes: its gems in the site's own folder without the development and test groups, its assets precompiled, its database made on the first deploy and kept after, and `config/master.key` never needed on the server (the site's own secret key is there instead). The docs say how to point it at MariaDB or PostgreSQL instead (`DATABASE_URL`) and how to run Solid Queue's jobs inside Puma.
+- **Quick settings for every kind of site.** They match the site: Laravel, WordPress, a built front-end or plain files for PHP and static sites (as before); Rails, or Sinatra and Rack, for Ruby; Django, or Flask and FastAPI, for Python; Node.js, Bun and Go apps. Java, Deno and command sites have none.
+
+**Changed**
+- **An app's build sees the app's own settings**, as the app does: `DATABASE_URL`, `SECRET_KEY_BASE` and anything set in its settings, so migrations in the build reach the app's database. They're handed to the build on its standard input and exported there, never put on a command line, where any user on the server could read them in the process list; a value is taken exactly as written, with nothing in it expanded or run.
+- A Ruby site gets its secret key before its first build too, not only when its app is first set up.
+
+**Tests**
+- New `test-rails.sh`: a `rails new` app with a scaffold, pushed to a private repository over SSH, deployed to a Ruby 3.4 site with the Rails quick settings; the build saw the app's own setting exactly as written and its secret key; gems without the development and test groups; assets precompiled; the SQLite database made in the kept `storage`, owned by the site's user; the health check and the notes pages answer in production with their stylesheet; a note made through the app survives a second deploy.
+- A unit test runs the build's settings reader in bash: values with `$(...)`, quotes, backslashes and `$HOME` arrive as written, and nothing in them runs.
+
 ## v0.21.2 (2026-12-01)
 
 **Added**

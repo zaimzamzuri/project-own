@@ -151,6 +151,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li>Each Ruby site keeps its gems in its own folder (<code>GEM_HOME</code>), so <code>bundle install</code> needs no root, and gems with native parts, such as Puma, compile.</li>
       <li>Rails and Rack apps run in production (<code>RAILS_ENV</code> and <code>RACK_ENV</code>), with a secret key (<code>SECRET_KEY_BASE</code>) made for each site.</li>
       <li>It starts with <code>bundle exec puma -b tcp://127.0.0.1:$PORT</code> unless you change it; <code>bin/rails server</code> works too.</li>
+      <li>A Rails app deploys from Git with the <b>Rails</b> quick settings: see <a href="#rails">A Rails app from Git</a>.</li>
       </ul>
 
       <h2 id="add-app">Add an app site</h2>
@@ -216,7 +217,7 @@ BOT_TOKEN=paste-it-here</code></pre></div>
       <li>Open the site. In <b>Deploy from Git</b>, open <b>Connect a repository</b>.</li>
       <li><b>Repository</b>: the SSH address (<code>git@github.com:you/app.git</code>) works for private repositories, with a deploy key. Public ones can use <code>https://</code>.</li>
       <li><b>Branch</b>: <code>main</code> unless you change it.</li>
-      <li><b>Quick settings</b> fill in the rest for <b>Laravel</b>, <b>WordPress</b>, a <b>Built front-end (dist)</b> or <b>Plain files</b>. Or set them yourself:
+      <li><b>Quick settings</b> fill in the rest, and match the kind of site: <b>Laravel</b>, <b>WordPress</b>, a <b>Built front-end (dist)</b> or <b>Plain files</b> for a PHP or static site; <b>Rails</b> or <b>Sinatra or Rack</b> for a Ruby app (<a href="#rails">Rails, below</a>); <b>Django</b> or <b>Flask or FastAPI</b> for a Python app; a <b>Node.js</b>, <b>Bun</b> or <b>Go</b> app. Or set them yourself:
       <ul>
       <li><b>Folder the site serves</b>: inside the repository, such as <code>public</code> (Laravel) or <code>dist</code> (a built front-end). Empty means the top folder.</li>
       <li><b>Build commands</b>: one per line, run in the new release as the site's own user, never as root. If one fails, the deploy stops and the site isn't changed.</li>
@@ -229,6 +230,20 @@ BOT_TOKEN=paste-it-here</code></pre></div>
       <div class="code" data-lang="build commands"><pre><code>composer install --no-dev --optimize-autoloader
 php artisan migrate --force</code></pre></div>
       <p>For apps: <code>npm ci</code> and <code>npm run build</code> for Node.js, <code>pip install -r requirements.txt</code> for Python (into the site's own environment), <code>bundle install</code> for Ruby. A Go app is built with <code>go build -o app .</code>.</p>
+      <p>An app's build commands see <b>the app's own settings</b> (its environment variables, such as <code>DATABASE_URL</code> or <code>SECRET_KEY_BASE</code>), as the app does, so migrations reach its database. They're handed to the build on its standard input, never on a command line, where other users on the server could read them.</p>
+
+      <h3 id="rails">A Rails app from Git</h3>
+      <p>Make a Ruby site (<b>Sites</b> → <b>Add a site</b> → <b>Ruby app</b>), connect its repository, and pick <b>Rails</b> in the quick settings. A new Rails app, from <code>rails new</code> or OWN DevKit's Rails template, then runs as it is:</p>
+      <div class="code" data-lang="build commands"><pre><code>bundle config set --local without 'development test'
+bundle install
+bin/rails assets:precompile
+bin/rails db:prepare</code></pre></div>
+      <ul>
+      <li><b>storage</b> is kept between deploys: Rails keeps its SQLite databases (<code>storage/production.sqlite3</code> and the cache, queue and cable ones) and uploads there.</li>
+      <li>The site's own secret key (<code>SECRET_KEY_BASE</code>) is there for the build and the app, so <code>config/master.key</code> stays off the server and out of Git.</li>
+      <li>To use MariaDB or PostgreSQL instead of SQLite (with the <code>mysql2</code> or <code>pg</code> gem in the Gemfile), make a database in <b>Databases</b> and add <code>DATABASE_URL</code> to the app's settings, such as <code>mysql2://user:password@127.0.0.1/name</code>; <code>db:prepare</code> sets it up on the next deploy.</li>
+      <li>Background jobs (Solid Queue) run inside Puma when you add <code>SOLID_QUEUE_IN_PUMA=1</code> to the app's settings.</li>
+      </ul>
 
       <h3 id="deploy-key">The deploy key (private repositories)</h3>
       <p>Each site has its own read-only deploy key. Open <b>Deploy key (for private repositories)</b>, copy it, and add it to the repository. On GitHub: the repository's <b>Settings</b>, <b>Deploy keys</b>, <b>Add deploy key</b>. Leave "Allow write access" off.</p>
