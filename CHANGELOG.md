@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
-## v0.25.0 (not released yet)
+## v0.25.0 (2026-12-02)
 
 **Fixed**
 - **WordPress sites installed with one click showed unstyled pages with broken links** (v0.17.0 to v0.24.0). WordPress takes its address from where its installer runs, and since v0.17.0 that was the site's folder, above `public`, so it stored `https://DOMAIN/public`: its pages asked for their styles, scripts and links under `/public/`, which isn't there. The installer now gives WordPress its address outright, and updating to this version heals sites installed that way by themselves: where WordPress's address is exactly the site's own followed by `/public`, it's changed everywhere in its database with WP-CLI (images placed in posts since included), and the activity log says so. Nothing else is changed on any site.
@@ -19,7 +19,7 @@ What changed in each release, newest first. The development history at the end r
 
 **Tests**
 - `test-phpapps.sh` checks one-click WordPress's address and that its pages link nothing under `/public/`, and heals a site broken the old way (and leaves a healthy one alone).
-- New `test-staging.sh`.
+- New `test-staging.sh`: a WordPress site copied (served at the copy's address, its address changed in the copy's database only, search engines asked away, its own database noted as a copy whose wp-config.php password reaches it and the live one's doesn't, its files the copy's user's with the web server's group, a link into the live folder pointed at the copy, a link to /etc/shadow kept a link that serves nothing, the live site's keys left behind, no backup schedule; a copy of a copy refused), changed and pushed back (the changes live, the live address everywhere, its search engine setting and keys kept, its wp-config.php on its own database, a safety snapshot first); a push whose database is gone fails and the live site's files are as they were; and a PHP site on PostgreSQL whose .env follows its copy, with the same password the copy's user takes, and only its database pushed back. 38/38 on Debian 12, and on Ubuntu 22.04 and 24.04 in the ARM live workflow.
 - A unit test breaks a download off every 1,500 bytes: seven tries, each carrying on from the last, and the file comes out whole; a file left from before is never taken as its start.
 
 ## v0.24.0 (2026-12-01)
