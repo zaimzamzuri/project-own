@@ -59,9 +59,24 @@ func lockSite(id string) func() {
 }
 
 type backupArgs struct {
-	Site      ols.Site `json:"site"`
-	Databases []string `json:"databases,omitempty"`
-	Kind      string   `json:"kind,omitempty"` // manual, scheduled, safety
+	Site ols.Site `json:"site"`
+	dbLists
+	Kind string `json:"kind,omitempty"` // manual, scheduled, safety
+}
+
+// dbLists names a site's databases, by engine.
+type dbLists struct {
+	Databases   []string `json:"databases,omitempty"`   // MariaDB
+	PGDatabases []string `json:"pgDatabases,omitempty"` // PostgreSQL
+}
+
+func (d dbLists) validate() error {
+	for _, n := range append(append([]string{}, d.Databases...), d.PGDatabases...) {
+		if err := validate.DBName(n); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Snapshot is one backup as the panel shows it.
@@ -88,14 +103,14 @@ func init() {
 	})
 	register("backup.recover", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Site      ols.Site `json:"site"`
-			Key       string   `json:"key"`
-			Databases []string `json:"databases,omitempty"`
+			Site ols.Site `json:"site"`
+			Key  string   `json:"key"`
+			dbLists
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return recoverSite(ctx, a.Site, a.Key, a.Databases, log)
+		return recoverSite(ctx, a.Site, a.Key, a.dbLists, log)
 	})
 	register("backup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -108,17 +123,17 @@ func init() {
 	})
 	register("backup.restore", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Site      ols.Site `json:"site"`
-			Snapshot  string   `json:"snapshot"`
-			What      string   `json:"what"` // all, files, database
-			Databases []string `json:"databases,omitempty"`
-			Check     bool     `json:"check"`
+			Site     ols.Site `json:"site"`
+			Snapshot string   `json:"snapshot"`
+			What     string   `json:"what"` // all, files, database
+			dbLists
+			Check bool `json:"check"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
 		defer lockSite(a.Site.ID)()
-		safety, err := restoreSite(ctx, a.Site, a.Snapshot, a.What, a.Databases, a.Check, log)
+		safety, err := restoreSite(ctx, a.Site, a.Snapshot, a.What, a.dbLists, a.Check, log)
 		return map[string]string{"safetySnapshot": safety}, err
 	})
 	register("backup.forget", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
@@ -220,6 +235,12 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 		return "", err
 	}
 	for _, db := range a.Databases {
+		// a safety snapshot before a restore copies what is there: a database
+		// someone deleted is what the restore brings back
+		if kind == "safety" && !mariadbHas(ctx, db) {
+			log.Printf("Database %s isn't there now, so the safety snapshot has no copy of it", db)
+			continue
+		}
 		if err := dbDump(ctx, db, filepath.Join(dumps, db+".sql")); err != nil {
 			return "", err
 		}
@@ -230,6 +251,22 @@ func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) 
 			log.Printf("Database %s copied (its user wasn't: %v)", db, err)
 		} else {
 			log.Printf("Database %s copied", db)
+		}
+	}
+	for _, db := range a.PGDatabases {
+		// a safety snapshot before a restore copies what is there: a database
+		// someone deleted is what the restore brings back
+		if kind == "safety" && !pgHas(ctx, db) {
+			log.Printf("Database %s isn't there now, so the safety snapshot has no copy of it", db)
+			continue
+		}
+		if err := pgDump(ctx, db, filepath.Join(dumps, db+".pgsql")); err != nil {
+			return "", err
+		}
+		if err := pgUserSave(ctx, db, filepath.Join(dumps, db+".pguser.json")); err != nil {
+			log.Printf("PostgreSQL database %s copied (its role wasn't: %v)", db, err)
+		} else {
+			log.Printf("PostgreSQL database %s copied", db)
 		}
 	}
 	paths := []string{a.Site.Root(), dumps}
@@ -332,7 +369,7 @@ func taggedSnapshots(ctx context.Context, repoID, tag string) ([]Snapshot, error
 // restoreSite brings back a snapshot. It always takes a safety snapshot first
 // and returns its id, so the restore can be undone. With check set, it then
 // asks the site for its home page and rolls back on its own if that fails.
-func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs []string, check bool, log *logBuf) (string, error) {
+func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs dbLists, check bool, log *logBuf) (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
@@ -344,13 +381,11 @@ func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs []s
 	if what != "all" && what != "files" && what != "database" && what != "mail" {
 		return "", errors.New("choose what to restore: all, files, database or mail")
 	}
-	for _, d := range dbs {
-		if err := validate.DBName(d); err != nil {
-			return "", err
-		}
+	if err := dbs.validate(); err != nil {
+		return "", err
 	}
 	log.Printf("Taking a safety snapshot first, so this can be undone")
-	safety, err := backupSite(ctx, backupArgs{Site: s, Databases: dbs, Kind: "safety"}, log)
+	safety, err := backupSite(ctx, backupArgs{Site: s, dbLists: dbs, Kind: "safety"}, log)
 	if err != nil {
 		return "", fmt.Errorf("the safety snapshot failed, so nothing was changed: %w", err)
 	}
@@ -375,7 +410,7 @@ func restoreSite(ctx context.Context, s ols.Site, snapshot, what string, dbs []s
 	return safety, nil
 }
 
-func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs []string, log *logBuf) error {
+func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs dbLists, log *logBuf) error {
 	tmp := filepath.Join(restoreTmp, s.ID+"-"+time.Now().UTC().Format("150405.000"))
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		return err
@@ -429,7 +464,7 @@ func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs
 		log.Printf("Email restored")
 	}
 	if what == "all" || what == "database" {
-		for _, d := range dbs {
+		for _, d := range dbs.Databases {
 			f := filepath.Join(tmp, dumpRoot, s.ID, d+".sql")
 			if _, err := os.Stat(f); err != nil {
 				log.Printf("That backup has no copy of database %s; left as it is", d)
@@ -445,6 +480,23 @@ func restoreSnapshot(ctx context.Context, s ols.Site, snapshot, what string, dbs
 				}
 			}
 			log.Printf("Database %s restored", d)
+		}
+		for _, d := range dbs.PGDatabases {
+			f := filepath.Join(tmp, dumpRoot, s.ID, d+".pgsql")
+			if _, err := os.Stat(f); err != nil {
+				log.Printf("That backup has no copy of database %s; left as it is", d)
+				continue
+			}
+			// its role first: the database is made again owned by it
+			if u := filepath.Join(tmp, dumpRoot, s.ID, d+".pguser.json"); fileExists(u) {
+				if err := pgUserRestore(ctx, d, u); err != nil {
+					log.Printf("The role of database %s couldn't be restored: %v", d, err)
+				}
+			}
+			if err := pgImportTrusted(ctx, d, f); err != nil {
+				return err
+			}
+			log.Printf("PostgreSQL database %s restored", d)
 		}
 	}
 	return nil

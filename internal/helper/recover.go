@@ -99,17 +99,15 @@ type RecoverResult struct {
 // (unless it's already here), restores the newest backup, and gives the
 // files to this server's site user. The site must already be set up here,
 // with the same ID.
-func recoverSite(ctx context.Context, s ols.Site, key string, dbs []string, log *logBuf) (*RecoverResult, error) {
+func recoverSite(ctx context.Context, s ols.Site, key string, dbs dbLists, log *logBuf) (*RecoverResult, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
 	if !backupKeyRe.MatchString(key) {
 		return nil, errors.New("that backup key doesn't look right; use the recovery kit as it was downloaded")
 	}
-	for _, d := range dbs {
-		if err := validate.DBName(d); err != nil {
-			return nil, err
-		}
+	if err := dbs.validate(); err != nil {
+		return nil, err
 	}
 	defer lockSite(s.ID)()
 	if err := os.MkdirAll(keyRoot, 0o700); err != nil {

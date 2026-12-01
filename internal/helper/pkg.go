@@ -428,6 +428,8 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 		}
 	case "mariadb":
 		return mariadbHarden(ctx, log)
+	case "postgresql":
+		return pgHarden(ctx, log)
 	case "mail":
 		return mailBase(ctx, log)
 	case "valkey":

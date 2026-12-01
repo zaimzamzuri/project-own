@@ -40,22 +40,30 @@ const (
 func init() {
 	register("db.export", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Name string `json:"name"`
-			ID   string `json:"id"`
+			Name   string `json:"name"`
+			ID     string `json:"id"`
+			Engine string `json:"engine"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
+		}
+		if isPG(a.Engine) {
+			return pgExport(ctx, a.Name, a.ID, log)
 		}
 		return dbExport(ctx, a.Name, a.ID, log)
 	})
 	register("db.import", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Name string   `json:"name"`
-			ID   string   `json:"id"`
-			Site ols.Site `json:"site"`
+			Name   string   `json:"name"`
+			ID     string   `json:"id"`
+			Site   ols.Site `json:"site"`
+			Engine string   `json:"engine"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
+		}
+		if isPG(a.Engine) {
+			return nil, pgImportUpload(ctx, a.Name, a.ID, a.Site, log)
 		}
 		return nil, dbImportUpload(ctx, a.Name, a.ID, a.Site, log)
 	})

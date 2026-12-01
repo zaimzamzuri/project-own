@@ -27,19 +27,27 @@ func init() {
 			Name     string `json:"name"`
 			User     string `json:"user"`
 			Password string `json:"password"`
+			Engine   string `json:"engine"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
+		}
+		if isPG(a.Engine) {
+			return nil, pgCreate(ctx, a.Name, a.User, a.Password, log)
 		}
 		return nil, dbCreate(ctx, a.Name, a.User, a.Password, log)
 	})
 	register("db.drop", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Name string `json:"name"`
-			User string `json:"user"`
+			Name   string `json:"name"`
+			User   string `json:"user"`
+			Engine string `json:"engine"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
+		}
+		if isPG(a.Engine) {
+			return nil, pgDrop(ctx, a.Name, a.User, log)
 		}
 		return nil, dbDrop(ctx, a.Name, a.User, log)
 	})
@@ -47,9 +55,13 @@ func init() {
 		var a struct {
 			User     string `json:"user"`
 			Password string `json:"password"`
+			Engine   string `json:"engine"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
+		}
+		if isPG(a.Engine) {
+			return nil, pgPassword(ctx, a.User, a.Password, log)
 		}
 		if err := validate.DBName(a.User); err != nil {
 			return nil, err
@@ -95,6 +107,15 @@ func mariadb(ctx context.Context, sql string) (string, error) {
 		return r.Output, fmt.Errorf("database error: %s", sysx.Tail(r.Output, 3))
 	}
 	return r.Output, nil
+}
+
+// mariadbHas says whether a database is there.
+func mariadbHas(ctx context.Context, name string) bool {
+	if validate.DBName(name) != nil {
+		return false
+	}
+	out, err := mariadb(ctx, fmt.Sprintf("SELECT 1 FROM information_schema.schemata WHERE schema_name='%s';", name))
+	return err == nil && strings.TrimSpace(out) == "1"
 }
 
 func dbCreate(ctx context.Context, name, user, password string, log *logBuf) error {
