@@ -690,7 +690,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.21.0 to v0.25.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB; staging copies |
+| v0.21.0 to v0.26.0 | 2026-12-01 to 2026-12-02 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB; staging copies; alerts and scheduled tasks |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
 | v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
 | v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |

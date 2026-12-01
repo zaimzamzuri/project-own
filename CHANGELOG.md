@@ -2,7 +2,7 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
-## v0.26.0 (not released yet)
+## v0.26.0 (2026-12-02)
 
 **Added**
 - **Alerts.** Doctor now looks every five minutes and tells you when something goes wrong, and again when it's fixed, so you don't have to open the panel to find out: by email, Discord, Slack, Telegram, ntfy or a JSON webhook, added on the Doctor page. A problem is sent once it's been seen twice in a row (a blip wakes no one), not again while it lasts, and with what to do; everything new goes in one message. Problems only, or warnings too. **Send a test** says how each channel went; **Check now** runs the check-up at once; the page lists what's open now and the recent alerts.
@@ -12,8 +12,9 @@ What changed in each release, newest first. The development history at the end r
 - **Doctor finds sites that stopped answering**: asked for its home page as a visitor would, a site that answers with a server error (5xx) or not at all is a problem, once it has answered since the panel started (so a new site, or an app not deployed yet, isn't). And a free certificate within 14 days of running out (it renews 30 days ahead, so its renewal is failing).
 
 **Tests**
-- New `test-tasks.sh`: a task every minute really runs on its own, as the site's user, in its public folder, with its PHP; its output, exit code and next run shown; a failing one says so with its exit code; it can't write outside the site; run now; off (its timer gone, the task kept) and on; a site in the bin runs none, brought back they run again; deleted, nothing is left; only schedules in the activity log.
-- New `test-alerts.sh`, to a real ntfy topic read back through ntfy's API: a test message; a PHP site that was up answering 503 (once: nothing; twice: sent; again: nothing new; the page shows it open; back up twice: "Fixed"); MariaDB stopped and started; a webhook aimed at the server itself refused when sending, with why; the topic in no log; a member refused.
+- New `test-tasks.sh`: a task every minute really runs on its own, as the site's user, in its public folder, with its PHP; its output, exit code and next run shown; a failing one says so with its exit code; it can't write outside the site; run now; off (its timer gone, the task kept) and on; a site in the bin runs none, brought back they run again; deleted, nothing is left; only schedules in the activity log. 19/19 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and in the ARM live workflow.
+- New `test-alerts.sh`, to a real ntfy topic read back through ntfy's API: a test message; a PHP site that was up answering 503 (once: nothing; twice: sent; again: nothing new; the page shows it open; back up twice: "Fixed"); MariaDB stopped and started; a webhook aimed at the server itself refused when sending, with why; the topic in no log; a member refused. 19/19 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and in the ARM live workflow.
+- The website's test matrix has rows for Rails apps, databases out and in, PostgreSQL, staging copies, alerts and scheduled tasks, each run on all five systems (amd64) for this release.
 - Unit tests: problem and fix sent once each, a blip never sent, the channel's address kept back, only owners and admins, every kind of channel checked (wrong hosts, http, two addresses, a header in an address, bad Telegram tokens and chats), private, loopback, link-local and Tailscale addresses refused, an SMTP password kept and never shown, and a whole email through a fake SMTP server.
 
 ## v0.25.0 (2026-12-02)
