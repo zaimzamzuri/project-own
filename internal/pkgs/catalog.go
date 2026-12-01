@@ -83,8 +83,10 @@ var catalog = map[string]*Package{
 	},
 	"postgresql": {
 		Name: "postgresql", Title: "PostgreSQL", Group: "database",
-		Purpose:  "Database for Rails, Django and other apps that prefer it. Listens only inside the server.",
-		Apt:      []string{"postgresql", "postgresql-client"},
+		Purpose: "Database for Rails, Django and other apps that prefer it, with what their PostgreSQL drivers build against. Listens only inside the server.",
+		Apt:     []string{"postgresql", "postgresql-client"},
+		// what apps' PostgreSQL drivers build against: Ruby's pg gem, Python's psycopg2
+		Optional: []string{"libpq-dev"},
 		Services: []string{"postgresql"},
 		MemoryMB: 80, DiskMB: 190, // 78 MB (PSS) idle after the live test with 1 GB of shared buffers (smaller servers get less); 63 MB of its own packages, and LLVM for its query compiler (130 MB) unless something brought it already; Debian 12 (2026-12-01)
 	},

@@ -52,6 +52,7 @@ check "the job hands back a PostgreSQL database ($DB) and its DATABASE_URL" "[ \
 check "PostgreSQL was installed with it, and runs" "systemctl is-active -q postgresql && [ -x /usr/bin/psql ]"
 check "it listens inside the server only" "[ -n \"\$(ss -Hltn 'sport = :5432')\" ] && ! ss -Hltn 'sport = :5432' | awk '{print \$4}' | grep -vqE '^(127\.0\.0\.1|\[::1\]):5432$'"
 check "its settings are sized for this server" "ls /etc/postgresql/*/main/conf.d/90-own.conf >/dev/null 2>&1 && [ \"\$(su 'SHOW listen_addresses')\" = localhost ]"
+check "with what apps' PostgreSQL drivers build against (libpq-dev)" "[ -x /usr/bin/pg_config ]"
 check "a password is asked for on the local socket too" "grep -qE '^local\s+all\s+all\s+scram-sha-256' /etc/postgresql/*/main/pg_hba.conf"
 check "the database's role logs in with its password" "[ \"\$(as $DB $DB $DBPW 'SELECT 1')\" = 1 ]"
 check "and not without it" "! PGPASSWORD=wrong psql -X -qtA -h 127.0.0.1 -U $DB -d $DB -c 'SELECT 1' 2>/dev/null"
