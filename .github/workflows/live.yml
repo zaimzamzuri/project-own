@@ -84,6 +84,8 @@ jobs:
             line=$(grep -E '^== [0-9]+ passed, [0-9]+ failed' /tmp/live-$s.log | tail -1)
             p=$(echo "$line" | awk '{print $2}'); n=$(echo "$line" | awk '{print $4}')
             echo "| $s | ${p:-?} | ${n:-did not finish} |" >> "$GITHUB_STEP_SUMMARY"
+            # skipped: something outside Project OWN (Cloudflare's free quick tunnels) wasn't there
+            grep '^SKIP' /tmp/live-$s.log | sed "s/^/::warning title=$s::/" || true
             if [ "${n:-x}" != 0 ]; then
               bad="$bad $s"
               grep '^FAIL' /tmp/live-$s.log | sed "s/^/::error title=$s::/" || true

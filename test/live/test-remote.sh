@@ -71,25 +71,54 @@ post DELETE /api/remote/tunnel '' >/dev/null
 check "turning the tunnel off removes its token and unit" "[ ! -e /etc/own/cloudflared.env ] && [ ! -e /etc/systemd/system/own-tunnel.service ]"
 
 echo "-- a share link (goes online for about a minute)"
-S=$(post POST "/api/sites/$SID/share" '{}')
-URL=$(echo "$S" | jq -r '.url // ("no link: " + (.error // tostring))')
-check "share link made ($URL)" "echo \"\$URL\" | grep -Eq '^https://[a-z0-9-]+\\.trycloudflare\\.com$'"
-check "the link runs as a throwaway user, not root" "ps -C cloudflared >/dev/null && ! ps -o user= -C cloudflared | grep -qx root"
-check "it stops by itself after a day" "systemctl show -p RuntimeMaxUSec --value own-share-$SID | grep -q '1d'"
-got=""
-# The machine's own resolver may have cached "no such name" from a lookup
-# made before Cloudflare published the link's name, and keep it for minutes:
-# ask Cloudflare's public DNS (over HTTPS) instead, then go to that address
-# over the internet as any visitor would.
-H=${URL#https://}
-for _ in $(seq 1 30); do
-  ip=$(curl -s --max-time 8 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$H&type=A" | jq -r '[.Answer[]? | select(.type == 1) | .data][0] // empty')
-  [ -n "$ip" ] && got=$(curl -fsS --max-time 10 --resolve "$H:443:$ip" "$URL/hi.php" 2>/dev/null) && break
-  sleep 3
-done
-check "the site answers through the link from the internet" "echo '$got' | grep -q 'as own_$SID'"
-check "the remote access page lists it" "c $P/api/remote | jq -e --arg u \"\$URL\" '.shares[] | select(.url==\$u)' >/dev/null"
-check "the site page shows it with a QR code" "c $P/api/sites/$SID/share | jq -e '.qr | startswith(\"data:image/png\")' >/dev/null"
+# Quick tunnels are Cloudflare's free, best-effort service: it sometimes
+# gives no link at all, or a link its edge never serves (HTTP 530, or a
+# name never published), most of all to shared machines like GitHub's.
+# That's tried once more, then reported as skipped with its reason; a link
+# that answers with anything but the site still fails.
+skipped=0
+skip(){ echo "SKIP $*"; skipped=$((skipped+1)); }
+share(){ # makes a link, then waits up to ~2 minutes for the site through it
+  post DELETE "/api/sites/$SID/share" '' >/dev/null
+  S=$(post POST "/api/sites/$SID/share" '{}')
+  URL=$(echo "$S" | jq -r '.url // ("no link: " + (.error // tostring))')
+  got=""; last="no address"
+  echo "$URL" | grep -Eq '^https://[a-z0-9-]+\.trycloudflare\.com$' || return 1
+  # The machine's own resolver may have cached "no such name" from a lookup
+  # made before Cloudflare published the link's name, and keep it for
+  # minutes: ask Cloudflare's public DNS (over HTTPS) instead, then go to
+  # that address over the internet as any visitor would.
+  H=${URL#https://}
+  for _ in $(seq 1 30); do
+    ip=$(curl -s --max-time 8 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$H&type=A" | jq -r '[.Answer[]? | select(.type == 1) | .data][0] // empty')
+    if [ -n "$ip" ]; then
+      last=$(curl -s -o /tmp/share-body -w '%{http_code}' --max-time 10 --resolve "$H:443:$ip" "$URL/hi.php")
+      [ "$last" = 200 ] && { got=$(cat /tmp/share-body); return 0; }
+    fi
+    sleep 3
+  done
+  return 1
+}
+share || { echo "     (Cloudflare: $URL, last answer $last; trying once more in a minute)"; sleep 60; share; }
+cf_refused(){ # Cloudflare's side: no link, no published name, or its "tunnel not available" page
+  ! echo "$URL" | grep -q '^https://' || [ "$last" = "no address" ] || [ "$last" = 530 ] || [ "$last" = 000 ]
+}
+if echo "$URL" | grep -Eq '^https://[a-z0-9-]+\.trycloudflare\.com$'; then
+  ok "share link made ($URL)"
+  check "the link runs as a throwaway user, not root" "ps -C cloudflared >/dev/null && ! ps -o user= -C cloudflared | grep -qx root"
+  check "it stops by itself after a day" "systemctl show -p RuntimeMaxUSec --value own-share-$SID | grep -q '1d'"
+  if [ -n "$got" ] || ! cf_refused; then
+    check "the site answers through the link from the internet" "echo '$got' | grep -q 'as own_$SID'"
+  else
+    skip "the site answers through the link from the internet (Cloudflare never served the link: last answer $last)"
+  fi
+  check "the remote access page lists it" "c $P/api/remote | jq -e --arg u \"\$URL\" '.shares[] | select(.url==\$u)' >/dev/null"
+  check "the site page shows it with a QR code" "c $P/api/sites/$SID/share | jq -e '.qr | startswith(\"data:image/png\")' >/dev/null"
+elif echo "$URL" | grep -q "Cloudflare didn't give a share link"; then
+  skip "share link (Cloudflare gave none, twice: $URL)"
+else
+  bad "share link made ($URL)"
+fi
 echo "-- memory while running (RSS, MB):"
 ps -o rss=,comm= -C tailscaled,cloudflared | awk '{printf "     %-12s %d\n", $2, $1/1024}'
 post DELETE "/api/sites/$SID/share" '' >/dev/null
@@ -101,4 +130,5 @@ check "Tailscale can be removed when not connected through it" "J2=\$(post POST 
 check "Cloudflare Tunnel can be removed" "J3=\$(post POST /api/packages/remove '{\"name\":\"cloudflared\"}' | jq -r .job) && job \$J3"
 check "nothing of the share is left running" "! systemctl list-units --plain --no-legend 'own-share-*' | grep -q ."
 check "removing Tailscale closed its port again" "! nft list table inet own_filter | grep -q 'dport 41641'"
-echo "== $pass passed, $fail failed"
+[ "$skipped" -gt 0 ] && sk=", $skipped skipped" || sk=""
+echo "== $pass passed, $fail failed$sk"
