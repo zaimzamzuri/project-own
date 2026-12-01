@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.26.0 (not released yet)
+
+**Added**
+- **Alerts.** Doctor now looks every five minutes and tells you when something goes wrong, and again when it's fixed, so you don't have to open the panel to find out: by email, Discord, Slack, Telegram, ntfy or a JSON webhook, added on the Doctor page. A problem is sent once it's been seen twice in a row (a blip wakes no one), not again while it lasts, and with what to do; everything new goes in one message. Problems only, or warnings too. **Send a test** says how each channel went; **Check now** runs the check-up at once; the page lists what's open now and the recent alerts.
+  - **Email** goes through this server's own email (with Email installed), or an SMTP server you give (STARTTLS or TLS; a password is never sent without it).
+  - **A webhook's address is its password**: the page shows only its host, and it's in no log or audit entry. Webhooks go to public HTTPS addresses only, checked as each connection is made (never to the server itself, its network, link-local or Tailscale addresses), and don't follow redirects. Discord and Slack addresses must be theirs; mentions in Discord messages are off.
+- **Doctor finds sites that stopped answering**: asked for its home page as a visitor would, a site that answers with a server error (5xx) or not at all is a problem, once it has answered since the panel started (so a new site, or an app not deployed yet, isn't). And a free certificate within 14 days of running out (it renews 30 days ahead, so its renewal is failing).
+
+**Tests**
+- New `test-alerts.sh`, to a real ntfy topic read back through ntfy's API: a test message; a PHP site that was up answering 503 (once: nothing; twice: sent; again: nothing new; the page shows it open; back up twice: "Fixed"); MariaDB stopped and started; a webhook aimed at the server itself refused when sending, with why; the topic in no log; a member refused.
+- Unit tests: problem and fix sent once each, a blip never sent, the channel's address kept back, only owners and admins, every kind of channel checked (wrong hosts, http, two addresses, a header in an address, bad Telegram tokens and chats), private, loopback, link-local and Tailscale addresses refused, an SMTP password kept and never shown, and a whole email through a fake SMTP server.
+
 ## v0.25.0 (2026-12-02)
 
 **Fixed**

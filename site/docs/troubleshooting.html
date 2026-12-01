@@ -121,6 +121,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li>that the system version is supported;</li>
       <li>DNS, and which sites are ready for a free certificate;</li>
+      <li>sites that stopped answering, or answer with a server error (once they've answered since the panel started), and free certificates within 14 days of running out (their renewal is failing);</li>
       <li>disk, memory and swap;</li>
       <li>the services, and that the panel can reach its helper;</li>
       <li>the firewall, and other firewalls (UFW, cloud images' rules);</li>
@@ -131,6 +132,25 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li>what the security check-up and malware scan found;</li>
       <li>available updates, and restarts needed for security updates;</li>
       <li>owners and admins without two-factor sign-in.</li>
+      </ul>
+      <h3 id="alerts">Alerts</h3>
+      <p>Doctor can tell you when something goes wrong, so you don't have to look. Under <b>Alerts</b> on the Doctor page, add where they go:</p>
+      <div class="tw"><table>
+      <thead><tr><th>Send to</th><th>What to give</th></tr></thead>
+      <tbody>
+      <tr><td><b>Email</b></td><td>An address. Sent through this server's own email (with Email installed), or an SMTP server you give under <b>How alert emails are sent</b>, which arrives more reliably.</td></tr>
+      <tr><td><b>Discord</b></td><td>A channel's webhook: its settings, <b>Integrations</b>, <b>Webhooks</b>, <b>New Webhook</b>, <b>Copy Webhook URL</b>.</td></tr>
+      <tr><td><b>Slack</b></td><td>An Incoming Webhook address.</td></tr>
+      <tr><td><b>Telegram</b></td><td>A bot token from @BotFather, and the chat to send to (add the bot to it first).</td></tr>
+      <tr><td><b>ntfy</b></td><td>A topic's address, such as <code>https://ntfy.sh/a-long-random-topic</code>, to follow in the ntfy app. Anyone who knows the topic can read it: make it long and random.</td></tr>
+      <tr><td><b>Webhook</b></td><td>Any HTTPS address: it gets a JSON POST with <code>subject</code>, <code>text</code>, <code>problems</code> and <code>fixed</code>.</td></tr>
+      </tbody>
+      </table></div>
+      <ul>
+      <li>Doctor looks every five minutes. A problem is sent once it's been seen twice in a row, so a blip wakes no one, and not again while it lasts; <b>Fixed</b> is sent once it's gone twice in a row. All that's new goes in one message, with what to do.</li>
+      <li>Problems only, unless you tick <b>Warnings too</b> (such as memory nearly used up, or a Cloudflare Tunnel that isn't connected).</li>
+      <li><b>Send a test</b> tries every channel and says how each went; <b>Check now</b> runs the check-up at once.</li>
+      <li>A webhook's address is its password: the page shows only its host, and it's in no log. Webhooks go only to public HTTPS addresses, never inside the server or its network, and don't follow redirects.</li>
       </ul>
       <p>Its <b>Email</b> card has <b>Check email sending</b>: can this server send email that arrives? See <a href="email.html#before">Email</a>.</p>
       <p>An <a href="api.html#mcp">AI assistant</a> connected over MCP can run Doctor and read logs for you, and explain the fix.</p>
@@ -298,6 +318,7 @@ sudo rm -r /var/lib/own   # the panel's own state; only once you're sure</code><
     <p class="toc-h">On this page</p>
     <ol>
       <li><a href="#doctor">Start with Doctor</a></li>
+      <li><a href="#alerts">Alerts</a></li>
       <li><a href="#logs">Read the logs</a></li>
       <li><a href="#common">Common problems</a></li>
       <li><a href="#updating">Updating Project OWN</a></li>
