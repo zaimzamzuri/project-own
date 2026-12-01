@@ -2,6 +2,26 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.25.0 (not released yet)
+
+**Fixed**
+- **WordPress sites installed with one click showed unstyled pages with broken links** (v0.17.0 to v0.24.0). WordPress takes its address from where its installer runs, and since v0.17.0 that was the site's folder, above `public`, so it stored `https://DOMAIN/public`: its pages asked for their styles, scripts and links under `/public/`, which isn't there. The installer now gives WordPress its address outright, and updating to this version heals sites installed that way by themselves: where WordPress's address is exactly the site's own followed by `/public`, it's changed everywhere in its database with WP-CLI (images placed in posts since included), and the activity log says so. Nothing else is changed on any site.
+
+**Added**
+- **Staging copies.** A site's page has **Staging copy**: make a copy of it at another domain (`staging.` and its own, by default), with its own copy of each of its databases (MariaDB or PostgreSQL), to try an update or a change on before visitors see it. Then, on the copy, **Push to** the live site: its files, its databases, or both.
+  - **The copy points at itself.** Its `.env` or `wp-config.php` names its own databases and its own address; the database passwords stay the same (its users get the live ones' stored hashes), so nothing else in them changes. A WordPress copy has its address changed inside its database too, with WP-CLI, which knows how WordPress stores it, and asks search engines not to index it. An app's settings, PHP version and Git settings come along (deployed only by hand, so you can pick another branch); backups of the copy are off.
+  - **A push can be undone.** A safety snapshot of the live site is taken first (it needs Backups), and if the push fails halfway, the live site is put back from it by itself. A WordPress site keeps its own address and its own search engine setting; files changed on the live site since the copy are replaced, as the confirmation says.
+  - **Safe between the two sites.** Files go between them as each site's own Linux user, read as one and written as the other, never as root: a site whose user swaps a folder for a link mid-copy reaches nothing it couldn't already. Links into the live site's folder are pointed at the copy's, a link to anything outside stays a link, and each site keeps its own SFTP and deploy keys, logs and temporary files.
+  - PHP, static and app sites can have copies; a forward to an app run by hand, a load balancer, a worker (a second copy of a bot would answer as the first) and the catalogue's apps can't. In the API: `POST /api/sites/{id}/staging` and `POST /api/sites/{id}/staging/push`.
+
+**Changed**
+- **Downloads get there on slow, lossy routes.** Some download servers have no copy near the server (wordpress.org's, from parts of Asia, comes at tens of KB/s over a route that drops packets): a try was cut off after 20 minutes however much was still arriving, and each try started from zero, so WordPress (35 MB) could never install there. Now a try runs as long as something keeps arriving (up to 3 hours), a try that breaks off carries on where it stopped (where the server allows it, as wordpress.org does), and it gives up after three tries that bring nothing new, or twenty in all. Every download is still checked against its SHA-256.
+
+**Tests**
+- `test-phpapps.sh` checks one-click WordPress's address and that its pages link nothing under `/public/`, and heals a site broken the old way (and leaves a healthy one alone).
+- New `test-staging.sh`.
+- A unit test breaks a download off every 1,500 bytes: seven tries, each carrying on from the last, and the file comes out whole; a file left from before is never taken as its start.
+
 ## v0.24.0 (2026-12-01)
 
 **Added**

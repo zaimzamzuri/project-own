@@ -278,6 +278,22 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <p>The server gets tuned too: MariaDB writes down queries slower than 2 seconds (in <code>/var/log/mysql/mariadb-slow.log</code>) and, on servers with 2 GB or less, uses smaller caches for the kinds of table sites rarely use. Valkey gets a memory cap sized to the server.</p>
       <p><b>Left out on purpose:</b> scheduled <code>OPTIMIZE TABLE</code> (it rebuilds tables for little gain), MariaDB's query cache (slower under load), PHP's JIT (it doesn't speed up web apps), turning off WordPress's REST API or Heartbeat (they break the editor), and minifying CSS or JavaScript by default (it breaks layouts).</p>
 
+      <h2 id="staging">Staging copies</h2>
+      <p>A staging copy is a copy of a site at another domain, such as <code>staging.example.com</code>, with its own copy of the site's databases. Try a WordPress update, a new plugin or a change there; visitors keep seeing the live site. When it's right, push it back.</p>
+      <ol class="steps">
+      <li>Open the site and find <b>Staging copy</b>. Check its domain (<code>staging.</code> and the site's, unless you change it) and click <b>Make a staging copy</b>.</li>
+      <li>Point that domain at the server too, then open it. Give it a certificate as for any site.</li>
+      <li>Make your changes on the copy.</li>
+      <li>On the copy's page, under <b>Staging copy</b>, choose <b>Its files</b>, <b>Its databases</b> or both, and click <b>Push to</b> the live site.</li>
+      </ol>
+      <ul>
+      <li><b>What the copy gets:</b> the site's files (all but its logs, temporary files and keys), a copy of each of its databases on the same engine, its PHP version or app settings, and its Git settings (deployed only by hand, so you can pick another branch). Its <code>.env</code> or <code>wp-config.php</code> points at the copy's databases and address; the database passwords stay the same. Backups of the copy are off: the live site keeps its own.</li>
+      <li><b>WordPress:</b> the copy's address is changed inside its database too (with WP-CLI, which knows WordPress's stored settings), and the copy asks search engines not to index it. A push changes the address back, and the live site keeps its own search engine setting.</li>
+      <li><b>A push replaces</b> the live site's files, databases or both with the copy's: anything changed on the live site since the copy was made (new orders, comments, uploads) is replaced too. A safety snapshot of the live site is taken first, in its Backups, and if the push fails halfway the site is put back from it by itself. Pushing needs Backups (restic).</li>
+      <li><b>Safe between sites:</b> the files are read as the live site's own user and written as the copy's (and the other way on a push), so neither can reach anything of the other's or the server's through the copy. Each site keeps its own SFTP and deploy keys.</li>
+      <li>PHP, static and app sites can have a copy. A forward to an app you run yourself, a load balancer, a worker and the catalogue's apps can't.</li>
+      </ul>
+
       <h2 id="share">Show a site to someone</h2>
       <p>A share link gives a site a temporary public address, with a QR code for phones, even if the server is at home behind a router. It needs no account.</p>
       <ol class="steps">
@@ -319,6 +335,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#sftp">Upload files with SFTP</a></li>
       <li><a href="#logs">Site logs</a></li>
       <li><a href="#optimize">Optimize</a></li>
+      <li><a href="#staging">Staging copies</a></li>
       <li><a href="#share">Show a site to someone</a></li>
       <li><a href="#bin">Delete a site, and the bin</a></li>
       <li><a href="#who-can">Who can change a site</a></li>

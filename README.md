@@ -93,6 +93,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   - a free Let's Encrypt certificate that renews by itself; until then, a self-signed one so HTTPS works from the start
 - **Kinds of site:** PHP, static, Node.js, Python, Ruby, or a forward to your own program (see the next section).
 - **Change PHP version** at any time; the site switches in place.
+- **Staging copies.** A copy of a site at another domain (`staging.` and its own, by default) with its own copy of its databases, to try updates on before visitors see them; then push its files, databases or both back. The copy's `.env` or `wp-config.php` points at its own databases and address, a WordPress copy has its address changed inside its database and asks search engines to stay away, and a push takes a safety snapshot of the live site first and puts it back by itself if anything fails. Files go between the two as each site's own user, never as root, and each site keeps its own keys.
 - **The bin.** A deleted site waits there for 7 days, files, databases and settings together, and can be brought back in one click.
 - **Doctor** says when a site's domain doesn't point at the server yet, and suggests a certificate only once it does (Let's Encrypt needs that first).
 - **OpenLiteSpeed's configuration** is generated in full from the panel's state, tested before each reload, and put back if anything fails. OpenLiteSpeed's own admin console is turned off.
