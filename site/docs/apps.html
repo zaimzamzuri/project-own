@@ -242,7 +242,7 @@ bin/rails db:prepare</code></pre></div>
       <ul>
       <li><b>storage</b> is kept between deploys: Rails keeps its SQLite databases (<code>storage/production.sqlite3</code> and the cache, queue and cable ones) and uploads there.</li>
       <li>The site's own secret key (<code>SECRET_KEY_BASE</code>) is there for the build and the app, so <code>config/master.key</code> stays off the server and out of Git.</li>
-      <li>To use MariaDB or PostgreSQL instead of SQLite (with the <code>mysql2</code> or <code>pg</code> gem in the Gemfile), make a database in <b>Databases</b> and add <code>DATABASE_URL</code> to the app's settings, such as <code>mysql2://user:password@127.0.0.1/name</code>; <code>db:prepare</code> sets it up on the next deploy.</li>
+      <li>To use PostgreSQL or MariaDB instead of SQLite (with the <code>pg</code> or <code>mysql2</code> gem in the Gemfile), tick <b>Create a database for this app</b> when you add the site (PostgreSQL is the default for Ruby and Python apps), or make one in <b>Databases</b>. Add the <code>DATABASE_URL</code> it shows to the app's settings, such as <code>postgresql://user:password@127.0.0.1:5432/name</code> (for MariaDB, <code>mysql2://user:password@127.0.0.1/name</code>); <code>db:prepare</code> sets it up on the next deploy.</li>
       <li>Background jobs (Solid Queue) run inside Puma when you add <code>SOLID_QUEUE_IN_PUMA=1</code> to the app's settings.</li>
       </ul>
 

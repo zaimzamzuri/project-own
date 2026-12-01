@@ -119,7 +119,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li>Backups are encrypted, deduplicated snapshots made with restic. Unchanged files aren't stored twice, so frequent backups stay small.</li>
       <li>Each site has its own backup store and its own key, so handing one site's backups to someone reveals nothing about the others.</li>
-      <li>A backup holds the site's files, its databases and its email. For each database user it keeps the password's hash, never the password, so a restore on another server keeps the site's database password working.</li>
+      <li>A backup holds the site's files, its databases (MariaDB and PostgreSQL, each copied with its own tools) and its email. For each database user it keeps the password's hash, never the password, so a restore on another server keeps the site's database password working.</li>
       <li>They're kept on the server, in <code>/var/backups/own/ID</code>, with the keys in <code>/etc/own/backup-keys</code>, which only root can read. Add <a href="#offsite">offsite copies</a> so they survive losing the server.</li>
       </ul>
       <p>Backups need the <b>Backups (restic)</b> package. Every starting set except the bare minimum installs it; otherwise install it from <b>Packages</b>.</p>

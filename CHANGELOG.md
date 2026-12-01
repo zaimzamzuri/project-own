@@ -2,6 +2,23 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.24.0 (2026-12-01)
+
+**Added**
+- **PostgreSQL, beside MariaDB.** Each database is MariaDB or PostgreSQL, picked when you make it: on the Databases page, or with the site (**Create a database for this site** has an engine choice, PostgreSQL first for Ruby and Python apps). PostgreSQL is a package like the others, installed the first time a database needs it, and everything MariaDB databases have, PostgreSQL ones have too: **New password**, **Download .sql**, **Load a dump…** (the database as it was kept first, and put back if the dump doesn't load), backups and restores, and recovery kits that bring them back on a new server with the same passwords.
+  - **Set up for a server, not a laptop.** Sized to the server's memory, listening inside the server only, and asking for a password on its own socket too: Debian's default lets any Linux user in as the database user of the same name, so a site's user could have reached a database named like it. Each database's user owns it and its tables, can't make users or databases, and is the only one that can connect to it; on PostgreSQL 14 (Ubuntu 22.04) its public schema is made its own too, as PostgreSQL 15 and later do.
+  - **A dump can't reach past its database**, as with MariaDB: it's loaded as the site's own Linux user, through a login made for that one load that can only act as the database's own user, and dropped after. A dump that makes a superuser, switches to another database, or tries to become the superuser is refused, and a shell command in one runs as the site's user. Dumps from PostgreSQL 17 load on older servers too (the one setting older ones don't know is left out, from pg_dump's opening settings only, never from a table's rows).
+- **DATABASE_URL, ready to paste.** A new database's details (and a new password's) include its port and its `DATABASE_URL`, such as `postgresql://user:password@127.0.0.1:5432/name`, which Rails, Django, Prisma and most frameworks read. In the API too: databases have an `engine`, `POST /api/databases` takes one, and `POST /api/sites` takes `databaseEngine`.
+
+**Changed**
+- A site made with a database installs MariaDB first if the server doesn't have it, as WordPress's one-click install already did, instead of making the site without its database.
+- A safety snapshot before a restore skips a database that isn't there any more (it says so), so restoring a database someone deleted by hand works, for MariaDB too.
+- A site's database is never named `pg_...`, which PostgreSQL keeps for itself (a domain such as pg.example.com gets `site_pg_...`); those names, and `postgres`, `template0` and `template1`, are refused on the Databases page.
+
+**Tests**
+- New `test-pg.sh`: PostgreSQL installed with the first site that asks for it, listening on 127.0.0.1 and ::1 only, its settings sized to the server, a password asked on the socket; the database's user logs in with its password, not without, isn't a superuser and can't make users or databases, and makes tables in its own database; a second database's user can't connect to the first, nor the first's to it; an export without owners or grants; a dump with PostgreSQL 17's setting loaded, owned by the database's user, the old database kept root-only, no load login left; three hostile dumps refused (a superuser, another database, the superuser's role) with the database as it was; a new password working and the old one not; a backup restored, then restored again with the database and its user deleted (both back, with the same password); PostgreSQL not removable while it has databases. 49/49 on Debian 12; in the ARM live workflow, which now removes the PostgreSQL GitHub's machines come with, as it does their MySQL.
+- Unit tests: the engine passed to every database command, backups splitting a site's databases by engine, reserved names refused, site database names never reserved, the dump filter leaving table rows alone, the socket rule rewritten for every user but postgres, and stored passwords checked strictly before a restore uses them.
+
 ## v0.23.0 (2026-12-01)
 
 **Added**

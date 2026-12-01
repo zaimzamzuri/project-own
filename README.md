@@ -68,7 +68,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   | Web | OpenLiteSpeed, or Nginx or Apache |
   | PHP | PHP 8.1, 8.2, 8.3, 8.4 and 8.5, side by side |
   | Runtimes | Node.js 22, Python 3 |
-  | Databases and cache | MariaDB; Valkey (Redis stands in on systems that don't package Valkey yet) |
+  | Databases and cache | MariaDB, PostgreSQL; Valkey (Redis stands in on systems that don't package Valkey yet) |
   | Email | Email (Postfix, Dovecot, OpenDKIM); Spam filter (Rspamd) |
   | Backups | restic; rclone for offsite copies |
   | Security | fail2ban; Lynis (security check-up); ClamAV (malware scan) |
@@ -76,7 +76,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   | Apps | Docker, installed by itself with the first app |
 
   - Packages that need a lot of memory aren't offered on servers too small for them (ClamAV needs 2 GB, the spam filter 1 GB).
-  - A package can't be removed while something still uses it: the web server while sites exist, MariaDB while databases do, email while domains have mail.
+  - A package can't be removed while something still uses it: the web server while sites exist, MariaDB or PostgreSQL while it has databases, email while domains have mail.
   - Software comes from the system's own packages, or the vendor's own repository (OpenLiteSpeed, Node.js, Docker, Tailscale, Cloudflare) with its signing key pinned.
 
 </details>
@@ -178,12 +178,12 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>SFTP and databases</b>: upload with any SFTP app; MariaDB and Valkey kept inside the server</summary>
+<summary><b>SFTP and databases</b>: upload with any SFTP app; MariaDB, PostgreSQL and Valkey kept inside the server</summary>
 
 <br>
 
 - **SFTP.** Upload a site's files with FileZilla, WinSCP, Cyberduck or any SFTP app. Each site has its own sign-in, by password (made by the panel, shown once) or SSH key, with files only: no shell, no port forwarding, no tunnels. SSH's settings check must pass before SSH reloads, so a change can't lock anyone out.
-- **Databases.** MariaDB, listening on 127.0.0.1 only. Each database has its own user that can reach only that database, only from the server itself. MariaDB sizes itself to the server's memory.
+- **Databases.** MariaDB or PostgreSQL, your choice for each database, listening inside the server only. Each database has its own user that can reach only that database, only from the server itself; PostgreSQL asks for its password on the server's own socket too. Both size themselves to the server's memory. A new database's details include its `DATABASE_URL`, and a site's backups copy each database with its own engine's tools.
 - **Cache.** Valkey (or Redis where it stands in) for WordPress object caching and Laravel queues, also inside the server only.
 
 </details>
@@ -687,7 +687,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.21.0 to v0.23.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel |
+| v0.21.0 to v0.24.0 | 2026-12-01 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
 | v0.19.0 to v0.19.1 | 2026-11-30 | Load balancers with a guided builder; ARM live tests on every change |
 | v0.18.0 | 2026-11-30 | Optimize: tune-ups for PHP apps, OPcache, MariaDB and Valkey |
