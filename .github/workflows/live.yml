@@ -16,7 +16,7 @@ on:
     inputs:
       suites:
         description: Suites to run, in order (e2e first)
-        default: e2e remote deploy apps phpapps optimize balancer workers ruby rails dbsync relay spam update
+        default: e2e remote deploy apps phpapps optimize balancer workers ruby rails dbsync pg relay spam update
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
-      SUITES: ${{ inputs.suites || 'e2e remote deploy apps phpapps optimize balancer workers ruby rails dbsync relay spam update' }}
+      SUITES: ${{ inputs.suites || 'e2e remote deploy apps phpapps optimize balancer workers ruby rails dbsync pg relay spam update' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -54,10 +54,10 @@ jobs:
           # install over them. Remove them, with their package sources.
           sudo systemctl stop apache2 nginx mysql postgresql docker.socket docker containerd 2>/dev/null || true
           pkgs=$(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' | awk '$2=="installed" {print $1}' |
-            grep -E '^(apache2|nginx|mysql-|mariadb-|php|libapache2-mod-php|docker|moby-|containerd)' || true)
+            grep -E '^(apache2|nginx|mysql-|mariadb-|php|libapache2-mod-php|docker|moby-|containerd|postgresql)' || true)
           echo "Removing: $pkgs"
           [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $pkgs > /dev/null
-          sudo rm -rf /etc/mysql /var/lib/mysql /etc/docker /var/lib/docker /etc/nginx /etc/apache2
+          sudo rm -rf /etc/mysql /var/lib/mysql /etc/postgresql /var/lib/postgresql /etc/docker /var/lib/docker /etc/nginx /etc/apache2
           sudo rm -f /etc/apt/sources.list.d/*docker* /etc/apt/sources.list.d/*ondrej* /etc/apt/sources.list.d/*nginx*
           sudo ss -ltnp
           free -m; nproc; . /etc/os-release; echo "$PRETTY_NAME $(dpkg --print-architecture)"
