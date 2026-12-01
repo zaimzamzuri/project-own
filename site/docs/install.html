@@ -261,6 +261,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <p>To build sites on your own computer first, Project OWN runs there too, with no passwords to remember and no certificate warning.</p>
       <ul>
       <li><b>On Windows:</b> Project OWN Desktop (<code>OwnDesktop.exe</code>, in each <a href="https://github.com/zaimzamzuri/project-own/releases/latest">release</a>) runs the same panel in WSL, Windows' built-in Linux. Its <b>Set up</b> button does everything, in about 10 minutes, and <b>Open panel</b> signs you in. Sites open at addresses such as <code>http://shop.localhost</code>. (It isn't <a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit</a>: that's a separate, native Windows program for everyday development, with no WSL.)</li>
+      <li><b>Host sites from that PC:</b> an old Windows laptop or a spare PC can be your server as it is. In Project OWN Desktop, tick <b>Keep this PC awake while it runs</b> and <b>Start with Windows</b>; add your sites with their domains; and put them online with Cloudflare Tunnel (see <a href="security.html#tunnel">Remote access</a>), with no router settings. The panel stays on the PC only.</li>
       <li><b>On a Linux desktop:</b> install with <code>--desktop</code>. The panel answers only this machine, at <code>http://localhost:8443</code>, and this prints a sign-in link that works once, for two minutes:</li>
       </ul>
       <div class="code" data-lang="shell"><pre><code>sudo own desktop-link</code></pre></div>

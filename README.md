@@ -359,6 +359,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - **Start, Stop**, the **Sites folder** (`\\wsl.localhost\ProjectOWN\srv\own\sites`) and a **Terminal** there; start with Windows in the tray if you like. It uses memory only while running.
 - **Remove from this PC** deletes it all, after asking twice.
 - If another web server on the PC already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
+- **Host sites from this PC.** An old Windows laptop or a spare PC can be your server as it is, with nothing to wipe for Linux: tick **Keep this PC awake while it runs** and **Start with Windows**, add your sites with their domains, and put them online with **Cloudflare Tunnel** from the panel's Remote access page, with no router settings. The panel stays on the PC only. **Host sites from this PC…** in the app walks through it.
 - On a Linux desktop, the installer's `--desktop` option gives the same desktop mode without the app. Read [desktop/README.md](desktop/README.md) for more.
 
 </details>

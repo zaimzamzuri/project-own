@@ -1,6 +1,6 @@
 # Project OWN Desktop
 
-**Project OWN (Open Web Node), on your own PC**, for building sites locally with the same stack as your server: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey, Node.js, Python and the same panel. When a site is ready, share it with a link or a tunnel, or deploy it to your server from Git.
+**Project OWN (Open Web Node), on your own PC**, for building sites locally with the same stack as your server: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey, Node.js, Python and the same panel. When a site is ready, share it with a link or a tunnel, or deploy it to your server from Git. Or **host your sites from this PC**: an old Windows laptop or a spare PC serves them to the whole internet, as it is, with nothing to wipe for Linux and no router settings.
 
 > **Status: early beta, Windows only for now.** macOS and Linux desktops come later. (On a Linux desktop you can already run the installer with `--desktop`.)
 
@@ -23,7 +23,17 @@ Windows
 - **Your files** are in the **Sites folder** (`\\wsl.localhost\ProjectOWN\srv\own\sites`), and **Terminal** opens a shell there.
 - **Remove from this PC** deletes the `ProjectOWN` WSL system with everything in it, after asking twice.
 
-If another program on Windows already uses port 80 or 443 (XAMPP, Laragon, Herd or IIS, for example), stop it, or sites won't open at `http://NAME.localhost`. The panel still works.
+If another program on Windows already uses port 80 or 443 (another local web server, or IIS), stop it, or sites won't open at `http://NAME.localhost`. The panel still works.
+
+## Host sites from this PC
+
+An old Windows laptop or a spare PC can be your server, as it is:
+
+1. Tick **Start with Windows** and **Keep this PC awake while it runs**, and keep it plugged in. Keep awake asks Windows not to sleep while Project OWN runs (the screen still turns off); it changes no settings and needs no admin rights.
+2. In the panel, add each site with its own domain.
+3. On the panel's **Remote access** page, install **Cloudflare Tunnel** and connect it (your domain's DNS at Cloudflare, with a free account; see [Remote access](https://zaimzamzuri.github.io/project-own/docs/security.html#tunnel)). Visitors reach your sites through Cloudflare, which gives them a certificate; the PC opens the connection itself, so nothing is opened on your router and no fixed IP address is needed.
+
+The panel stays on the PC only, in desktop mode: nobody on the internet can reach it. **Host sites from this PC…** in the window says the same. Good to know: closing a laptop's lid still puts it to sleep unless Windows' power options say *Do nothing*, and Windows Update restarts the PC now and then; Project OWN comes back when you sign in.
 
 ## Build
 

@@ -102,6 +102,14 @@
     },
     {
       "@type": "Question",
+      "name": "Can I host sites from an old Windows laptop?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, as it is, with nothing to wipe for Linux: Project OWN Desktop (OwnDesktop.exe, in each release) runs Project OWN in WSL, Windows' built-in Linux. Tick Keep this PC awake while it runs and Start with Windows, add your sites with their domains, and put them online with Cloudflare Tunnel from the panel's Remote access page: no router settings and no fixed IP address. The panel stays on that PC only. Keep a laptop plugged in, with its lid open or set to Do nothing when closed."
+      }
+    },
+    {
+      "@type": "Question",
       "name": "Can I build sites on my own PC first?",
       "acceptedAnswer": {
         "@type": "Answer",
@@ -876,6 +884,7 @@ footer a { color: var(--paper); }
               <li><b>No passwords to remember</b>: the panel only answers this PC, and Open panel signs you in with a one-time link.</li>
               <li><b>Sites at NAME.localhost</b>, such as <code>http://shop.localhost</code>, with no hosts file to edit.</li>
               <li><b>Start, stop, the sites folder and a terminal</b>, and it can start with Windows in the tray.</li>
+              <li><b>Host sites from this PC</b>: an old laptop or a spare PC serves your sites to the internet as it is, kept awake, through Cloudflare Tunnel, with no router settings and nothing to wipe for Linux.</li>
             </ul>
           </div>
           <figure class="figure"><div class="frame"><img src="img/desktop.webp" width="1159" height="999" loading="lazy" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log"></div><figcaption><b>FIG. 11</b>Project OWN Desktop, running Project OWN in WSL.</figcaption></figure>
@@ -1184,6 +1193,7 @@ footer a { color: var(--paper); }
       <details><summary>Can I install it on a server that already has sites?</summary><p>It's meant for a fresh server, and the installer stops if it finds another web server or panel. To move from cPanel, import the account backup into a fresh server instead.</p></details>
       <details><summary>How much server do I need?</summary><p>1 GB of memory for sites, email and the smaller apps. Apps need more, from 512 MB for Vaultwarden to 4 GB for Immich, and the panel checks before installing. Debian 12 or 13, or Ubuntu 22.04 or 24.04, on amd64 or arm64.</p></details>
       <details><summary>Does the AI see my data?</summary><p>Only if you connect an assistant, and then only what you allow: over SSH it can look but not change anything unless you say so, and an API token can be read-only. Project OWN itself never talks to any AI company.</p></details>
+      <details><summary>Can I host sites from an old Windows laptop?</summary><p>Yes, as it is, with nothing to wipe for Linux: Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN in WSL, Windows' built-in Linux. Tick Keep this PC awake while it runs and Start with Windows, add your sites with their domains, and put them online with <a href="docs/security.html#tunnel">Cloudflare Tunnel</a> from the panel's Remote access page: no router settings and no fixed IP address. The panel stays on that PC only. Keep a laptop plugged in, with its lid open or set to Do nothing when closed.</p></details>
       <details><summary>Can I build sites on my own PC first?</summary><p>Yes, two ways on Windows. <a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit</a>, a separate native Windows program, gives you your own stack (PHP, Node.js, Python and databases, side by side) for everyday development, with no WSL. Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN itself in WSL, the same panel and stack as your server, with sites at NAME.localhost, to test exactly what your server will run. On a Linux desktop, the installer's <code>--desktop</code> option does what Project OWN Desktop does.</p></details>
       <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. It's tested on fresh installs of four systems before every release, but please try it on a spare machine before trusting it with real sites.</p></details>
     </div>
