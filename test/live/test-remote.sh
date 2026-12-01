@@ -77,8 +77,14 @@ check "share link made ($URL)" "echo \"\$URL\" | grep -Eq '^https://[a-z0-9-]+\\
 check "the link runs as a throwaway user, not root" "ps -C cloudflared >/dev/null && ! ps -o user= -C cloudflared | grep -qx root"
 check "it stops by itself after a day" "systemctl show -p RuntimeMaxUSec --value own-share-$SID | grep -q '1d'"
 got=""
+# The machine's own resolver may have cached "no such name" from a lookup
+# made before Cloudflare published the link's name, and keep it for minutes:
+# ask Cloudflare's public DNS (over HTTPS) instead, then go to that address
+# over the internet as any visitor would.
+H=${URL#https://}
 for _ in $(seq 1 30); do
-  got=$(curl -fsS --max-time 10 "$URL/hi.php" 2>/dev/null) && break
+  ip=$(curl -s --max-time 8 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$H&type=A" | jq -r '[.Answer[]? | select(.type == 1) | .data][0] // empty')
+  [ -n "$ip" ] && got=$(curl -fsS --max-time 10 --resolve "$H:443:$ip" "$URL/hi.php" 2>/dev/null) && break
   sleep 3
 done
 check "the site answers through the link from the internet" "echo '$got' | grep -q 'as own_$SID'"
