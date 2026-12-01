@@ -2,6 +2,14 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.21.2 (2026-12-01)
+
+**Added**
+- **Host sites from your own PC, with Project OWN Desktop.** An old Windows laptop or a spare PC can be your server as it is, with nothing to wipe for Linux. **Keep this PC awake while it runs** (a new tick box) asks Windows not to sleep while Project OWN runs (the screen still turns off), with no settings changed and no admin rights. **Host sites from this PC…** says the rest: start with Windows, add your sites with their domains, and put them online with Cloudflare Tunnel from the panel's Remote access page, with no router settings and no fixed IP address. The panel stays on the PC only, as in every desktop install. The README, the website (with a new question in its FAQ) and the install docs say how.
+
+**Changed**
+- The port note in Project OWN Desktop names no other local web servers but IIS.
+
 ## v0.21.1 (2026-12-01)
 
 **Security**
