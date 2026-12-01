@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/projectownhq/own/internal/ols"
@@ -177,28 +178,52 @@ var downloadIdle = time.Minute
 // third).
 var downloadPause = 5 * time.Second
 
+// downloadTryMax is the longest one try may take, as long as something
+// keeps arriving: a slow route (some download servers are far from some
+// servers, at tens of KB/s) still gets there.
+var downloadTryMax = 3 * time.Hour
+
 // downloadChecked fetches url to path and checks its SHA-256. A download
-// that stalls, breaks off or meets a busy server is tried again, up to three
-// times; one that doesn't match its SHA-256 isn't.
+// that stalls, breaks off or meets a busy server is tried again, carrying
+// on from what already arrived where the server allows it; it gives up
+// after three tries that bring nothing new (or twenty in all). One that
+// doesn't match its SHA-256 isn't tried again.
 func downloadChecked(ctx context.Context, url, path, sum string) error {
+	os.Remove(path) // a file left there is never taken as the start of this one
 	var err error
+	fruitless := 0
 	for try := 1; ; try++ {
-		var again bool
-		again, err = downloadOnce(ctx, url, path, sum)
-		if err == nil || !again || try == 3 || ctx.Err() != nil {
+		var again, progress bool
+		again, progress, err = downloadTry(ctx, url, path, sum)
+		if !progress {
+			fruitless++
+		}
+		if err == nil || !again || fruitless == 3 || try == 20 || ctx.Err() != nil {
+			if err != nil {
+				os.Remove(path)
+			}
 			return err
 		}
 		select {
 		case <-ctx.Done():
 			return err
-		case <-time.After(time.Duration(try) * downloadPause):
+		case <-time.After(time.Duration(min(try, 6)) * downloadPause):
 		}
 	}
 }
 
-// downloadOnce is one try; again says whether another try might work.
+// downloadOnce is one try from the start; again says whether another try
+// might work.
 func downloadOnce(parent context.Context, url, path, sum string) (again bool, err error) {
-	ctx, cancel := context.WithTimeout(parent, 20*time.Minute)
+	os.Remove(path)
+	again, _, err = downloadTry(parent, url, path, sum)
+	return again, err
+}
+
+// downloadTry is one try, carrying on from a part already in path when
+// the server sends the rest (206); progress says whether anything arrived.
+func downloadTry(parent context.Context, url, path, sum string) (again, progress bool, err error) {
+	ctx, cancel := context.WithTimeout(parent, downloadTryMax)
 	defer cancel()
 	var stalled atomic.Bool
 	idle := time.AfterFunc(downloadIdle, func() { stalled.Store(true); cancel() })
@@ -210,36 +235,64 @@ func downloadOnce(parent context.Context, url, path, sum string) (again bool, er
 	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	// Some download servers (Wikimedia's among them) ask clients to say
 	// who they are.
 	req.Header.Set("User-Agent", "Project-OWN (+https://github.com/zaimzamzuri/project-own)")
+	var have int64
+	if st, err := os.Lstat(path); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
+		have = st.Size()
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return true, err
+		return true, false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		busy := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		return busy, fmt.Errorf("%s answered %s", url, resp.Status)
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false, err
-	}
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), &idleReader{r: io.LimitReader(resp.Body, 1<<30), t: idle})
+	var f *os.File
+	switch {
+	case have > 0 && resp.StatusCode == http.StatusPartialContent &&
+		strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", have)):
+		// the rest of it: what's here goes into the checksum first
+		if f, err = os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW, 0); err != nil {
+			return false, false, err
+		}
+		if n, err := io.Copy(h, io.LimitReader(f, have)); err != nil || n != have {
+			f.Close()
+			os.Remove(path)
+			return true, false, fmt.Errorf("the part already downloaded couldn't be read again: %v", err)
+		}
+		if _, err := f.Seek(have, io.SeekStart); err != nil {
+			f.Close()
+			return false, false, err
+		}
+	case resp.StatusCode == http.StatusOK:
+		have = 0 // the server sent it all again
+		if f, err = os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600); err != nil {
+			return false, false, err
+		}
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable || resp.StatusCode == http.StatusPartialContent:
+		os.Remove(path) // the part here doesn't fit: from the start next time
+		return true, false, fmt.Errorf("%s answered %s", url, resp.Status)
+	default:
+		busy := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return busy, false, fmt.Errorf("%s answered %s", url, resp.Status)
+	}
+	n, err := io.Copy(io.MultiWriter(f, h), &idleReader{r: io.LimitReader(resp.Body, 1<<30-have), t: idle})
+	progress = n > 0
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return true, err
+		return true, progress, err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
-		return false, fmt.Errorf("it doesn't match its SHA-256 (got %s), so it wasn't used", got)
+		os.Remove(path)
+		return false, progress, fmt.Errorf("it doesn't match its SHA-256 (got %s), so it wasn't used", got)
 	}
-	return false, nil
+	return false, progress, nil
 }
 
 // idleReader puts off a timer each time something arrives.
