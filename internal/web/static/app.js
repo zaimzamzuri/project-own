@@ -954,7 +954,7 @@ async function siteView(id) {
   const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
     isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
-    files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, shareCard(site, manage), files ? backups : null,
+    files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
 
@@ -2447,6 +2447,51 @@ function deployCard(site, level) {
 
 // sftpCard lets people upload a site's files with FileZilla, WinSCP or any
 // SFTP app. A new password is shown once.
+// stagingCard: a copy of the site to try changes on, and pushing it back.
+// On a copy, it says which site it copies and pushes to it.
+function stagingCard(site) {
+  const st = site.staging || {};
+  const admin = state.me.role === 'owner' || state.me.role === 'admin';
+  const err = errorBox();
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Staging copy'));
+  if (st.of) {
+    const files = h('input', { type: 'checkbox', checked: true });
+    const dbs = h('input', { type: 'checkbox', checked: (site.databases || []).length > 0, disabled: !(site.databases || []).length });
+    card.append(h('p', { class: 'small' }, 'This is a staging copy of ', h('a', { href: `#/site/${st.of.id}` }, st.of.domain), ': try changes here, then push them to it.'),
+      h('label', { class: 'check' }, files, h('span', {}, 'Its files', h('div', { class: 'hint' }, `${st.of.domain}'s files are replaced with these. Its .env or wp-config.php keeps pointing at its own databases.`))),
+      h('label', { class: 'check' }, dbs, h('span', {}, 'Its databases', h('div', { class: 'hint' }, `${st.of.domain}'s databases are replaced with these copies; a WordPress site keeps its own address and search engine setting.`))),
+      err,
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
+        err.show(null);
+        const what = [files.checked ? 'files' : '', dbs.checked ? 'databases' : ''].filter(Boolean).join(' and ');
+        if (!what) { err.show(new Error('Choose what to push.')); return; }
+        if (!(await confirmBox(`Push to ${st.of.domain}?`, `${st.of.domain}'s ${what} are replaced with this copy's. A safety snapshot of it is taken first (see its Backups), and it's put back as it was if anything fails. Anything changed on ${st.of.domain} since the copy was made is replaced.`, 'Push to live', true))) return;
+        try {
+          const r = await api('POST', `/api/sites/${site.id}/staging/push`, { files: files.checked, database: dbs.checked });
+          await runJob(r.job, `Pushing to ${st.of.domain}`);
+          toast(`${st.of.domain} now has this copy's ${what}`);
+        } catch (e) { err.show(e); }
+      } }, `Push to ${st.of.domain}`)));
+    return card;
+  }
+  const copies = st.copies || [];
+  card.append(h('p', { class: 'small muted' }, 'A copy of this site at another domain, with its own copy of its databases, to try updates and changes on before they reach visitors. Push it back here when it\'s right.'));
+  if (copies.length) card.append(h('p', { class: 'small' }, 'Copies: ', ...copies.flatMap((c, i) => [i ? ', ' : '', h('a', { href: `#/site/${c.id}` }, c.domain)])));
+  if (!st.canCopy || !admin) return card;
+  const domain = h('input', { type: 'text', value: 'staging.' + site.domain, autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'The copy\'s domain' });
+  card.append(field('Its domain', domain, 'Point it at this server too. A WordPress copy asks search engines not to index it.'), err,
+    h('div', { class: 'actions' }, h('button', { onclick: async () => {
+      err.show(null);
+      try {
+        const r = await api('POST', `/api/sites/${site.id}/staging`, { domain: domain.value });
+        const res = await runJob(r.job, `Copying ${site.domain}`);
+        toast(`${res.domain || domain.value} is ready`);
+        location.hash = `#/site/${res.siteId || r.siteId}`;
+      } catch (e) { err.show(e); }
+    } }, 'Make a staging copy')));
+  return card;
+}
+
 function sftpCard(site, manage) {
   const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Upload files (SFTP)'));
   const body = h('div', {}, h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));

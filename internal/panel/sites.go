@@ -59,6 +59,7 @@ type siteView struct {
 	Databases []string          `json:"databases"`
 	Plan      *store.BackupPlan `json:"plan,omitempty"`
 	Mail      bool              `json:"mail,omitempty"` // its domain has email
+	Staging   map[string]any    `json:"staging,omitempty"`
 }
 
 func (s *Server) viewSite(st *store.State, x *store.Site, p *principal) siteView {
@@ -74,6 +75,7 @@ func (s *Server) viewSite(st *store.State, x *store.Site, p *principal) siteView
 		v.Plan = &pc
 	}
 	v.Mail = st.MailDomainFor(x.ID) != nil
+	v.Staging = stagingView(st, x)
 	return v
 }
 

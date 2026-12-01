@@ -195,6 +195,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/sites/{id}/backups", s.h(s.listBackups))
 	m.HandleFunc("POST /api/sites/{id}/backups", s.h(s.runBackup))
 	m.HandleFunc("POST /api/sites/{id}/restore", s.h(s.restoreBackup))
+	m.HandleFunc("POST /api/sites/{id}/staging", s.h(s.makeStaging))
+	m.HandleFunc("POST /api/sites/{id}/staging/push", s.h(s.pushStaging))
 	m.HandleFunc("PUT /api/sites/{id}/backup-plan", s.h(s.setBackupPlan))
 	m.HandleFunc("GET /api/sites/{id}/deploy", s.h(s.getDeploy))
 	m.HandleFunc("PUT /api/sites/{id}/deploy", s.h(s.setDeploy))

@@ -83,11 +83,12 @@ type Site struct {
 	Aliases    []string   `json:"aliases,omitempty"`
 	Kind       string     `json:"kind"` // php, static, or proxy (an app)
 	ProxyPort  int        `json:"proxyPort,omitempty"`
-	Start      string     `json:"start,omitempty"`   // apps: the command that starts the app
-	Runtime    string     `json:"runtime,omitempty"` // apps: the runtime version, such as node@22 ("" is the server's own package)
-	Worker     bool       `json:"worker,omitempty"`  // apps: no website (a bot or worker)
-	PHPApp     string     `json:"phpApp,omitempty"`  // a one-click PHP app installed on it, such as "WordPress 7.1.5"
-	AppID      string     `json:"appId,omitempty"`   // the app this site belongs to
+	Start      string     `json:"start,omitempty"`     // apps: the command that starts the app
+	Runtime    string     `json:"runtime,omitempty"`   // apps: the runtime version, such as node@22 ("" is the server's own package)
+	Worker     bool       `json:"worker,omitempty"`    // apps: no website (a bot or worker)
+	PHPApp     string     `json:"phpApp,omitempty"`    // a one-click PHP app installed on it, such as "WordPress 7.1.5"
+	AppID      string     `json:"appId,omitempty"`     // the app this site belongs to
+	StagingOf  string     `json:"stagingOf,omitempty"` // a staging copy: the live site's ID
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`
@@ -111,7 +112,8 @@ type Database struct {
 	Name      string    `json:"name"`
 	User      string    `json:"user"`
 	SiteID    string    `json:"siteId,omitempty"`
-	Engine    string    `json:"engine"` // mariadb
+	Engine    string    `json:"engine"`           // mariadb or postgresql
+	CopyOf    string    `json:"copyOf,omitempty"` // a staging copy's: the live database it was copied from
 	CreatedAt time.Time `json:"createdAt"`
 }
 
