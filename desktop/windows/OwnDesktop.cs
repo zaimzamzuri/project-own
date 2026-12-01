@@ -165,7 +165,7 @@ namespace OwnDesktop
     {
         readonly Label status, statusDot, hint;
         readonly Button setupBtn, openBtn, startBtn, folderBtn, shellBtn;
-        readonly CheckBox autostart;
+        readonly CheckBox autostart, keepAwake;
         readonly TextBox log;
         readonly NotifyIcon tray;
         readonly ToolStripMenuItem trayStart;
@@ -196,7 +196,7 @@ namespace OwnDesktop
             var title = new Label { Text = "Project OWN Desktop", Font = new Font("Segoe UI Semibold", 17f), AutoSize = true, Margin = new Padding(0) };
             var sub = new Label
             {
-                Text = "Open Web Node, on this PC. Build sites here with the same stack as your server, then share or publish them.",
+                Text = "Open Web Node, on this PC: build sites with the same stack as your server, or host them from here, no Linux to install.",
                 ForeColor = Muted, AutoSize = true, Margin = new Padding(2, 2, 0, (int)(10 * k)), MaximumSize = new Size((int)(600 * k), 0)
             };
             statusDot = new Label { Text = "●", ForeColor = Muted, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(0, 0, 2, 0) };
@@ -218,9 +218,13 @@ namespace OwnDesktop
 
             autostart = new CheckBox { Text = "Start with Windows (in the tray)", AutoSize = true, Checked = Autostart.On, Margin = new Padding(2, (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
             autostart.CheckedChanged += (s, e) => Autostart.Set(autostart.Checked);
+            keepAwake = new CheckBox { Text = "Keep this PC awake while it runs (to host sites from it)", AutoSize = true, Checked = Hosting.KeepAwake, Margin = new Padding(2, (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
+            keepAwake.CheckedChanged += (s, e) => { Hosting.KeepAwake = keepAwake.Checked; RefreshStatus(); };
+            var hostLink = new LinkLabel { Text = "Host sites from this PC…", AutoSize = true, LinkColor = Signal, Margin = new Padding(0, (int)(10 * k), (int)(18 * k), 0) };
+            hostLink.LinkClicked += (s, e) => ShowHosting();
             var removeLink = new LinkLabel { Text = "Remove from this PC…", AutoSize = true, LinkColor = Muted, Margin = new Padding(0, (int)(10 * k), 0, 0) };
             removeLink.LinkClicked += (s, e) => Remove();
-            var options = Flow(autostart, removeLink);
+            var options = Flow(autostart, keepAwake, hostLink, removeLink);
 
             log = new TextBox
             {
@@ -307,11 +311,28 @@ namespace OwnDesktop
                 return;
             }
             StopKeepAlive();
+            Native.KeepAwake(false);
             tray.Visible = false;
             base.OnFormClosing(e);
         }
 
         void ShowWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+
+        // ShowHosting says how an old laptop or a spare PC hosts sites with
+        // Project OWN, with no router settings and nothing to format.
+        void ShowHosting()
+        {
+            MessageBox.Show(this,
+                "This PC can host your sites for the whole internet, as it is: no need to wipe it for Linux, and no router settings.\n\n" +
+                "1. Tick Start with Windows and Keep this PC awake, and keep it plugged in.\n\n" +
+                "2. In the panel, add each site with its own domain.\n\n" +
+                "3. On the panel's Remote access page, install Cloudflare Tunnel and connect it (your domain's DNS at Cloudflare, a free account). " +
+                "Visitors reach your sites through Cloudflare, which gives them a certificate; this PC opens the connection itself, so nothing is opened on your router.\n\n" +
+                "The panel stays on this PC only: nobody on the internet can reach it.\n\n" +
+                "Good to know: closing a laptop's lid still puts it to sleep unless Windows' power options say \"Do nothing\"; " +
+                "Windows Update restarts it now and then, and Project OWN comes back once you sign in. Step by step, with pictures: the Remote access page of the docs.",
+                "Host sites from this PC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
 
         void Quit()
         {
@@ -342,6 +363,7 @@ namespace OwnDesktop
             bool up = ready && Running() && PanelAnswers();
             Ui(() =>
             {
+                Native.KeepAwake(keepAwake.Checked && Running());
                 setupBtn.Visible = !ready;
                 openBtn.Visible = ready;
                 startBtn.Enabled = folderBtn.Enabled = shellBtn.Enabled = ready;
@@ -504,7 +526,7 @@ namespace OwnDesktop
         }
 
         // Port 80 and 443 reach Project OWN through WSL only when nothing on
-        // Windows uses them first, such as XAMPP, Laragon, Herd or IIS.
+        // Windows uses them first, such as another local web server or IIS.
         void WarnAboutPorts()
         {
             // netstat names the process behind each listening port; wslrelay is
@@ -533,7 +555,7 @@ namespace OwnDesktop
             }
             catch { return; }
             foreach (var kv in holders)
-                Say("Note: " + kv.Value + " on Windows uses port " + kv.Key + " (XAMPP, Laragon, Herd and IIS do). " +
+                Say("Note: " + kv.Value + " on Windows uses port " + kv.Key + " (other local web servers and IIS do). " +
                     "Stop it, or sites won't open at " + (kv.Key == 80 ? "http" : "https") + "://NAME.localhost. The panel still works.");
         }
 
@@ -592,6 +614,31 @@ namespace OwnDesktop
     }
 
     // ------------------------------------------------------------------ start with Windows
+
+    // Hosting: keeping this PC awake while Project OWN runs, remembered in
+    // the same folder as the setup marker.
+    static class Hosting
+    {
+        static string File_
+        {
+            get
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectOWN");
+                Directory.CreateDirectory(dir);
+                return Path.Combine(dir, "keep-awake");
+            }
+        }
+
+        public static bool KeepAwake
+        {
+            get { return File.Exists(File_); }
+            set
+            {
+                try { if (value) File.WriteAllText(File_, "on"); else if (File.Exists(File_)) File.Delete(File_); }
+                catch (IOException) { }
+            }
+        }
+    }
 
     static class Autostart
     {
@@ -740,6 +787,19 @@ namespace OwnDesktop
     static class Native
     {
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+        const uint EsContinuous = 0x80000000, EsSystemRequired = 0x1;
+        static bool awake;
+
+        // KeepAwake asks Windows not to sleep (the screen may still turn
+        // off), until it's called with false; from the window's thread, which
+        // lives as long as the program.
+        public static void KeepAwake(bool on)
+        {
+            if (on == awake) return;
+            SetThreadExecutionState(on ? EsContinuous | EsSystemRequired : EsContinuous);
+            awake = on;
+        }
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
         public static void UseSystemDpi()
