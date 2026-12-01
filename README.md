@@ -358,7 +358,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send every `.localhost` name to this computer and WSL passes it on, so there's no hosts file to edit. Share a site with a link or a tunnel, like on a server.
 - **Start, Stop**, the **Sites folder** (`\\wsl.localhost\ProjectOWN\srv\own\sites`) and a **Terminal** there; start with Windows in the tray if you like. It uses memory only while running.
 - **Remove from this PC** deletes it all, after asking twice.
-- If XAMPP, Laragon, Herd or IIS already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
+- If another web server on the PC already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
 - On a Linux desktop, the installer's `--desktop` option gives the same desktop mode without the app. Read [desktop/README.md](desktop/README.md) for more.
 
 </details>
@@ -718,7 +718,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
 - An outside security review
 
 </details>
