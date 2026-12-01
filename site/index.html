@@ -20,7 +20,7 @@
   "description": "A free, open-source control panel that turns a fresh Debian or Ubuntu server into a home for websites, Node.js, Python and Ruby apps, email, backups and game servers, installed in one line.",
   "url": "https://zaimzamzuri.github.io/project-own/",
   "downloadUrl": "https://zaimzamzuri.github.io/project-own/install",
-  "softwareVersion": "0.25.0",
+  "softwareVersion": "0.26.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04",
   "isAccessibleForFree": true,
@@ -600,7 +600,7 @@ footer a { color: var(--paper); }
 <section class="hero" aria-labelledby="h1">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><b>v0.25.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><b>v0.26.0</b></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
       <p class="lead"><strong>Project OWN</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words.</p>
       <div class="cmd">
@@ -1101,7 +1101,7 @@ footer a { color: var(--paper); }
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
           <li>Every push: unit tests on amd64 and arm64, shellcheck, and builds for both.</li>
-          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and ten live suites, as root.</li>
+          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 18 live suites, as root.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
           <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
@@ -1123,7 +1123,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.25.0</span><span class="d">Dec 2</span><p>Staging copies, pushed back with a safety snapshot; downloads that get there on slow routes; one-click WordPress links fixed.</p></li>
+      <li class="latest"><span class="v">v0.26.0</span><span class="d">Dec 2</span><p>Alerts by email, Discord, Slack, Telegram or ntfy; scheduled tasks (cron jobs) per site; Doctor finds sites that stopped answering.</p></li>
+      <li><span class="v">v0.25.0</span><span class="d">Dec 2</span><p>Staging copies, pushed back with a safety snapshot; downloads that get there on slow routes; one-click WordPress links fixed.</p></li>
       <li><span class="v">v0.24.0</span><span class="d">Dec 1</span><p>PostgreSQL beside MariaDB, with download, load, backups and recovery; DATABASE_URL ready to paste.</p></li>
       <li><span class="v">v0.23.0</span><span class="d">Dec 1</span><p>Download a database or load a dump into it, safely; edit kept files such as .env from the panel.</p></li>
       <li><span class="v">v0.22.0</span><span class="d">Dec 1</span><p>A Rails app deploys from Git as it is; quick settings for every kind of site; builds see the app's own settings.</p></li>
@@ -1374,6 +1375,12 @@ footer a { color: var(--paper); }
     ['Offsite backups', 'copies and bringing sites back from a kit'],
     ['Node.js and Python apps', 'run, deploy, roll back'],
     ['Ruby apps', 'built from source, gems as the site, a Rack app served'],
+    ['Rails apps', 'rails new from Git: gems, assets, its database kept between deploys'],
+    ['Databases out and in', 'download, load a dump, hostile dumps refused, kept files'],
+    ['PostgreSQL', 'a role per database, dumps, hostile loads, backups and restores'],
+    ['Staging copies', 'WordPress and PostgreSQL copies, pushed back, a failed push undone'],
+    ['Alerts', 'to a real ntfy topic: a site down and back, a service stopped'],
+    ['Scheduled tasks', 'run as the site in its sandbox, failures shown, into the bin and back'],
     ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
     ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],
     ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal'],
