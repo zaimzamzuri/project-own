@@ -254,8 +254,11 @@ func init() {
 func taskStatus(ctx context.Context, siteID, taskID string) TaskStatus {
 	unit := taskUnit(siteID, taskID)
 	st := TaskStatus{ID: taskID}
-	r, _ := sysx.Run(ctx, 30*time.Second, nil, "systemctl", "show", unit+".service",
-		"-p", "ActiveState", "-p", "Result", "-p", "ExecMainStartTimestamp", "-p", "ExecMainStatus", "--timestamp=unix")
+	// times in UTC, as every systemd prints them (--timestamp=unix needs 251;
+	// Ubuntu 22.04 has 249)
+	utc := []string{"TZ=UTC"}
+	r, _ := sysx.Run(ctx, 30*time.Second, utc, "systemctl", "show", unit+".service",
+		"-p", "ActiveState", "-p", "Result", "-p", "ExecMainStartTimestamp", "-p", "ExecMainStatus")
 	props := map[string]string{}
 	for _, l := range strings.Split(r.Output, "\n") {
 		if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
@@ -263,22 +266,18 @@ func taskStatus(ctx context.Context, siteID, taskID string) TaskStatus {
 		}
 	}
 	st.Running = props["ActiveState"] == "activating" || props["ActiveState"] == "active"
-	if ts := strings.TrimPrefix(props["ExecMainStartTimestamp"], "@"); ts != "" && ts != "0" {
-		if sec, err := strconv.ParseInt(ts, 10, 64); err == nil && sec > 0 {
-			st.LastRun = time.Unix(sec, 0).UTC()
-			if !st.Running {
-				if code, err := strconv.Atoi(props["ExecMainStatus"]); err == nil {
-					st.LastExit = &code
-				}
-				st.Result = props["Result"]
+	if t := systemdTime(props["ExecMainStartTimestamp"]); !t.IsZero() {
+		st.LastRun = t
+		if !st.Running {
+			if code, err := strconv.Atoi(props["ExecMainStatus"]); err == nil {
+				st.LastExit = &code
 			}
+			st.Result = props["Result"]
 		}
 	}
-	r, _ = sysx.Run(ctx, 30*time.Second, nil, "systemctl", "show", unit+".timer", "-p", "NextElapseUSecRealtime", "--timestamp=unix")
+	r, _ = sysx.Run(ctx, 30*time.Second, utc, "systemctl", "show", unit+".timer", "-p", "NextElapseUSecRealtime")
 	if _, v, ok := strings.Cut(strings.TrimSpace(r.Output), "="); ok {
-		if sec, err := strconv.ParseInt(strings.TrimPrefix(v, "@"), 10, 64); err == nil && sec > 0 {
-			st.Next = time.Unix(sec, 0).UTC()
-		}
+		st.Next = systemdTime(v)
 	}
 	if !st.LastRun.IsZero() {
 		r, _ = sysx.Run(ctx, 30*time.Second, nil, "journalctl", "-u", unit+".service", "-n", "20", "--no-pager", "-o", "cat",
@@ -290,4 +289,25 @@ func taskStatus(ctx context.Context, siteID, taskID string) TaskStatus {
 		st.Output = out
 	}
 	return st
+}
+
+// systemdTime reads a time as systemctl show prints it with TZ=UTC
+// ("Tue 2026-12-01 18:05:40 UTC"), or as @seconds; zero when it's unset.
+func systemdTime(v string) time.Time {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "n/a" || v == "0" {
+		return time.Time{}
+	}
+	if strings.HasPrefix(v, "@") {
+		if sec, err := strconv.ParseInt(v[1:], 10, 64); err == nil && sec > 0 {
+			return time.Unix(sec, 0).UTC()
+		}
+		return time.Time{}
+	}
+	for _, layout := range []string{"Mon 2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 MST"} {
+		if t, err := time.Parse(layout, v); err == nil && t.Location().String() == "UTC" {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCopyPGDump(t *testing.T) {
@@ -39,6 +40,19 @@ func TestSCRAMHash(t *testing.T) {
 	for _, bad := range []string{"md5abcdef", ok + "'; DROP ROLE x; --", "SCRAM-SHA-256$4096:a$b", ""} {
 		if scramRe.MatchString(bad) {
 			t.Errorf("%q passed", bad)
+		}
+	}
+}
+
+func TestSystemdTime(t *testing.T) {
+	for in, want := range map[string]string{
+		"Tue 2026-12-01 18:05:40 UTC": "2026-12-01T18:05:40Z",
+		"@1796143540":                 "2026-12-01T16:45:40Z",
+		"":                            "0001-01-01T00:00:00Z",
+		"n/a":                         "0001-01-01T00:00:00Z",
+	} {
+		if got := systemdTime(in).Format(time.RFC3339); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
 		}
 	}
 }
