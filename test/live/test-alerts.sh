@@ -30,6 +30,9 @@ waitfor(){ # text, for up to a minute
   for _ in $(seq 1 20); do ntfy | grep -qF "$1" && return 0; sleep 3; done; return 1
 }
 check_now(){ post POST /api/alerts/check '{}' >/tmp/alerts-check.json; }
+# PHP keeps a page's code cached for a while after it changes: wait until
+# the site itself answers as the test expects before the check-ups
+answers(){ for _ in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: alerts.own.test' http://127.0.0.1/)" = "$1" ] && return 0; sleep 2; done; return 1; }
 
 SECRET=$(jq -r '.users[] | select(.username=="boss") | .totpSecret' /var/lib/own/state.json)
 PW="${OWN_TEST_PASSWORD:-correct horse battery}"
@@ -56,9 +59,11 @@ SID=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)"
 D=/srv/own/sites/alerts.own.test/public
 U=$(stat -c %U /srv/own/sites/alerts.own.test)
 runuser -u "$U" -- sh -c "rm -f $D/index.html; echo '<?php echo \"up\";' > $D/index.php"
+answers 200
 check_now; check_now
 check "nothing is sent while it answers" "! ntfy | grep -q 'alerts.own.test'"
 runuser -u "$U" -- sh -c "echo '<?php http_response_code(503); echo \"down\";' > $D/index.php"
+answers 503
 check_now
 check "an error seen once isn't sent (a blip)" "[ \"\$(jq -r .problems /tmp/alerts-check.json)\" = 0 ] && ! ntfy | grep -q 'alerts.own.test answers'"
 check_now
@@ -67,6 +72,7 @@ check_now
 check "not again while it lasts" "[ \"\$(jq -r .problems /tmp/alerts-check.json)\" = 0 ]"
 check "the page shows it open" "c $P/api/alerts | jq -e '.open[] | select(.title | contains(\"alerts.own.test\"))' >/dev/null"
 runuser -u "$U" -- sh -c "echo '<?php echo \"up\";' > $D/index.php"
+answers 200
 check_now; check_now
 check "back up twice, 'fixed' is sent" "waitfor 'Fixed: alerts.own.test answers with an error (503)'"
 
@@ -83,8 +89,8 @@ fi
 
 echo "-- a webhook aimed inside the server"
 post POST /api/alerts/channels '{"kind":"webhook","target":"https://127.0.0.1:8443/api/health"}' >/dev/null
-T=$(post POST /api/alerts/test '{}')
-check "is refused when sending, and says why" "echo '$T' | jq -e '.failed == 1 and ([.channels[] | select(.kind==\"webhook\") | .lastErr] | .[0] | contains(\"private network\"))' >/dev/null"
+post POST /api/alerts/test '{}' >/tmp/alerts-test.json
+check "is refused when sending, and says why" "jq -e '.failed == 1 and ([.channels[] | select(.kind==\"webhook\") | .lastErr] | .[0] | contains(\"private network\"))' /tmp/alerts-test.json >/dev/null"
 
 echo "-- who can see it"
 post POST /api/users '{"username":"alertsmember","password":"member password 123","role":"member"}' >/dev/null
