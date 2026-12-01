@@ -230,6 +230,7 @@ BOT_TOKEN=paste-it-here</code></pre></div>
       <div class="code" data-lang="build commands"><pre><code>composer install --no-dev --optimize-autoloader
 php artisan migrate --force</code></pre></div>
       <p>For apps: <code>npm ci</code> and <code>npm run build</code> for Node.js, <code>pip install -r requirements.txt</code> for Python (into the site's own environment), <code>bundle install</code> for Ruby. A Go app is built with <code>go build -o app .</code>.</p>
+      <p><b>Kept files</b> such as <code>.env</code> or <code>wp-config.php</code> hold the server's own settings and never come from Git. Open the site's <b>Deploy from Git</b>, then <b>Kept files</b>, and <b>Edit</b> one: what you save is used by the next deploy, and can be written before the first one. They're readable by the site's user and the web server only, and only their names go in the activity log.</p>
       <p>An app's build commands see <b>the app's own settings</b> (its environment variables, such as <code>DATABASE_URL</code> or <code>SECRET_KEY_BASE</code>), as the app does, so migrations reach its database. They're handed to the build on its standard input, never on a command line, where other users on the server could read them.</p>
 
       <h3 id="rails">A Rails app from Git</h3>

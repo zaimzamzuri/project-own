@@ -213,6 +213,8 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       </ol>
       <ul>
       <li><b>New password</b> makes a new one. The old one stops working at once, so put the new one in your app's settings straight after (<code>wp-config.php</code> for WordPress).</li>
+      <li><b>Download .sql</b> saves a copy of it (a dump) to your computer.</li>
+      <li><b>Load a dump…</b> replaces a site's database with a <code>.sql</code> file you pick, up to 4 GB. The server keeps the database as it was first (the last three, in <code>/var/backups/own/db-before-import</code>), and puts it back if the dump doesn't load. The dump is loaded as the site's own user, through an account that can reach only that database, so a dump can't touch anything else on the server.</li>
       <li><b>Delete</b> deletes the database and all its data at once. Back up its site first if you might need it.</li>
       </ul>
       <p>For caching, the <b>Valkey cache</b> package (or Redis, on systems that don't package Valkey yet) speeds up WordPress and Laravel. It also answers only inside the server.</p>

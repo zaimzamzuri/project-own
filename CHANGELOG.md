@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.23.0 (2026-12-01)
+
+**Added**
+- **Download a database, or load a dump into it.** On the Databases page, **Download .sql** saves a copy of a database, and **Load a dump…** replaces a site's database with a `.sql` file (up to 4 GB). Before anything changes, the server keeps the database as it was (the last three copies, root-only, in `/var/backups/own/db-before-import`), and puts it back if the dump doesn't load.
+  - **A dump can't reach past its database.** It's loaded as the site's own Linux user (which can already run anything as itself through its build commands), through a MariaDB account made for that one load, with rights on that one database only, and removed after. A dump that tries to make another database, or touch MariaDB's own tables, is refused, and a shell command written into one (the `mariadb` client runs them) runs as the site's user, never as root.
+- **Kept files, from the panel.** A deployed site's **Deploy from Git** card has **Kept files**: edit its `.env`, `wp-config.php` or any other file kept between deploys, before its first deploy too. They're read and written as the site's own user, so a kept file swapped for a link (to `/etc/shadow`, say) leads nowhere the site couldn't already reach; readable by the site's user and the web server only; and only their names go in the activity log.
+- **In the API too**, for tools such as OWN DevKit: `GET /api/databases/{name}/export`, `POST /api/databases/{name}/import` (the dump as the body; a job), and `GET`, `PUT /api/sites/{id}/deploy/files` (`?path=.env`; up to 48 KB, only paths in the site's kept list). Making a site with a database already hands back the database's name, user and password in its job's result.
+
+**Tests**
+- New `test-dbsync.sh`: an export with the table and its row, nothing left on the server; a dump loaded in place of the database, the old one kept root-only, no import account left, the site's own account still working; a hostile dump (a shell command, another database) refused, run as the site's user, the database put back; `.env` written before the first deploy, read back exactly, owned by the site's user (640), only its name in the activity log, a file outside the kept list refused, and a `.env` swapped for a link to `/etc/shadow` neither written nor read. 29/29 on Debian 12; in the ARM live workflow.
+- `test-remote.sh` reaches a share link through Cloudflare's public DNS (over HTTPS), so a machine's resolver that cached "no such name" from a moment before the link's name existed can't fail it.
+
 ## v0.22.0 (2026-12-01)
 
 **Added**
