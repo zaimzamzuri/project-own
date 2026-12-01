@@ -2272,6 +2272,32 @@ async function remoteView() {
   return h('div', {}, pageTop('Remote access', 'Reach this server from anywhere, even at home behind a router, without opening ports.'), err, tsCard, cfCard);
 }
 
+// DEPLOY_PRESETS are the quick settings each kind of site offers when it's
+// connected to Git: [title, folder it serves, build commands, kept between
+// deploys]. An app's build sees its own settings (DATABASE_URL, ...).
+const DEPLOY_PRESETS = {
+  php: [
+    ['Laravel', 'public', 'composer install --no-dev --optimize-autoloader\nphp artisan migrate --force', '.env, storage'],
+    ['WordPress', '', '', 'wp-content/uploads, wp-config.php'],
+    ['Built front-end (dist)', 'dist', 'npm ci\nnpm run build', ''],
+    ['Plain files', '', '', ''],
+  ],
+  // Rails keeps its SQLite databases and uploads in storage, so it's kept.
+  ruby: [
+    ['Rails', '', 'bundle config set --local without \'development test\'\nbundle install\nbin/rails assets:precompile\nbin/rails db:prepare', 'storage'],
+    ['Sinatra or Rack', '', 'bundle config set --local without \'development test\'\nbundle install', ''],
+  ],
+  python: [
+    ['Django', '', 'pip install -r requirements.txt\npython manage.py migrate --noinput', ''],
+    ['Flask or FastAPI', '', 'pip install -r requirements.txt', ''],
+  ],
+  node: [['Node.js app', '', 'npm ci\nnpm run build --if-present', '']],
+  bun: [['Bun app', '', 'bun install', '']],
+  go: [['Go app', '', 'go build -o app .', '']],
+};
+DEPLOY_PRESETS.static = DEPLOY_PRESETS.php;
+const deployPresets = (kind) => DEPLOY_PRESETS[kind] || (['deno', 'java', 'command'].includes(kind) ? [] : DEPLOY_PRESETS.php);
+
 // deployCard connects a site to a Git repository: deploy now, on every push,
 // or from CI, with one-click rollback.
 function deployCard(site, level) {
@@ -2301,11 +2327,8 @@ function deployCard(site, level) {
     } },
     field('Repository', repo, 'The SSH address (git@...) works for private repositories, with the deploy key shown after saving. Public ones can use https://.'),
     field('Branch', branch),
-    h('div', { class: 'row small' }, 'Quick settings:',
-      h('button', { type: 'button', class: 'link', onclick: () => preset('public', 'composer install --no-dev --optimize-autoloader\nphp artisan migrate --force', '.env, storage') }, 'Laravel'),
-      h('button', { type: 'button', class: 'link', onclick: () => preset('', '', 'wp-content/uploads, wp-config.php') }, 'WordPress'),
-      h('button', { type: 'button', class: 'link', onclick: () => preset('dist', 'npm ci\nnpm run build', '') }, 'Built front-end (dist)'),
-      h('button', { type: 'button', class: 'link', onclick: () => preset('', '', '') }, 'Plain files')),
+    deployPresets(site.kind).length ? h('div', { class: 'row small' }, 'Quick settings:', ...deployPresets(site.kind).map(([title, w, b, sh]) =>
+      h('button', { type: 'button', class: 'link', onclick: () => preset(w, b, sh) }, title))) : null,
     field('Folder the site serves', web, 'Inside the repository, such as public (Laravel) or dist (a built front-end).'),
     field('Build commands', build, `Run in the new release, one per line, as the site's own user (${site.sysUser}). The deploy stops if one fails, and the site isn't changed.`),
     field('Kept between deploys', shared, 'Files and folders that aren\'t in Git and must survive each deploy, such as .env or uploads.'),
