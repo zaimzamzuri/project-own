@@ -2590,6 +2590,75 @@ function checkList(checks) {
     h('span', { class: `badge ${c.level === 'ok' ? 'good' : c.level}` }, c.level === 'ok' ? 'OK' : c.level === 'warn' ? 'Check' : 'Fix')));
 }
 
+// alertsCard: where Doctor's findings go, when they turn bad and when
+// they're fixed.
+const ALERT_KINDS = {
+  email: { title: 'Email', placeholder: 'you@example.com', hint: 'Sent through this server\'s own email, or the SMTP server below.' },
+  discord: { title: 'Discord', placeholder: 'https://discord.com/api/webhooks/…', hint: 'In the channel\'s settings: Integrations, Webhooks, New Webhook, Copy Webhook URL.' },
+  slack: { title: 'Slack', placeholder: 'https://hooks.slack.com/services/…', hint: 'An Incoming Webhook from your Slack app\'s settings.' },
+  telegram: { title: 'Telegram', placeholder: '123456789:AA…', hint: 'A bot token from @BotFather, and the chat to send to (add the bot to it first).' },
+  ntfy: { title: 'ntfy', placeholder: 'https://ntfy.sh/a-long-random-topic', hint: 'A topic to subscribe to in the ntfy app. Anyone who knows its name can read it: make it long and random, or use your own ntfy server.' },
+  webhook: { title: 'Webhook', placeholder: 'https://example.com/alerts', hint: 'Gets a JSON POST: subject, text, problems and fixed.' },
+};
+function alertsCard() {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Alerts'));
+  const err = errorBox();
+  const draw = (a) => {
+    const kind = h('select', { 'aria-label': 'Where alerts go' }, Object.entries(ALERT_KINDS).map(([k, v]) => h('option', { value: k }, v.title)));
+    const target = h('input', { type: 'text', placeholder: ALERT_KINDS.email.placeholder, autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Address' });
+    const chat = h('input', { type: 'text', placeholder: '-1001234567890 or @channel', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Telegram chat' });
+    const chatField = field('Chat', chat);
+    const targetField = field('Address', target);
+    const hint = h('div', { class: 'hint' }, ALERT_KINDS.email.hint);
+    const sync = () => { const k = ALERT_KINDS[kind.value]; target.placeholder = k.placeholder; hint.textContent = k.hint; chatField.hidden = kind.value !== 'telegram';
+      const lab = targetField.querySelector('label'); if (lab) lab.textContent = { email: 'Email address', telegram: 'Bot token', ntfy: 'Topic address' }[kind.value] || 'Webhook address'; };
+    kind.addEventListener('change', sync); sync();
+    const act = (fn) => async () => { err.show(null); try { draw(await fn()); } catch (e) { err.show(e); } };
+    const warnings = h('input', { type: 'checkbox', checked: !!a.warnings });
+    warnings.addEventListener('change', act(() => api('PUT', '/api/alerts', { warnings: warnings.checked })));
+    const sm = a.smtp || {};
+    const own = h('input', { type: 'radio', name: 'alert-smtp', checked: !a.smtp });
+    const other = h('input', { type: 'radio', name: 'alert-smtp', checked: !!a.smtp });
+    const host = h('input', { type: 'text', value: sm.host || '', placeholder: 'smtp.example.com', autocapitalize: 'off', spellcheck: 'false' });
+    const port = h('input', { type: 'number', value: sm.port || 587, style: 'max-width:8rem' });
+    const user = h('input', { type: 'text', value: sm.username || '', autocapitalize: 'off', spellcheck: 'false', autocomplete: 'off' });
+    const pass = h('input', { type: 'password', placeholder: sm.password ? '(saved; leave empty to keep it)' : '', autocomplete: 'new-password' });
+    const from = h('input', { type: 'text', value: sm.from || '', placeholder: 'Server <alerts@example.com>' });
+    const smtpBox = h('div', { hidden: !a.smtp }, field('Mail server', host), field('Port', port, '587 with STARTTLS, or 465.'), field('Username', user), field('Password', pass), field('From', from));
+    [own, other].forEach((x) => x.addEventListener('change', () => { smtpBox.hidden = !other.checked; }));
+    const fmt = (t) => t ? new Date(t).toLocaleString() : '';
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Alerts'),
+      h('p', {}, 'A message when Doctor finds a problem on this server, and again when it\'s fixed: a site that doesn\'t answer, a service that stopped, a backup that failed, a certificate about to run out, a disk filling up. Doctor looks every five minutes; a problem is sent once it\'s been seen twice in a row, so a blip wakes no one.'),
+      (a.open || []).length ? h('div', { class: 'notice warn small' }, 'Open now: ', a.open.map((o) => o.title).join('; ')) : null,
+      a.channels.length ? h('table', {}, h('tbody', {}, a.channels.map((c) => h('tr', {},
+        h('td', {}, h('strong', {}, c.title)), h('td', { class: 'mono small' }, c.target),
+        h('td', { class: 'small' }, c.lastErr ? h('span', { class: 'badge bad', title: c.lastErr }, 'Last one failed') : c.lastOk ? h('span', { class: 'muted' }, 'Last sent ' + fmt(c.lastOk)) : h('span', { class: 'muted' }, 'Nothing sent yet')),
+        h('td', {}, h('button', { class: 'link', style: 'color:var(--bad)', onclick: act(() => api('DELETE', `/api/alerts/channels/${c.id}`)) }, 'Remove')))))) : h('p', { class: 'muted small' }, 'No alerts yet: add where they go.'),
+      a.channels.some((c) => c.lastErr) ? h('div', { class: 'notice bad small' }, a.channels.filter((c) => c.lastErr).map((c) => `${c.title}: ${c.lastErr}`).join(' · ')) : null,
+      h('details', { open: !a.channels.length }, h('summary', {}, 'Add where alerts go'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); act(() => api('POST', '/api/alerts/channels', { kind: kind.value, target: target.value, chatId: chat.value }))(); } },
+          field('Send to', kind), targetField, hint, chatField,
+          h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Add')))),
+      h('label', { class: 'check' }, warnings, h('span', {}, 'Warnings too', h('div', { class: 'hint' }, 'Such as memory nearly used up or a Cloudflare Tunnel that isn\'t connected, not only problems.'))),
+      a.channels.some((c) => c.kind === 'email') ? h('details', {}, h('summary', {}, 'How alert emails are sent'),
+        h('label', { class: 'check' }, own, h('span', {}, 'Through this server\'s own email', h('div', { class: 'hint' }, 'Needs Email installed. Mail from a new server often lands in spam at first.'))),
+        h('label', { class: 'check' }, other, h('span', {}, 'Through an SMTP server', h('div', { class: 'hint' }, 'Your mail provider\'s, or a sending service\'s. Arrives more reliably.'))),
+        smtpBox,
+        h('div', { class: 'actions' }, h('button', { onclick: act(() => api('PUT', '/api/alerts', { smtp: own.checked ? { own: true } : { host: host.value, port: +port.value, username: user.value, password: pass.value, from: from.value } })) }, 'Save'))) : null,
+      err,
+      a.channels.length ? h('div', { class: 'actions', style: 'justify-content:flex-start' },
+        h('button', { onclick: async () => { err.show(null); try { const r = await api('POST', '/api/alerts/test', {}); toast(r.failed ? `${r.sent} sent, ${r.failed} failed` : 'Test sent'); draw(r); } catch (e) { err.show(e); } } }, 'Send a test'),
+        h('button', { onclick: async () => { err.show(null); try { const r = await api('POST', '/api/alerts/check', {}); toast(r.problems || r.fixed ? `Sent: ${r.problems} new, ${r.fixed} fixed` : 'Nothing new to send'); draw(r); } catch (e) { err.show(e); } } }, 'Check now')) : null,
+      (a.log || []).length ? h('details', {}, h('summary', {}, 'Recent alerts'),
+        h('table', {}, h('tbody', {}, a.log.slice(0, 15).map((ev) => h('tr', {}, h('td', { class: 'small nw' }, fmt(ev.at)),
+          h('td', { class: 'small' }, ev.test ? 'A test' : [...(ev.problems || []).map((p) => 'Problem: ' + p), ...(ev.fixed || []).map((f) => 'Fixed: ' + f)].join('; ')),
+          h('td', { class: 'small' }, ev.failed ? h('span', { class: 'badge bad' }, `${ev.sent} sent, ${ev.failed} failed`) : h('span', { class: 'muted' }, `${ev.sent} sent`))))))) : null);
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Loading...'));
+  api('GET', '/api/alerts').then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
+}
+
 async function doctorView() {
   const checks = await api('GET', '/api/doctor');
   const mailBody = h('div', {}, h('p', { class: 'small' }, 'Can this server send email that arrives, such as WordPress password resets and contact forms? This check asks a few outside services: OpenDNS (for this server\'s public address), Gmail\'s mail server and three spam blocklists.'),
@@ -2598,6 +2667,7 @@ async function doctorView() {
     } }, 'Check email sending'));
   return h('div', {}, pageTop('Doctor', 'A check-up of this server, with the fix for each problem.', h('button', { onclick: () => render() }, 'Check again')),
     h('div', { class: 'card' }, checkList(checks)),
+    alertsCard(),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Email'), mailBody));
 }
 

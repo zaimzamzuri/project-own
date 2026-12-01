@@ -68,6 +68,8 @@ type Server struct {
 	updates   updateCache
 	community communityCache
 	lbWatch   balancerWatch // the last probes of load balancers' backends
+	alerts    alertWatch    // when alerts last looked
+	siteUp    sync.Map      // site ID -> answered Doctor since the panel started
 	setupMu   sync.Mutex
 	setups    map[string]time.Time // setup cookie hash -> expiry
 	// desktopLinks: one-time sign-in link hash -> expiry (desktop only)

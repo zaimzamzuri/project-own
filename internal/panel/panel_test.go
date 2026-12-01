@@ -48,6 +48,8 @@ type fakeHelper struct {
 	optimized []string // optimize.apply calls, as item:on
 
 	args map[string]json.RawMessage // the last arguments of each action
+
+	tweak func(*helper.SystemInfo) // changes what system.info says
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -63,6 +65,14 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 	case "system.info":
 		res = helper.SystemInfo{Hostname: "test", OS: "Debian GNU/Linux 13", Supported: true, MemTotalMB: 1024, MemAvailMB: 600,
 			DiskTotalMB: 20000, DiskFreeMB: 15000, Packages: map[string]bool{"openlitespeed": true, "php8.4": true, "mail": true}, Services: map[string]string{"lsws": "active"}}
+		f.mu.Lock()
+		tw := f.tweak
+		f.mu.Unlock()
+		if tw != nil {
+			si := res.(helper.SystemInfo)
+			tw(&si)
+			res = si
+		}
 	case "mail.apply":
 		var c mail.Config
 		b, _ := json.Marshal(args)

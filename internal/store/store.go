@@ -234,6 +234,60 @@ type State struct {
 	MailDomains []*MailDomain `json:"mailDomains,omitempty"`
 	Mailboxes   []*Mailbox    `json:"mailboxes,omitempty"`
 	MailAliases []*MailAlias  `json:"mailAliases,omitempty"`
+	// Alerts: where to say when Doctor finds something wrong
+	Alerts *Alerts `json:"alerts,omitempty"`
+}
+
+// Alerts tell people when Doctor finds a problem on the server, and when
+// it's fixed, by email or a chat webhook.
+type Alerts struct {
+	Channels []*AlertChannel `json:"channels,omitempty"`
+	Warnings bool            `json:"warnings,omitempty"` // warnings too, not only problems
+	// SMTP sends alert emails; nil sends them through this server's own email.
+	SMTP  *AlertSMTP             `json:"smtp,omitempty"`
+	State map[string]*AlertState `json:"state,omitempty"` // by Doctor check ID
+	Log   []AlertEvent           `json:"log,omitempty"`   // newest first, the last 50
+}
+
+// AlertChannel is one place alerts go.
+type AlertChannel struct {
+	ID      string     `json:"id"`
+	Kind    string     `json:"kind"`             // email, discord, slack, telegram, ntfy, webhook
+	Target  string     `json:"target"`           // an email address, a webhook URL, or a Telegram bot token
+	ChatID  string     `json:"chatId,omitempty"` // Telegram's chat
+	LastOK  *time.Time `json:"lastOk,omitempty"`
+	LastErr string     `json:"lastErr,omitempty"`
+}
+
+// AlertSMTP is the mail server alert emails go through.
+type AlertSMTP struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+	From     string `json:"from"`
+}
+
+// AlertState is what alerts know of one Doctor check that isn't well.
+type AlertState struct {
+	Title    string    `json:"title"`
+	Detail   string    `json:"detail,omitempty"`
+	Fix      string    `json:"fix,omitempty"`
+	Level    string    `json:"level"`
+	Since    time.Time `json:"since"`
+	Bad      int       `json:"bad"`  // checks in a row that found it
+	Good     int       `json:"good"` // checks in a row that didn't, since
+	Notified bool      `json:"notified"`
+}
+
+// AlertEvent is one alert sent (or tried).
+type AlertEvent struct {
+	At       time.Time `json:"at"`
+	Problems []string  `json:"problems,omitempty"`
+	Fixed    []string  `json:"fixed,omitempty"`
+	Test     bool      `json:"test,omitempty"`
+	Sent     int       `json:"sent"`   // channels that took it
+	Failed   int       `json:"failed"` // channels that didn't
 }
 
 // DeployFor returns a site's Git settings, or nil.

@@ -21,6 +21,7 @@ func (s *Server) scheduler(ctx context.Context) {
 			s.runDueBackups(ctx)
 			s.runDueAppBackups(ctx)
 			s.watchBalancers(ctx)
+			s.watchAlerts(ctx)
 			s.emptyBin(ctx)
 			s.dailyUpdateCheck(ctx)
 			s.weeklySecurity(ctx, time.Now())

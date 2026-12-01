@@ -3,11 +3,14 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/projectownhq/own/internal/helper"
@@ -256,6 +259,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 			}
 		}
 	}
+	for _, c := range s.siteHealthChecks(ctx, sites) {
+		add(c)
+	}
 	switch len(waiting) {
 	case 0:
 	case 1:
@@ -267,4 +273,81 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 			Fix:    "At each domain's DNS, add an A record with this server's public IP address. Each can then get a free certificate."})
 	}
 	return out
+}
+
+// siteHealthChecks asks each site for its home page, as a visitor would
+// (through the web server, on this server), and looks at its certificate:
+// a site that doesn't answer or answers with a server error, and a free
+// certificate close to running out (its renewal is failing), are problems.
+func (s *Server) siteHealthChecks(ctx context.Context, sites []*store.Site) []Check {
+	var mu sync.Mutex
+	var out []Check
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for _, site := range sites {
+		if site.SSL == "letsencrypt" && site.CertUntil != nil && time.Until(*site.CertUntil) < 14*24*time.Hour {
+			days := int(time.Until(*site.CertUntil).Hours() / 24)
+			c := Check{ID: "cert-" + site.ID, Level: "bad", Title: fmt.Sprintf("%s's certificate runs out in %d days", site.Domain, max(days, 0)),
+				Detail: site.CertErr, Fix: "It renews by itself 30 days ahead, so renewing is failing: open the site and click Renew to see why (usually its DNS no longer points here)."}
+			if days < 0 {
+				c.Title = site.Domain + "'s certificate has run out"
+			}
+			out = append(out, c)
+		}
+		// a worker has no website, and a balancer has its own checks
+		if site.Worker || site.Kind == "balancer" {
+			continue
+		}
+		wg.Add(1)
+		go func(site *store.Site) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			status, err := probeSite(ctx, site.Domain)
+			if err == nil && status < 500 {
+				s.siteUp.Store(site.ID, true)
+				return
+			}
+			// only a site that has answered since the panel started is down: a
+			// new one, or an app not deployed yet, hasn't been up to go down
+			if _, ok := s.siteUp.Load(site.ID); !ok {
+				return
+			}
+			var c *Check
+			switch {
+			case err != nil:
+				c = &Check{ID: "down-" + site.ID, Level: "bad", Title: site.Domain + " doesn't answer", Detail: err.Error(),
+					Fix: "Open Doctor's services and the site's logs: the web server, or the site's app, may have stopped."}
+			case status >= 500:
+				c = &Check{ID: "down-" + site.ID, Level: "bad", Title: fmt.Sprintf("%s answers with an error (%d)", site.Domain, status),
+					Fix: "Open the site's logs: PHP errors and the app's own output say why."}
+			}
+			if c != nil {
+				mu.Lock()
+				out = append(out, *c)
+				mu.Unlock()
+			}
+		}(site)
+	}
+	wg.Wait()
+	return out
+}
+
+// probeSite asks a site on this server for its home page, as a visitor
+// would, and returns the status (redirects aren't followed: they answer).
+func probeSite(ctx context.Context, domain string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1/", nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Host = domain
+	req.Header.Set("User-Agent", "Project-OWN-Doctor")
+	client := &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, errors.New("no answer from the web server in 20 seconds")
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	resp.Body.Close()
+	return resp.StatusCode, nil
 }
