@@ -278,6 +278,16 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <p>The server gets tuned too: MariaDB writes down queries slower than 2 seconds (in <code>/var/log/mysql/mariadb-slow.log</code>) and, on servers with 2 GB or less, uses smaller caches for the kinds of table sites rarely use. Valkey gets a memory cap sized to the server.</p>
       <p><b>Left out on purpose:</b> scheduled <code>OPTIMIZE TABLE</code> (it rebuilds tables for little gain), MariaDB's query cache (slower under load), PHP's JIT (it doesn't speed up web apps), turning off WordPress's REST API or Heartbeat (they break the editor), and minifying CSS or JavaScript by default (it breaks layouts).</p>
 
+      <h2 id="tasks">Scheduled tasks</h2>
+      <p>A site can run its own commands on a schedule (cron jobs): Laravel's scheduler, a script that sends a report, a cleanup. Open the site, find <b>Scheduled tasks</b> and click <b>Add a task</b>: the command (one line) and when, every minute, every 5, 15 or 30 minutes, every hour, every day or every Monday at a time you pick (the server's time).</p>
+      <ul>
+      <li>A task runs as the site's own user, in its public folder, with its PHP version (or its app's runtime and settings) on hand, in the same sandbox as its app: it can't write outside the site's folder. For a Laravel app deployed from Git, its scheduler is <code>php ../artisan schedule:run</code>, every minute (the <b>Laravel's scheduler</b> button fills it in).</li>
+      <li>Each task shows when it last ran, whether that went well (or its exit code), when it runs next, and its last output. <b>Run now</b> runs it at once; <b>Turn off</b> keeps it without running it.</li>
+      <li>A run that's still going isn't started again, and one is stopped after 55 minutes.</li>
+      <li>Tasks go with the site: into the bin and back, and away when it's deleted. Only their schedules go in the activity log, as a command can hold a secret.</li>
+      <li>WordPress, Nextcloud, Matomo and MediaWiki's own background jobs are on the site's <a href="#optimize">Optimize</a> card instead.</li>
+      </ul>
+
       <h2 id="staging">Staging copies</h2>
       <p>A staging copy is a copy of a site at another domain, such as <code>staging.example.com</code>, with its own copy of the site's databases. Try a WordPress update, a new plugin or a change there; visitors keep seeing the live site. When it's right, push it back.</p>
       <ol class="steps">
@@ -335,6 +345,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#sftp">Upload files with SFTP</a></li>
       <li><a href="#logs">Site logs</a></li>
       <li><a href="#optimize">Optimize</a></li>
+      <li><a href="#tasks">Scheduled tasks</a></li>
       <li><a href="#staging">Staging copies</a></li>
       <li><a href="#share">Show a site to someone</a></li>
       <li><a href="#bin">Delete a site, and the bin</a></li>
