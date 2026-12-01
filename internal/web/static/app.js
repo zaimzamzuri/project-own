@@ -1219,8 +1219,28 @@ async function databasesView() {
     h('div', { class: 'card' }, dbs.length === 0 ? h('div', { class: 'empty' }, 'No databases yet.')
       : h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Site'), h('th', {}, ''))),
         h('tbody', {}, dbs.map((d) => h('tr', {}, h('td', { class: 'mono' }, d.name), h('td', {}, d.site || '—'),
-          h('td', {}, h('button', { class: 'link', onclick: async () => { if (await confirmBox('New password?', `The old password for ${d.name} stops working at once. Update your app's settings after.`, 'Make a new password')) { try { showCreds(await api('POST', `/api/databases/${d.name}/password`, {})); } catch (e) { toast(e.message); } } } }, 'New password'),
+          h('td', {}, h('a', { class: 'link', href: `/api/databases/${encodeURIComponent(d.name)}/export`, download: `${d.name}.sql` }, 'Download .sql'), ' ',
+            d.siteId ? h('button', { class: 'link', onclick: () => loadDump(d) }, 'Load a dump…') : null,
+            h('button', { class: 'link', onclick: async () => { if (await confirmBox('New password?', `The old password for ${d.name} stops working at once. Update your app's settings after.`, 'Make a new password')) { try { showCreds(await api('POST', `/api/databases/${d.name}/password`, {})); } catch (e) { toast(e.message); } } } }, 'New password'),
             h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => { if (await confirmBox(`Delete ${d.name}?`, 'All its data is deleted now. Take a backup of its site first if you might need it.', 'Delete', true)) { try { await api('DELETE', `/api/databases/${d.name}`); render(); } catch (e) { toast(e.message); } } } }, 'Delete'))))))));
+}
+
+// loadDump replaces a site's database with a .sql file the person picks; the
+// server keeps the database as it was first.
+function loadDump(d) {
+  const input = h('input', { type: 'file', accept: '.sql,application/sql,text/plain', style: 'display:none' });
+  input.addEventListener('change', async () => {
+    const f = input.files[0];
+    input.remove();
+    if (!f || !(await confirmBox(`Load ${f.name} into ${d.name}?`, `It replaces everything in ${d.name}. The server keeps the database as it is now first (the last three), in /var/backups/own/db-before-import.`, 'Replace it', true))) return;
+    try {
+      const up = await uploadFile(`/api/databases/${encodeURIComponent(d.name)}/import`, f, () => {});
+      await runJob(up.job, `Loading ${f.name} into ${d.name}`);
+      toast(`${d.name} now holds ${f.name}`);
+    } catch (e) { toast(e.message); }
+  });
+  document.body.append(input);
+  input.click();
 }
 
 // ---------------------------------------------------------------- packages
@@ -2298,6 +2318,26 @@ const DEPLOY_PRESETS = {
 DEPLOY_PRESETS.static = DEPLOY_PRESETS.php;
 const deployPresets = (kind) => DEPLOY_PRESETS[kind] || (['deno', 'java', 'command'].includes(kind) ? [] : DEPLOY_PRESETS.php);
 
+// A kept path with a dot in its last part is a file (.env, wp-config.php);
+// the rest are folders (storage, uploads), as deploys treat them.
+const isKeptFile = (p) => p.split('/').pop().includes('.');
+
+// editKeptFile opens a kept file, such as .env, to read and change.
+async function editKeptFile(site, path) {
+  let cur;
+  try { cur = await api('GET', `/api/sites/${site.id}/deploy/files?path=${encodeURIComponent(path)}`); } catch (e) { toast(e.message); return; }
+  const text = h('textarea', { rows: 16, spellcheck: 'false', class: 'mono' });
+  text.value = cur.content || '';
+  const err = errorBox();
+  const close = modal([h('h2', {}, `${path} on ${site.domain}`),
+    h('p', { class: 'small muted' }, cur.exists ? 'Kept between deploys, readable by the site\'s user and the web server only. Only its name goes in the activity log.' : 'Not there yet: what you save here is what the first deploy uses.'),
+    text, err,
+    h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', onclick: async () => {
+      err.show(null);
+      try { await api('PUT', `/api/sites/${site.id}/deploy/files`, { path, content: text.value }); toast(`Saved ${path}`); close(); } catch (e) { err.show(e); }
+    } }, 'Save'))]);
+}
+
 // deployCard connects a site to a Git repository: deploy now, on every push,
 // or from CI, with one-click rollback.
 function deployCard(site, level) {
@@ -2354,6 +2394,9 @@ function deployCard(site, level) {
         reload();
       } }, 'Deploy now') : null,
       last && !last.ok && last.error ? h('div', { class: 'notice bad small' }, last.error) : null,
+      manage && (d.shared || []).some(isKeptFile) ? h('details', {}, h('summary', {}, 'Kept files (.env and the like)'),
+        h('p', { class: 'small' }, 'Files kept between deploys, not in Git: the server\'s own settings. Edit one here; the next deploy (or the app\'s next start) uses it.'),
+        h('div', { class: 'row' }, d.shared.filter(isKeptFile).map((f) => h('button', { onclick: () => editKeptFile(site, f) }, `Edit ${f}`)))) : null,
       manage && d.publicKey ? h('details', {}, h('summary', {}, 'Deploy key (for private repositories)'),
         h('p', { class: 'small' }, 'Add this key to the repository so this server can read it. On GitHub: the repository\'s Settings, Deploy keys, Add deploy key. Leave "Allow write access" off.'),
         h('div', { class: 'row' }, h('span', { class: 'mono small', style: 'word-break:break-all' }, d.publicKey), copyButton(d.publicKey))) : null,
