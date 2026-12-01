@@ -168,6 +168,44 @@ func asSite(ctx context.Context, s ols.Site, timeout time.Duration, dir string, 
 	return sysx.Run(ctx, timeout, nil, "runuser", full...)
 }
 
+// buildScript reads settings from its standard input (NUL-separated
+// NAME=value pairs), exports them, then runs the command. export takes each
+// pair as it is: nothing in a value is expanded or run.
+const buildScript = `cd "$0" || exit 1
+while IFS= read -r -d '' kv; do export "$kv"; done
+exec "$@"`
+
+// asSiteWithSettings is asSite for an app's build: the app's own settings
+// (DATABASE_URL, SECRET_KEY_BASE, ...) are there too, so migrations reach its
+// database. They go in on standard input, never on a command line, where any
+// user on the server could read them in the process list.
+func asSiteWithSettings(ctx context.Context, s ols.Site, timeout time.Duration, dir string, settings map[string]string, name string, args ...string) (sysx.Result, error) {
+	full := []string{"-u", s.SysUser, "--", "/usr/bin/env", "-i",
+		"PATH=" + sitePath(s), "HOME=" + s.Root(), "LANG=C.UTF-8", "GIT_TERMINAL_PROMPT=0",
+		"COMPOSER_HOME=" + filepath.Join(s.Root(), ".composer"), "COMPOSER_NO_INTERACTION=1",
+		"npm_config_cache=" + filepath.Join(s.Root(), ".npm")}
+	full = append(full, runtimeEnv(s)...)
+	full = append(full, "/bin/bash", "-c", buildScript, dir, name)
+	full = append(full, args...)
+	return sysx.RunInput(ctx, timeout, settingsInput(settings), "runuser", full...)
+}
+
+// settingsInput is the settings as buildScript reads them, in name order.
+func settingsInput(settings map[string]string) string {
+	keys := make([]string, 0, len(settings))
+	for k := range settings {
+		if envKeyRe.MatchString(k) && !reservedEnv[k] && !strings.ContainsRune(settings[k], 0) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString(k + "=" + settings[k] + "\x00")
+	}
+	return b.String()
+}
+
 // sitePath puts the site's PHP version first, so `php` and `composer` use
 // it, or a Python site's own environment, so `pip` installs into it.
 func sitePath(s ols.Site) string {
@@ -284,7 +322,16 @@ func deployRun(ctx context.Context, d DeploySpec, log *logBuf) (DeployResult, er
 	}
 	if strings.TrimSpace(d.Build) != "" {
 		log.Printf("Building (as %s)", d.Site.SysUser)
-		r, err := asSite(ctx, d.Site, 20*time.Minute, rel, nil, "/bin/bash", "-e", "-o", "pipefail", "-c", d.Build)
+		// An app's build sees the app's own settings, as the app does.
+		var settings map[string]string
+		if d.Site.RunsApp() {
+			if err := ensureSecretKeyBase(d.Site, log); err != nil {
+				os.RemoveAll(rel)
+				return res, err
+			}
+			settings = readAppEnv(d.Site.ID)
+		}
+		r, err := asSiteWithSettings(ctx, d.Site, 20*time.Minute, rel, settings, "/bin/bash", "-e", "-o", "pipefail", "-c", d.Build)
 		log.Raw(sysx.Tail(r.Output, deployOutCap))
 		if err != nil {
 			os.RemoveAll(rel)

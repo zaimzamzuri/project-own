@@ -294,6 +294,25 @@ func appHasCode(s ols.Site) bool {
 	return false
 }
 
+// ensureSecretKeyBase gives a Ruby site its own secret key, once, kept with
+// its other settings (root only): Rails won't start, or build its assets,
+// in production without one.
+func ensureSecretKeyBase(s ols.Site, log *logBuf) error {
+	if s.Kind != "ruby" {
+		return nil
+	}
+	env := readAppEnv(s.ID)
+	if env["SECRET_KEY_BASE"] != "" {
+		return nil
+	}
+	env["SECRET_KEY_BASE"] = randomHex(64)
+	if err := writeAppEnv(s.ID, env); err != nil {
+		return err
+	}
+	log.Printf("Made the app a secret key (SECRET_KEY_BASE, in its settings) for Rails")
+	return nil
+}
+
 // runtimeApply writes the app's service and start script, makes a Python
 // site's virtual environment, and (re)starts the app if it has code.
 func runtimeApply(ctx context.Context, s ols.Site, start string, log *logBuf) error {
@@ -318,14 +337,8 @@ func runtimeApply(ctx context.Context, s ols.Site, start string, log *logBuf) er
 		if !own && (!fileExists("/usr/bin/ruby") || !fileExists("/usr/bin/bundle")) {
 			return errors.New("Ruby isn't installed; install it from Packages, or choose a Ruby version for the site")
 		}
-		// Rails won't start in production without a secret key; each site
-		// gets its own, once, kept with its other settings (root only).
-		if env := readAppEnv(s.ID); env["SECRET_KEY_BASE"] == "" {
-			env["SECRET_KEY_BASE"] = randomHex(64)
-			if err := writeAppEnv(s.ID, env); err != nil {
-				return err
-			}
-			log.Printf("Made the app a secret key (SECRET_KEY_BASE, in its settings) for Rails")
+		if err := ensureSecretKeyBase(s, log); err != nil {
+			return err
 		}
 	case s.Kind == "python":
 		python := "/usr/bin/python3"

@@ -1,6 +1,9 @@
 package helper
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,5 +54,33 @@ func TestValidateDeploy(t *testing.T) {
 		if releaseRe.MatchString(r) {
 			t.Errorf("release %q accepted", r)
 		}
+	}
+}
+
+// An app's build gets its settings on standard input: every value arrives
+// exactly as written, with nothing in it run or expanded.
+func TestBuildSettings(t *testing.T) {
+	in := settingsInput(map[string]string{"SECRET_KEY_BASE": "abc", "DATABASE_URL": "mysql2://u:p@h/db", "TRICKY": `$(touch pwned) "q" 'a' \n $HOME`, "PATH": "/evil", "bad name": "x"})
+	if in != "DATABASE_URL=mysql2://u:p@h/db\x00SECRET_KEY_BASE=abc\x00TRICKY=$(touch pwned) \"q\" 'a' \\n $HOME\x00" {
+		t.Fatalf("settings input: %q", in)
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("no bash")
+	}
+	dir := t.TempDir()
+	cmd := exec.Command("bash", "-c", buildScript, dir, "/usr/bin/env")
+	cmd.Stdin = strings.NewReader(in)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"SECRET_KEY_BASE=abc\n", "DATABASE_URL=mysql2://u:p@h/db\n", "TRICKY=$(touch pwned) \"q\" 'a' \\n $HOME\n"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pwned")); err == nil {
+		t.Error("a value was run")
 	}
 }
