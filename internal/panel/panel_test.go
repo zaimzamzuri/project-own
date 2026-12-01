@@ -46,11 +46,17 @@ type fakeHelper struct {
 	mailFail bool        // the mail servers refuse the next settings
 
 	optimized []string // optimize.apply calls, as item:on
+
+	args map[string]json.RawMessage // the last arguments of each action
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, action)
+	if f.args == nil {
+		f.args = map[string]json.RawMessage{}
+	}
+	f.args[action], _ = json.Marshal(args)
 	f.mu.Unlock()
 	var res any
 	switch action {

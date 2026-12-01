@@ -505,7 +505,7 @@ func (s *Server) stillNeeded(name string) string {
 		switch {
 		case pkgs.IsWebServer(name) && name == s.webServer() && len(st.Sites) > 0:
 			why = "sites still use the web server; delete them first (including any in the bin), or switch to another web server"
-		case name == "mariadb" && len(st.Databases) > 0:
+		case (name == "mariadb" || name == "postgresql") && countEngine(st, name) > 0:
 			why = "databases still exist; delete them first"
 		case name == "mail" && len(st.MailDomains) > 0:
 			why = "domains still have email; turn it off for each on the Email page first"

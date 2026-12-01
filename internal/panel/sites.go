@@ -127,6 +127,9 @@ func dbNameFor(domain string) string {
 	if base == "" || base[0] < 'a' || base[0] > 'z' {
 		base = "site" + base
 	}
+	if base == "pg" || strings.HasPrefix(base, "pg_") {
+		base = "site_" + base // PostgreSQL keeps names starting pg_ for itself
+	}
 	if len(base) > 20 {
 		base = base[:20]
 	}
@@ -149,6 +152,7 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		Runtime    string   `json:"runtime"` // apps: such as node@22; "" is the server's own package
 		Worker     bool     `json:"worker"`  // apps: no website, such as a Discord bot
 		Database   bool     `json:"database"`
+		DBEngine   string   `json:"databaseEngine"` // mariadb (the default) or postgresql
 		WWW        bool     `json:"www"`
 		// A load balancer's servers, and the page its health checks ask for.
 		Backends   []balancer.Backend `json:"backends"`
@@ -219,6 +223,10 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 	runtimePkg := ""
 	if runsApp && a.Runtime == "" {
 		runtimePkg = kind.Package // the server's own Node.js or Python
+	}
+	dbEngine, err := checkEngine(a.DBEngine)
+	if err != nil {
+		return nil, err
 	}
 	if runsApp {
 		a.Start = strings.TrimSpace(a.Start)
@@ -291,11 +299,13 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 		if a.Database {
 			name := dbNameFor(a.Domain)
 			pw := newDBPassword()
-			if _, err := s.call(ctx, j, "db.create", map[string]string{"name": name, "user": name, "password": pw}); err != nil {
+			if err := s.ensureEngine(ctx, j, dbEngine); err != nil {
+				j.logf("The site works, but its database couldn't be made: %v", err)
+			} else if _, err := s.call(ctx, j, "db.create", map[string]string{"name": name, "user": name, "password": pw, "engine": dbEngine}); err != nil {
 				j.logf("The site works, but its database couldn't be made: %v", err)
 			} else {
-				db = &store.Database{ID: auth.RandomID(), Name: name, User: name, SiteID: site.ID, Engine: "mariadb", CreatedAt: time.Now().UTC()}
-				result["database"] = map[string]string{"name": name, "user": name, "password": pw, "host": "localhost"}
+				db = &store.Database{ID: auth.RandomID(), Name: name, User: name, SiteID: site.ID, Engine: dbEngine, CreatedAt: time.Now().UTC()}
+				result["database"] = dbConnection(db, pw)
 			}
 		}
 		err := s.store.Update(func(st *store.State) error {
@@ -545,7 +555,7 @@ func (s *Server) purge(ctx context.Context, site *store.Site) error {
 		}
 	})
 	for _, d := range dbs {
-		if _, err := s.call(ctx, nil, "db.drop", map[string]string{"name": d.Name, "user": d.User}); err != nil {
+		if _, err := s.call(ctx, nil, "db.drop", map[string]string{"name": d.Name, "user": d.User, "engine": engineOf(d)}); err != nil {
 			return err
 		}
 	}
@@ -608,8 +618,13 @@ func (s *Server) createDatabase(r *http.Request, p *principal) (any, error) {
 	var a struct {
 		Name   string `json:"name"`
 		SiteID string `json:"siteId"`
+		Engine string `json:"engine"` // mariadb (the default) or postgresql
 	}
 	if err := decodeBody(r, &a); err != nil {
+		return nil, err
+	}
+	engine, err := checkEngine(a.Engine)
+	if err != nil {
 		return nil, err
 	}
 	a.Name = trimLower(a.Name)
@@ -618,6 +633,9 @@ func (s *Server) createDatabase(r *http.Request, p *principal) (any, error) {
 	}
 	if len(a.Name) > 32 {
 		return nil, errf(http.StatusBadRequest, "use at most 32 characters for a database name")
+	}
+	if reservedDBName(a.Name) {
+		return nil, errf(http.StatusBadRequest, a.Name+" is a name the database server keeps for itself; pick another")
 	}
 	if a.SiteID == "" && !p.isAdmin() {
 		return nil, errNotAllowed
@@ -633,18 +651,84 @@ func (s *Server) createDatabase(r *http.Request, p *principal) (any, error) {
 	pw := newDBPassword()
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	if _, err := s.call(ctx, nil, "db.create", map[string]string{"name": a.Name, "user": a.Name, "password": pw}); err != nil {
+	if _, err := s.call(ctx, nil, "db.create", map[string]string{"name": a.Name, "user": a.Name, "password": pw, "engine": engine}); err != nil {
 		s.audited(r, p, "db.create", a.Name, err)
 		return nil, err
 	}
-	err := s.store.Update(func(st *store.State) error {
-		st.Databases = append(st.Databases, &store.Database{ID: auth.RandomID(), Name: a.Name, User: a.Name,
-			SiteID: a.SiteID, Engine: "mariadb", CreatedAt: time.Now().UTC()})
+	d := &store.Database{ID: auth.RandomID(), Name: a.Name, User: a.Name, SiteID: a.SiteID, Engine: engine, CreatedAt: time.Now().UTC()}
+	err = s.store.Update(func(st *store.State) error {
+		st.Databases = append(st.Databases, d)
 		return nil
 	})
 	s.audited(r, p, "db.create", a.Name, err)
-	return map[string]string{"name": a.Name, "user": a.Name, "password": pw, "host": "localhost",
-		"note": "Save this password now; it won't be shown again."}, err
+	out := dbConnection(d, pw)
+	out["note"] = "Save this password now; it won't be shown again."
+	return out, err
+}
+
+// checkEngine names a database engine: MariaDB unless PostgreSQL is asked for.
+func checkEngine(e string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(e)) {
+	case "", "mariadb", "mysql":
+		return "mariadb", nil
+	case "postgresql", "postgres", "pgsql":
+		return "postgresql", nil
+	}
+	return "", errf(http.StatusBadRequest, "the database can be MariaDB or PostgreSQL")
+}
+
+// engineOf is a database's engine; databases made before PostgreSQL came
+// are MariaDB's.
+func engineOf(d *store.Database) string {
+	if d.Engine == "postgresql" {
+		return "postgresql"
+	}
+	return "mariadb"
+}
+
+func countEngine(st *store.State, engine string) int {
+	n := 0
+	for _, d := range st.Databases {
+		if engineOf(d) == engine {
+			n++
+		}
+	}
+	return n
+}
+
+// reservedDBName is a name MariaDB or PostgreSQL keeps for itself.
+func reservedDBName(n string) bool {
+	switch n {
+	case "mysql", "sys", "information_schema", "performance_schema", "postgres", "template0", "template1", "public", "root":
+		return true
+	}
+	return strings.HasPrefix(n, "pg_")
+}
+
+// dbConnection is what an app needs to reach a database: host, port, its
+// name, user and password, and all of it as one DATABASE_URL.
+func dbConnection(d *store.Database, pw string) map[string]string {
+	out := map[string]string{"name": d.Name, "user": d.User, "password": pw, "engine": engineOf(d)}
+	if engineOf(d) == "postgresql" {
+		out["host"], out["port"] = "127.0.0.1", "5432"
+		out["url"] = "postgresql://" + d.User + ":" + pw + "@127.0.0.1:5432/" + d.Name
+	} else {
+		out["host"], out["port"] = "localhost", "3306"
+		out["url"] = "mysql://" + d.User + ":" + pw + "@127.0.0.1:3306/" + d.Name
+	}
+	return out
+}
+
+// ensureEngine installs a database engine's package if it isn't yet.
+func (s *Server) ensureEngine(ctx context.Context, j *Job, engine string) error {
+	if s.sysInfo(ctx).Packages[engine] {
+		return nil
+	}
+	if j != nil {
+		j.logf("Installing %s first", titles([]string{engine}))
+	}
+	_, err := s.call(ctx, j, "pkg.install", map[string]any{"names": []string{engine}})
+	return err
 }
 
 func (s *Server) dbFor(r *http.Request, p *principal) (*store.Database, error) {
@@ -671,7 +755,7 @@ func (s *Server) dropDatabase(r *http.Request, p *principal) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	if _, err := s.call(ctx, nil, "db.drop", map[string]string{"name": d.Name, "user": d.User}); err != nil {
+	if _, err := s.call(ctx, nil, "db.drop", map[string]string{"name": d.Name, "user": d.User, "engine": engineOf(d)}); err != nil {
 		return nil, err
 	}
 	err = s.store.Update(func(st *store.State) error {
@@ -696,26 +780,35 @@ func (s *Server) resetDatabasePassword(r *http.Request, p *principal) (any, erro
 	pw := newDBPassword()
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
-	_, err = s.call(ctx, nil, "db.password", map[string]string{"user": d.User, "password": pw})
+	_, err = s.call(ctx, nil, "db.password", map[string]string{"user": d.User, "password": pw, "engine": engineOf(d)})
 	s.audited(r, p, "db.password", d.Name, err)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"user": d.User, "password": pw, "note": "Save this password now; it won't be shown again."}, nil
+	out := dbConnection(d, pw)
+	out["note"] = "Save this password now; it won't be shown again."
+	return out, nil
 }
 
 // ---- backups
 
-func (s *Server) siteDBs(siteID string) []string {
-	out := []string{}
+// siteDBs names a site's databases by engine, as the helper's backup
+// commands take them: "databases" (MariaDB) and "pgDatabases".
+func (s *Server) siteDBs(siteID string) (maria, pg []string) {
+	maria, pg = []string{}, []string{}
 	s.store.View(func(st *store.State) {
 		for _, d := range st.Databases {
-			if d.SiteID == siteID {
-				out = append(out, d.Name)
+			if d.SiteID != siteID {
+				continue
+			}
+			if engineOf(d) == "postgresql" {
+				pg = append(pg, d.Name)
+			} else {
+				maria = append(maria, d.Name)
 			}
 		}
 	})
-	return out
+	return maria, pg
 }
 
 func (s *Server) listBackups(r *http.Request, p *principal) (any, error) {
@@ -743,7 +836,8 @@ func (s *Server) listBackups(r *http.Request, p *principal) (any, error) {
 
 // backupNow runs a backup and applies the site's keep rule.
 func (s *Server) backupNow(ctx context.Context, j *Job, site *store.Site, kind string) (string, error) {
-	resp, err := s.call(ctx, j, "backup.run", map[string]any{"site": toOLS(site), "databases": s.siteDBs(site.ID), "kind": kind})
+	maria, pg := s.siteDBs(site.ID)
+	resp, err := s.call(ctx, j, "backup.run", map[string]any{"site": toOLS(site), "databases": maria, "pgDatabases": pg, "kind": kind})
 	now := time.Now().UTC()
 	keep := 14
 	s.store.Update(func(st *store.State) error {
@@ -808,8 +902,9 @@ func (s *Server) restoreBackup(r *http.Request, p *principal) (any, error) {
 		a.What = "all"
 	}
 	j := s.startJob("Restore "+site.Domain, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		maria, pg := s.siteDBs(site.ID)
 		resp, err := s.call(ctx, j, "backup.restore", map[string]any{"site": toOLS(site), "snapshot": a.Snapshot,
-			"what": a.What, "databases": s.siteDBs(site.ID), "check": true})
+			"what": a.What, "databases": maria, "pgDatabases": pg, "check": true})
 		s.audited(r, p, "backup.restore", site.Domain, err)
 		var res map[string]string
 		json.Unmarshal(resp.Result, &res)

@@ -28,13 +28,14 @@ const kitKind = "project-own-recovery-kit"
 // kitSite is one site in the recovery kit: enough to set it up again and
 // open its backups.
 type kitSite struct {
-	ID         string   `json:"id"`
-	Domain     string   `json:"domain"`
-	Aliases    []string `json:"aliases,omitempty"`
-	Kind       string   `json:"kind"`
-	PHPVersion string   `json:"phpVersion,omitempty"`
-	Databases  []string `json:"databases,omitempty"`
-	Key        string   `json:"key"`
+	ID          string   `json:"id"`
+	Domain      string   `json:"domain"`
+	Aliases     []string `json:"aliases,omitempty"`
+	Kind        string   `json:"kind"`
+	PHPVersion  string   `json:"phpVersion,omitempty"`
+	Databases   []string `json:"databases,omitempty"`
+	PGDatabases []string `json:"pgDatabases,omitempty"` // PostgreSQL's; Databases are MariaDB's
+	Key         string   `json:"key"`
 	// Node.js and Python sites: how the app starts, and its settings (which
 	// live outside the site's folder, so they're not in its backups).
 	Start   string            `json:"start,omitempty"`
@@ -280,7 +281,12 @@ func (s *Server) getKit(r *http.Request, p *principal) (any, error) {
 			ks := kitSite{ID: site.ID, Domain: site.Domain, Aliases: site.Aliases, Kind: site.Kind, PHPVersion: site.PHPVersion, Key: key, Start: site.Start,
 				Runtime: site.Runtime, Worker: site.Worker, Tune: site.Tune, Backends: site.Backends, HealthPath: site.HealthPath}
 			for _, d := range st.Databases {
-				if d.SiteID == site.ID {
+				if d.SiteID != site.ID {
+					continue
+				}
+				if engineOf(d) == "postgresql" {
+					ks.PGDatabases = append(ks.PGDatabases, d.Name)
+				} else {
 					ks.Databases = append(ks.Databases, d.Name)
 				}
 			}
@@ -373,7 +379,7 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 					clash = fmt.Sprintf("%s is already used by the site %s", d, x.Domain)
 				}
 			}
-			for _, db := range ks.Databases {
+			for _, db := range append(slices.Clone(ks.Databases), ks.PGDatabases...) {
 				if st.DatabaseByName(db) != nil {
 					clash = "a database called " + db + " already exists"
 				}
@@ -484,7 +490,7 @@ func checkKitSite(ks kitSite) error {
 			return err
 		}
 	}
-	for _, d := range ks.Databases {
+	for _, d := range append(slices.Clone(ks.Databases), ks.PGDatabases...) {
 		if err := validate.DBName(d); err != nil {
 			return err
 		}
@@ -510,6 +516,9 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 	}
 	if len(ks.Databases) > 0 && !si.Packages["mariadb"] {
 		need = append(need, "mariadb")
+	}
+	if len(ks.PGDatabases) > 0 && !si.Packages["postgresql"] {
+		need = append(need, "postgresql")
 	}
 	kind, runsApp := runtimes.KindOf(ks.Kind)
 	if runsApp && ks.Runtime == "" && kind.Package != "" && !si.Packages[kind.Package] {
@@ -561,7 +570,7 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 		j.logf("%s is back, sending visitors to %s", site.Domain, backendList(site.Backends))
 		return &helper.RecoverResult{}, nil
 	}
-	resp, err := s.call(ctx, j, "backup.recover", map[string]any{"site": toOLS(site), "key": ks.Key, "databases": ks.Databases})
+	resp, err := s.call(ctx, j, "backup.recover", map[string]any{"site": toOLS(site), "key": ks.Key, "databases": ks.Databases, "pgDatabases": ks.PGDatabases})
 	if err != nil {
 		// Keep the site: its folder and settings are fine, and the restore
 		// can be tried again from its Backups tab once the problem is fixed.
@@ -590,6 +599,11 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 		for _, db := range ks.Databases {
 			if st.DatabaseByName(db) == nil {
 				st.Databases = append(st.Databases, &store.Database{ID: auth.RandomID(), Name: db, User: db, SiteID: site.ID, Engine: "mariadb", CreatedAt: time.Now().UTC()})
+			}
+		}
+		for _, db := range ks.PGDatabases {
+			if st.DatabaseByName(db) == nil {
+				st.Databases = append(st.Databases, &store.Database{ID: auth.RandomID(), Name: db, User: db, SiteID: site.ID, Engine: "postgresql", CreatedAt: time.Now().UTC()})
 			}
 		}
 		return nil

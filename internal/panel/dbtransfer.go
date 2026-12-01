@@ -46,7 +46,7 @@ func (s *Server) exportDatabase(w http.ResponseWriter, r *http.Request) {
 	id := auth.RandomID()
 	path := filepath.Join(dir, id+".sql")
 	defer os.Remove(path)
-	_, err = s.call(ctx, nil, "db.export", map[string]string{"name": d.Name, "id": id})
+	_, err = s.call(ctx, nil, "db.export", map[string]string{"name": d.Name, "id": id, "engine": engineOf(d)})
 	s.audited(r, p, "db.export", d.Name, err)
 	if err != nil {
 		writeErr(w, err)
@@ -129,7 +129,7 @@ func (s *Server) importDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 	j := s.startJob("Load a dump into "+d.Name, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer os.Remove(path)
-		_, err := s.call(ctx, j, "db.import", map[string]any{"name": d.Name, "id": id, "site": toOLS(site)})
+		_, err := s.call(ctx, j, "db.import", map[string]any{"name": d.Name, "id": id, "site": toOLS(site), "engine": engineOf(d)})
 		s.audited(r, p, "db.import", d.Name, err)
 		return nil, err
 	})

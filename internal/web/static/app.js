@@ -670,6 +670,8 @@ async function addSiteWizard() {
       const version = lines.length || own.length ? h('select', {}, lines.map((l) => h('option', { value: `${data.kind}@${l}`, selected: data.runtime === `${data.kind}@${l}` ? 'selected' : null }, `${k.title} ${l}`)), own) : null;
       const start = h('input', { type: 'text', value: data.start || k.start || '', autocapitalize: 'off', spellcheck: 'false' });
       const db = h('input', { type: 'checkbox', checked: !!data.appDb });
+      // Rails and Django apps mostly expect PostgreSQL
+      const engine = enginePicker(data.dbEngine || (data.kind === 'ruby' || data.kind === 'python' ? 'postgresql' : 'mariadb'));
       const hints = {
         node: 'Runs in the app\'s folder. A website listens on the port in process.env.PORT. Examples: npm start, node server.js, node bot.js.',
         python: 'Runs in the app\'s folder, with the site\'s own environment first in the path. A website listens on 127.0.0.1 and $PORT. Examples: python bot.py, gunicorn --bind 127.0.0.1:$PORT app:app.',
@@ -681,10 +683,11 @@ async function addSiteWizard() {
         command: 'Runs in the app\'s folder as the site\'s own user, such as ./start.sh or ./myprogram. A website listens on 127.0.0.1 and $PORT.',
       };
       box.replaceChildren(stepsBar(3, total), h('h1', {}, `${k.title || 'App'}${data.worker ? ' worker' : ' app'}`),
-        h('form', { onsubmit: (e) => { e.preventDefault(); data.start = start.value.trim(); data.appDb = db.checked; data.runtime = version ? version.value : ''; step = 4; draw(); } },
+        h('form', { onsubmit: (e) => { e.preventDefault(); data.start = start.value.trim(); data.appDb = db.checked; data.dbEngine = engine.value; data.runtime = version ? version.value : ''; step = 4; draw(); } },
           version ? field('Version', version, k.name === 'ruby' ? "Each version is Ruby's official source, checked and built on this server once for every site that uses it (about 5 to 15 minutes the first time). Or run it on the server's own Ruby package." : k.system ? `Each version is an official build, downloaded once and checked. Or run it on the server's own ${k.title} package.` : 'An official build, downloaded once for every site that uses it, and checked against its published checksum.') : null,
           field('Start command', start, hints[data.kind] + (data.worker ? ' A worker needs no port.' : '')),
-          h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this app', h('div', { class: 'hint' }, 'Its password is shown once at the end; add it to the app\'s settings.'))),
+          h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this app', h('div', { class: 'hint' }, 'Its password is shown once at the end, with its DATABASE_URL; add it to the app\'s settings.'))),
+          field('Database engine', engine, 'Installed with the site if the server doesn\'t have it yet.'),
           err, nav(true)));
     } else if (step === 3 && data.kind === 'proxy') {
       const port = h('input', { type: 'number', min: 1024, max: 65535, value: data.proxyPort || 3000, style: 'max-width:10rem' });
@@ -696,12 +699,14 @@ async function addSiteWizard() {
       const sel = h('select', {}, ['8.5', '8.4', '8.3', '8.2', '8.1'].map((v) => h('option', { value: v, selected: v === data.phpVersion ? 'selected' : null },
         `PHP ${v}${phpVersions.includes(v) ? '' : ' (not installed)'}`)));
       const db = h('input', { type: 'checkbox', checked: data.database });
+      const engine = enginePicker(data.dbEngine || 'mariadb');
       box.replaceChildren(stepsBar(3, total), h('h1', {}, 'PHP and database'),
         h('form', { onsubmit: (e) => { e.preventDefault();
           if (!phpVersions.includes(sel.value)) { err.show(new Error(`PHP ${sel.value} isn't installed yet. Pick another version, or install it from Packages first.`)); return; }
-          data.phpVersion = sel.value; data.database = db.checked; step = 4; draw(); } },
+          data.phpVersion = sel.value; data.database = db.checked; data.dbEngine = engine.value; step = 4; draw(); } },
           field('PHP version', sel, 'The newest is usually best. Each site can have its own version.'),
           h('label', { class: 'check' }, db, h('span', {}, 'Create a database for this site', h('div', { class: 'hint' }, 'WordPress and Laravel need one. Its password is shown once at the end.'))),
+          field('Database engine', engine, 'WordPress needs MariaDB. Laravel and most frameworks work with either.'),
           err, nav(true)));
     } else {
       const app = isApp(data.kind);
@@ -709,14 +714,14 @@ async function addSiteWizard() {
       const type = app ? `${runtimeTitle(data.kind, data.runtime)}${data.worker ? ' worker (no website)' : ' app'}, started with: ${data.start}`
         : { php: `PHP ${data.phpVersion}`, proxy: `An app on port ${data.proxyPort}`, static: 'Static' }[data.kind];
       const rows = [[data.worker ? 'Name' : 'Domain', data.domain + (data.www ? ` (and www.${data.domain})` : '')], ['Type', type],
-        ['Database', wantDb ? 'Yes, created for you' : 'No'], ['Backups', 'Daily, keeping the last 14']];
+        ['Database', wantDb ? `Yes, ${engineTitle(data.dbEngine)}, created for you` : 'No'], ['Backups', 'Daily, keeping the last 14']];
       box.replaceChildren(stepsBar(4, total), h('h1', {}, 'Ready to add'),
         h('table', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))),
         h('form', { onsubmit: async (e) => {
           e.preventDefault();
           try {
             const r = await api('POST', '/api/sites', { domain: data.domain, www: data.www, kind: data.kind, phpVersion: data.kind === 'php' ? data.phpVersion : '',
-              proxyPort: data.kind === 'proxy' ? data.proxyPort : 0, start: app ? data.start : '', runtime: app ? data.runtime || '' : '', worker: !!data.worker, database: wantDb });
+              proxyPort: data.kind === 'proxy' ? data.proxyPort : 0, start: app ? data.start : '', runtime: app ? data.runtime || '' : '', worker: !!data.worker, database: wantDb, databaseEngine: wantDb ? data.dbEngine || 'mariadb' : '' });
             const res = await runJob(r.job, `Adding ${data.domain}`);
             showSiteCreated(data.domain, r.siteId, res);
           } catch (e2) { err.show(e2); }
@@ -873,14 +878,26 @@ function balancerCard(site, manage, err) {
   return card;
 }
 
+// Database engines: MariaDB (the default) or PostgreSQL.
+const DB_ENGINES = { mariadb: 'MariaDB', postgresql: 'PostgreSQL' };
+const engineTitle = (e) => DB_ENGINES[e || 'mariadb'] || e;
+function enginePicker(value) {
+  return h('select', { 'aria-label': 'Database engine' }, Object.entries(DB_ENGINES).map(([v, t]) => h('option', { value: v, selected: v === value ? 'selected' : null }, t)));
+}
+// dbRows are a database's details as shown once: with DATABASE_URL, the
+// same in one line, which most app frameworks read.
+function dbRows(db) {
+  return h('table', {}, h('tbody', {}, [['Engine', db.engine ? engineTitle(db.engine) : ''], ['Database', db.name], ['User', db.user], ['Password', db.password],
+    ['Host', db.host || 'localhost'], ['Port', db.port], ['DATABASE_URL', db.url]].filter(([, v]) => v).map(([k, v]) =>
+    h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono', style: k === 'DATABASE_URL' ? 'word-break:break-all' : null }, v), ' ', k === 'Password' || k === 'DATABASE_URL' ? copyButton(v) : null)))));
+}
+
 function showSiteCreated(domain, id, res) {
   const db = res && res.database;
   // Secrets are shown once: only the button closes this, not a stray click.
   const close = modal([h('h2', {}, `${domain} is ready`),
     h('p', {}, 'Upload your files to its public folder, or install an app. Then point the domain\'s DNS at this server.'),
-    db ? h('div', {}, h('h3', {}, 'Database details'), h('p', { class: 'small' }, 'Save these now. The password won\'t be shown again.'),
-      h('table', {}, h('tbody', {}, [['Database', db.name], ['User', db.user], ['Password', db.password], ['Host', db.host]].map(([k, v]) =>
-        h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', k === 'Password' ? copyButton(v) : null)))))) : null,
+    db ? h('div', {}, h('h3', {}, 'Database details'), h('p', { class: 'small' }, 'Save these now. The password won\'t be shown again.'), dbRows(db)) : null,
     h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); location.hash = `#/site/${id}`; } }, 'Open the site'))], { canClose: () => !db });
 }
 
@@ -1203,22 +1220,23 @@ async function binView() {
 async function databasesView() {
   const [dbs, sites] = await Promise.all([api('GET', '/api/databases'), api('GET', '/api/sites')]);
   const err = errorBox();
-  const showCreds = (r) => { const close = modal([h('h2', {}, 'Database details'), h('p', { class: 'small' }, r.note),
-    h('table', {}, h('tbody', {}, [['Database', r.name], ['User', r.user], ['Password', r.password], ['Host', r.host || 'localhost']].filter(([, v]) => v).map(([k, v]) =>
-      h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', k === 'Password' ? copyButton(v) : null))))),
+  const showCreds = (r) => { const close = modal([h('h2', {}, 'Database details'), h('p', { class: 'small' }, r.note), dbRows(r),
     h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); render(); } }, 'Done'))], { canClose: () => false }); };
   const manageable = sites.filter((s) => s.level === 'manage');
   const name = h('input', { type: 'text', placeholder: 'shop_db' });
   const siteSel = h('select', {}, h('option', { value: '' }, '(not tied to a site)'), manageable.map((s) => h('option', { value: s.id }, s.domain)));
+  const engine = enginePicker('mariadb');
   const add = h('details', { class: 'card' }, h('summary', {}, 'Create a database'),
-    h('form', { onsubmit: async (e) => { e.preventDefault(); try { showCreds(await api('POST', '/api/databases', { name: name.value, siteId: siteSel.value })); } catch (e2) { err.show(e2); } } },
-      field('Name', name, 'Lower-case letters, digits and underscores. A user with the same name is made for it.'), field('Belongs to', siteSel), err,
+    h('form', { onsubmit: async (e) => { e.preventDefault(); try { showCreds(await api('POST', '/api/databases', { name: name.value, siteId: siteSel.value, engine: engine.value })); } catch (e2) { err.show(e2); } } },
+      field('Name', name, 'Lower-case letters, digits and underscores. A user with the same name is made for it.'),
+      field('Engine', engine, 'MariaDB for WordPress and most PHP apps; PostgreSQL for Rails, Django and apps that prefer it. Installed the first time it\'s needed.'),
+      field('Belongs to', siteSel), err,
       h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Create'))));
-  return h('div', {}, pageTop('Databases', 'MariaDB databases. Each has its own user that can only reach that database.'),
+  return h('div', {}, pageTop('Databases', 'MariaDB and PostgreSQL databases. Each has its own user that can only reach that database.'),
     manageable.length || state.me.role !== 'member' ? add : null,
     h('div', { class: 'card' }, dbs.length === 0 ? h('div', { class: 'empty' }, 'No databases yet.')
-      : h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Site'), h('th', {}, ''))),
-        h('tbody', {}, dbs.map((d) => h('tr', {}, h('td', { class: 'mono' }, d.name), h('td', {}, d.site || '—'),
+      : h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Engine'), h('th', {}, 'Site'), h('th', {}, ''))),
+        h('tbody', {}, dbs.map((d) => h('tr', {}, h('td', { class: 'mono' }, d.name), h('td', {}, engineTitle(d.engine)), h('td', {}, d.site || '—'),
           h('td', {}, h('a', { class: 'link', href: `/api/databases/${encodeURIComponent(d.name)}/export`, download: `${d.name}.sql` }, 'Download .sql'), ' ',
             d.siteId ? h('button', { class: 'link', onclick: () => loadDump(d) }, 'Load a dump…') : null,
             h('button', { class: 'link', onclick: async () => { if (await confirmBox('New password?', `The old password for ${d.name} stops working at once. Update your app's settings after.`, 'Make a new password')) { try { showCreds(await api('POST', `/api/databases/${d.name}/password`, {})); } catch (e) { toast(e.message); } } } }, 'New password'),
@@ -1232,7 +1250,8 @@ function loadDump(d) {
   input.addEventListener('change', async () => {
     const f = input.files[0];
     input.remove();
-    if (!f || !(await confirmBox(`Load ${f.name} into ${d.name}?`, `It replaces everything in ${d.name}. The server keeps the database as it is now first (the last three), in /var/backups/own/db-before-import.`, 'Replace it', true))) return;
+    const made = d.engine === 'postgresql' ? ' A PostgreSQL dump loads when it\'s plain SQL made with pg_dump --no-owner --no-privileges, as Download .sql makes.' : '';
+    if (!f || !(await confirmBox(`Load ${f.name} into ${d.name}?`, `It replaces everything in ${d.name}. The server keeps the database as it is now first (the last three), in /var/backups/own/db-before-import.${made}`, 'Replace it', true))) return;
     try {
       const up = await uploadFile(`/api/databases/${encodeURIComponent(d.name)}/import`, f, () => {});
       await runJob(up.job, `Loading ${f.name} into ${d.name}`);
