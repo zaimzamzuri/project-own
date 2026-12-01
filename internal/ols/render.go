@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -54,6 +55,9 @@ type Site struct {
 	// Drain takes backend number Drain (from 1) out of a load balancer for a
 	// failover drill; 0 takes none out. It's never saved.
 	Drain int `json:"drain,omitempty"`
+	// Tasks are the site's own scheduled commands (cron jobs), each run as
+	// the site's user on a timer.
+	Tasks []Task `json:"tasks,omitempty"`
 }
 
 // Tune is how a PHP site is tuned beyond the defaults every site gets.
@@ -69,6 +73,55 @@ type Tune struct {
 	// Cron runs the background jobs of the PHP app on the site, every few
 	// minutes as the site's user (see CronApps).
 	Cron string `json:"cron,omitempty"`
+}
+
+// Task is a command a site runs on a schedule.
+type Task struct {
+	ID      string `json:"id"`
+	Command string `json:"command"`       // one line, run by /bin/sh in the site's public folder
+	Every   string `json:"every"`         // minute, 5m, 15m, 30m, hourly, daily or weekly
+	At      string `json:"at,omitempty"`  // HH:MM, server time, for daily and weekly (weekly: Mondays)
+	Off     bool   `json:"off,omitempty"` // kept, not run
+}
+
+var (
+	taskIDRe = regexp.MustCompile(`^[a-z0-9]{12}$`)
+	taskAtRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+)
+
+// Calendar is the task's schedule as systemd's OnCalendar takes it.
+func (t Task) Calendar() string {
+	switch t.Every {
+	case "minute":
+		return "*:*:00"
+	case "5m", "15m", "30m":
+		return "*:0/" + strings.TrimSuffix(t.Every, "m") + ":00"
+	case "hourly":
+		return "*:00:00"
+	case "daily":
+		return "*-*-* " + t.At + ":00"
+	case "weekly":
+		return "Mon *-*-* " + t.At + ":00"
+	}
+	return ""
+}
+
+// Validate checks a task: its command is one line, and its schedule one of
+// those offered.
+func (t Task) Validate() error {
+	if !taskIDRe.MatchString(t.ID) {
+		return fmt.Errorf("invalid task id")
+	}
+	if c := strings.TrimSpace(t.Command); c == "" || len(c) > 1000 || strings.ContainsAny(c, "\n\r\x00") {
+		return fmt.Errorf("a task's command is one line, up to 1,000 characters")
+	}
+	if t.Calendar() == "" {
+		return fmt.Errorf("a task runs every minute, every 5, 15 or 30 minutes, hourly, daily or weekly")
+	}
+	if (t.Every == "daily" || t.Every == "weekly") && !taskAtRe.MatchString(t.At) {
+		return fmt.Errorf("give the time it runs, such as 03:30")
+	}
+	return nil
 }
 
 // CronApps are the PHP apps whose background jobs Project OWN can run.

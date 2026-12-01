@@ -954,7 +954,7 @@ async function siteView(id) {
   const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
     isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
-    files ? deployCard(site, site.level) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), files ? backups : null,
+    files ? deployCard(site, site.level) : null, files && manage ? tasksCard(site) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
 
@@ -2447,6 +2447,50 @@ function deployCard(site, level) {
 
 // sftpCard lets people upload a site's files with FileZilla, WinSCP or any
 // SFTP app. A new password is shown once.
+// tasksCard: the site's own scheduled commands (cron jobs).
+const TASK_EVERY = { minute: 'Every minute', '5m': 'Every 5 minutes', '15m': 'Every 15 minutes', '30m': 'Every 30 minutes', hourly: 'Every hour', daily: 'Every day at', weekly: 'Every Monday at' };
+function tasksCard(site) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Scheduled tasks'));
+  const err = errorBox();
+  const base = `/api/sites/${site.id}/tasks`;
+  const fmt = (t) => t ? new Date(t).toLocaleString() : '';
+  const draw = (r) => {
+    const tasks = r.tasks || [];
+    const command = h('input', { type: 'text', placeholder: site.kind === 'php' ? 'php ../artisan schedule:run' : './backup.sh', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Command' });
+    const every = h('select', { 'aria-label': 'How often' }, Object.entries(TASK_EVERY).map(([v, t]) => h('option', { value: v }, t)));
+    const at = h('input', { type: 'time', value: '03:00', style: 'max-width:9rem', 'aria-label': 'At' });
+    const sync = () => { at.hidden = every.value !== 'daily' && every.value !== 'weekly'; };
+    every.addEventListener('change', sync); sync();
+    const act = (fn) => async () => { err.show(null); try { draw(await fn()); } catch (e) { err.show(e); } };
+    const when = (t) => TASK_EVERY[t.every] + (t.at ? ' ' + t.at : '');
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Scheduled tasks'),
+      h('p', { class: 'small' }, 'Commands that run on a schedule (cron jobs), as the site\'s own user, in its public folder, with its ', site.kind === 'php' ? `PHP ${site.phpVersion}` : 'runtime', ' and settings. Times are the server\'s.'),
+      tasks.length ? h('div', {}, tasks.map((t) => {
+        const st = t.status || {};
+        const badge = st.running ? h('span', { class: 'badge' }, 'Running') : st.lastExit === undefined || st.lastExit === null ? h('span', { class: 'badge' }, 'Not run yet')
+          : st.lastExit === 0 ? h('span', { class: 'badge good' }, 'Last run OK') : h('span', { class: 'badge bad' }, `Last run failed (${st.result === 'timeout' ? 'took too long' : 'exit ' + st.lastExit})`);
+        return h('div', { class: 'card', style: 'margin:.5rem 0' },
+          h('div', { class: 'spread' }, h('span', { class: 'mono small', style: 'word-break:break-all' }, t.command), t.off ? h('span', { class: 'badge' }, 'Off') : badge),
+          h('div', { class: 'small muted' }, when(t), st.lastRun ? ` · last ran ${fmt(st.lastRun)}` : '', !t.off && st.next ? ` · next ${fmt(st.next)}` : ''),
+          st.output ? h('details', {}, h('summary', { class: 'small' }, 'Its last output'), h('pre', { class: 'mono small', style: 'white-space:pre-wrap;max-height:16rem;overflow:auto' }, st.output)) : null,
+          h('div', { class: 'row', style: 'margin-top:.4rem' },
+            h('button', { class: 'link', onclick: act(async () => { await api('POST', `${base}/${t.id}/run`, {}); toast('Started'); await new Promise((ok) => setTimeout(ok, 1500)); return api('GET', base); }) }, 'Run now'),
+            h('button', { class: 'link', onclick: act(() => api('PUT', `${base}/${t.id}`, { off: !t.off })) }, t.off ? 'Turn on' : 'Turn off'),
+            h('button', { class: 'link', style: 'color:var(--bad)', onclick: async () => { if (await confirmBox('Delete this task?', t.command, 'Delete', true)) act(() => api('DELETE', `${base}/${t.id}`))(); } }, 'Delete')));
+      })) : h('p', { class: 'muted small' }, 'No tasks yet.'),
+      h('details', {}, h('summary', {}, 'Add a task'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); act(() => api('POST', base, { command: command.value, every: every.value, at: at.hidden ? '' : at.value }))(); } },
+          field('Command', command, 'One line. It runs in the site\'s public folder: a Laravel app deployed from Git runs its scheduler with php ../artisan schedule:run, every minute.'),
+          h('div', { class: 'field' }, h('label', {}, 'When'), h('div', { class: 'row' }, every, at)),
+          site.kind === 'php' ? h('p', { class: 'small' }, h('button', { type: 'button', class: 'link', onclick: () => { command.value = 'php ../artisan schedule:run'; every.value = 'minute'; sync(); } }, 'Laravel\'s scheduler')) : null,
+          h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Add')))),
+      err);
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));
+  api('GET', base).then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
+}
+
 // stagingCard: a copy of the site to try changes on, and pushing it back.
 // On a copy, it says which site it copies and pushes to it.
 function stagingCard(site) {

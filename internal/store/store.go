@@ -89,6 +89,7 @@ type Site struct {
 	PHPApp     string     `json:"phpApp,omitempty"`    // a one-click PHP app installed on it, such as "WordPress 7.1.5"
 	AppID      string     `json:"appId,omitempty"`     // the app this site belongs to
 	StagingOf  string     `json:"stagingOf,omitempty"` // a staging copy: the live site's ID
+	Tasks      []ols.Task `json:"tasks,omitempty"`     // its scheduled commands
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`
