@@ -207,6 +207,13 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			"--admin_password="+a.Password, "--admin_email="+a.Email, "--skip-email"); err != nil {
 			return nil, err
 		}
+		// WordPress guesses its address from where its installer runs, which
+		// is the site's folder above public: say it outright
+		for _, opt := range []string{"siteurl", "home"} {
+			if err := run(cli, "option", "update", opt, url, "--path="+s.DocRoot()); err != nil {
+				return nil, err
+			}
+		}
 		out["admin"] = url + "/wp-admin/"
 		tune := []string{"wp-file-edit", "wp-revisions", "wp-pingbacks", "wp-cron"}
 		if activeWeb() == pkgs.OpenLiteSpeed {

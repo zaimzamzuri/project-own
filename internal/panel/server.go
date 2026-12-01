@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -267,11 +269,39 @@ func (s *Server) refreshWebConfig(ctx context.Context) {
 		}
 		// And the mail settings, so an existing spam filter starts learning.
 		s.refreshMail(cctx, nil)
+		s.healWordPress(cctx)
 		cancel()
 		s.store.Update(func(st *store.State) error {
 			st.Settings.WebConfigFor = s.cfg.Version
 			return nil
 		})
 		return
+	}
+}
+
+// healWordPress fixes the address of WordPress sites installed with one
+// click from v0.17.0 to v0.24.0, which ended in /public (see the helper's
+// wpHealURL). It changes nothing on any other site.
+func (s *Server) healWordPress(ctx context.Context) {
+	var sites []*store.Site
+	s.store.View(func(st *store.State) {
+		for _, x := range st.LiveSites() {
+			if x.Kind == "php" && strings.HasPrefix(x.PHPApp, "WordPress") {
+				c := *x
+				sites = append(sites, &c)
+			}
+		}
+	})
+	for _, site := range sites {
+		resp, err := s.call(ctx, nil, "wordpress.healurl", map[string]any{"site": toOLS(site)})
+		if err != nil {
+			log.Printf("couldn't check %s's WordPress address: %v", site.Domain, err)
+			continue
+		}
+		var r struct{ Fixed bool }
+		json.Unmarshal(resp.Result, &r)
+		if r.Fixed {
+			s.audit.Add(store.Entry{Actor: "system", Via: "update", Action: "wordpress.healurl", Target: site.Domain, OK: true, Detail: "its address no longer ends in /public"})
+		}
 	}
 }

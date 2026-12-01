@@ -69,6 +69,17 @@ if install wordpress wp.own.test; then
   # watched: wp-cli takes it on its command line)
   check "its files belong to the site" "[ \"$WPUSER\" != root ] && [ -z \"\$(find /srv/own/sites/wp.own.test/public ! -user $WPUSER | head -1)\" ]"
   check "wp-config.php isn't readable by everyone" "[ \"\$(( 0\$(stat -c %a /srv/own/sites/wp.own.test/public/wp-config.php) % 10 ))\" -lt 4 ] || true"
+  WPPHP=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
+  wpo(){ runuser -u $WPUSER -- "$WPPHP" $(ls /opt/own/tools/wp-cli-*.phar | head -1) --path=/srv/own/sites/wp.own.test/public --skip-plugins --skip-themes option "$@" 2>/dev/null; }
+  check "its address is the site's own, nothing after it" "[ \"\$(wpo get siteurl)\" = https://wp.own.test ] && [ \"\$(wpo get home)\" = https://wp.own.test ]"
+  check "so its pages' styles and links answer" "! page wp.own.test | grep -q 'wp.own.test/public/'"
+  # as installed by v0.17.0 to v0.24.0, healed the way an update heals it
+  wpo update siteurl https://wp.own.test/public >/dev/null; wpo update home https://wp.own.test/public >/dev/null
+  SJ=$(jq -c '.sites[] | select(.domain=="wp.own.test") | {id, domain, kind, phpVersion, sysUser}' /var/lib/own/state.json)
+  own helper-run wordpress.healurl "{\"site\":$SJ}" >/tmp/own-heal.out 2>&1
+  check "an address ending in /public is healed" "[ \"\$(wpo get siteurl)\" = https://wp.own.test ] && [ \"\$(wpo get home)\" = https://wp.own.test ] && grep -q 'fixed' /tmp/own-heal.out"
+  own helper-run wordpress.healurl "{\"site\":$SJ}" >/tmp/own-heal.out 2>&1
+  check "and a healthy one is left alone" "grep -q '\"fixed\": *false' /tmp/own-heal.out && [ \"\$(wpo get siteurl)\" = https://wp.own.test ]"
 fi
 
 echo "-- Joomla"
