@@ -351,6 +351,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 <br>
 
+- **Project OWN itself, on your PC.** Project OWN Desktop runs this server, with its panel, inside WSL, to build and test with exactly what your server runs. It isn't [OWN DevKit](https://zaimzamzuri.github.io/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
 - **A small Windows app** ([OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release) that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
 - **Set up** does everything: turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd, and runs Project OWN's installer with `--desktop`. About 10 minutes.
 - **No passwords to remember, no certificate warning.** The panel only answers this PC, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
@@ -717,7 +718,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): a web dev stack for Windows (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick, each added to PATH if you want. The full Project OWN server in WSL (today's Project OWN Desktop) becomes an optional add-on in it.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere (a Laragon alternative). PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
 - An outside security review
 
 </details>
