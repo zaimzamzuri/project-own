@@ -121,7 +121,7 @@
       "name": "Is it ready for production?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Not yet. It's an early beta that hasn't had an outside security review. It's tested on fresh installs of four systems before every release, but please try it on a spare machine before trusting it with real sites."
+        "text": "Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on two arm64 machines, but please try it on a spare machine before trusting it with real sites."
       }
     }
   ]
@@ -1201,7 +1201,7 @@ footer a { color: var(--paper); }
       <details><summary>Does the AI see my data?</summary><p>Only if you connect an assistant, and then only what you allow: over SSH it can look but not change anything unless you say so, and an API token can be read-only. Project OWN itself never talks to any AI company.</p></details>
       <details><summary>Can I host sites from an old Windows laptop?</summary><p>Yes, as it is, with nothing to wipe for Linux: Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN in WSL, Windows' built-in Linux. Tick Keep this PC awake while it runs and Start with Windows, add your sites with their domains, and put them online with <a href="docs/security.html#tunnel">Cloudflare Tunnel</a> from the panel's Remote access page: no router settings and no fixed IP address. The panel stays on that PC only. Keep a laptop plugged in, with its lid open or set to Do nothing when closed.</p></details>
       <details><summary>Can I build sites on my own PC first?</summary><p>Yes, two ways on Windows. <a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit</a>, a separate native Windows program, gives you your own stack (PHP, Node.js, Python and databases, side by side) for everyday development, with no WSL. Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN itself in WSL, the same panel and stack as your server, with sites at NAME.localhost, to test exactly what your server will run. On a Linux desktop, the installer's <code>--desktop</code> option does what Project OWN Desktop does.</p></details>
-      <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. It's tested on fresh installs of four systems before every release, but please try it on a spare machine before trusting it with real sites.</p></details>
+      <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on two arm64 machines, but please try it on a spare machine before trusting it with real sites.</p></details>
     </div>
   </div>
 </section>

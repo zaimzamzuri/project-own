@@ -657,7 +657,7 @@ The unit tests cover:
 
 Every push and pull request runs them on GitHub, along with a build for amd64 and arm64, the unit tests on arm64 under emulation, shellcheck on the installer and the live tests, and a syntax check of the panel's script.
 
-Live tests on a real server, before every release, on each of the four systems:
+Live tests on a real server, on fresh installs of each of the five systems (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04), and with every push on two arm64 machines:
 
 | Suite | What it covers |
 |---|---|
@@ -675,6 +675,12 @@ Live tests on a real server, before every release, on each of the four systems:
 | `cpanel` | Importing a cPanel backup, email included, and backups with links that point outside |
 | `mcp` | The MCP server and its permissions |
 | `mail`, `spam` | Real mail in and out, DKIM, IMAP, quotas, fail2ban; the spam filter and webmail |
+| `rails` | A `rails new` app deployed from a private repository over SSH: gems without the development and test groups, assets precompiled, its SQLite database kept between deploys |
+| `dbsync` | A database downloaded and a dump loaded in its place (the old one kept), hostile dumps refused, kept files such as `.env` written as the site's user |
+| `pg` | PostgreSQL: installed and locked down, a role per database, dumps and hostile loads, a new password, backups restored with their role and password |
+| `staging` | Staging copies of a WordPress site and a PostgreSQL one, pushed back with a safety snapshot, and a failed push undone |
+| `alerts` | Alerts to a real ntfy topic: a site that goes down and comes back, a stopped service, a webhook aimed inside the server refused |
+| `tasks` | Scheduled tasks that really run as the site's user in its sandbox, failures shown, into the bin and back |
 | `update`, `remote`, `audit` | Updating, remote access, the activity log |
 
 They're in [test/live](test/live). Read its README first: they change the server they run on.
