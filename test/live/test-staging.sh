@@ -32,7 +32,7 @@ page(){ curl -sk --resolve "$1:443:127.0.0.1" "https://$1${2:-/}"; }
 code(){ curl -sk -o /dev/null -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1${2:-/}"; }
 R0=/srv/own/sites
 PHP=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
-wp(){ local d=$1; shift; runuser -u "$(stat -c %U $R0/$d)" -- "$PHP" $(ls /opt/own/tools/wp-cli-*.phar | head -1) --path=$R0/$d/public --skip-plugins --skip-themes "$@" 2>/dev/null; }
+wp(){ local d=$1; shift; runuser -u "$(stat -c %U $R0/$d)" -- "$PHP" "$(ls /opt/own/tools/wp-cli-*.phar | head -1)" --path=$R0/$d/public --skip-plugins --skip-themes "$@" 2>/dev/null; }
 wpdb(){ grep -o "define( *'DB_NAME', *'[^']*'" "$R0/$1/public/wp-config.php" | cut -d"'" -f4; }
 wppw(){ grep -o "define( *'DB_PASSWORD', *'[^']*'" "$R0/$1/public/wp-config.php" | cut -d"'" -f4; }
 
