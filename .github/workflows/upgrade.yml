@@ -70,6 +70,7 @@ jobs:
           [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $pkgs > /dev/null
           sudo rm -rf /etc/mysql /var/lib/mysql /etc/postgresql /var/lib/postgresql /etc/docker /var/lib/docker /etc/nginx /etc/apache2
           sudo rm -f /etc/apt/sources.list.d/*docker* /etc/apt/sources.list.d/*ondrej* /etc/apt/sources.list.d/*nginx*
+          sudo ss -ltnp '( sport = :80 or sport = :443 or sport = :8443 )' || true
 
       - name: Upgrade from ${{ matrix.from }}
         env:
