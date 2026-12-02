@@ -74,7 +74,24 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - Updates come only from this project's GitHub releases. Each release's SHA-256 list is signed with Project OWN's release key (Ed25519), and both the installer and the program check that signature, then each download against the list, before anything is replaced. A release with no signature or a wrong one is refused.
 - The release key's private half lives only in this repository's GitHub Actions secrets, where only the release workflow can use it. Its public half is in the installer, in the program and at [install/release-key.pem](install/release-key.pem); its SHA-256 fingerprint is `585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c`.
 - The new program must start before it's installed, and the previous one is kept.
+- After the restart, the program the update replaced watches the new one from a systemd unit of its own. If the panel or the helper doesn't come up on it, doesn't answer, or keeps stopping, it puts itself back, starts them again and writes down why (shown on the Dashboard, in Doctor and the activity log, and sent as an alert). Another update is refused while one is being checked.
 - GitHub is contacted only when someone checks for updates, or daily if the owner opts in.
+
+**Forgotten passwords**
+
+- There's no email reset. `sudo own reset-password NAME`, run as root on the server, asks the panel for a one-time link (30 minutes) that sets a new password and clears that person's two-factor sign-in. The panel's command-line socket accepts only root, checked on every connection.
+
+**Who can reach the panel**
+
+- The owner can limit the panel to chosen addresses, to their Tailscale devices, or to an SSH tunnel only (nobody on the internet even reaches it). The firewall enforces it, and the panel also refuses other addresses by itself, so the choice holds even when another firewall is in charge.
+
+**Limits**
+
+- A site's limits (CPU, memory, processes) are set on its user's systemd slice, where everything the site runs lands: its PHP, app, tasks, SFTP sessions, and a catalogue app's containers. Over its memory limit the kernel stops one of that site's own processes, never another site's. Only owners and admins set limits.
+
+**Logs to a log server** (optional)
+
+- rsyslog forwards the logs over UDP, TCP or TLS. Over TLS the log server's certificate is checked against the public CAs or a CA you give, and its name must match. The CA file is kept with rsyslog's settings, which only root can change.
 
 **fail2ban** (optional)
 
@@ -128,7 +145,7 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - fail2ban, when installed, bans addresses that keep guessing mail passwords, with filters of Project OWN's own that understand both Dovecot 2.3 and 2.4.
 - Every change (domains, mailboxes, new passwords, size limits, forwards) is in the activity log. Changing a domain's email needs manage access to its site.
 - Settings are checked by Postfix and Dovecot before they're used; if either refuses them, the previous ones come back and the panel keeps nothing of the change.
-- There's no spam filter yet: mail from other servers is accepted after basic checks (a real sender domain, no relaying).
+- The spam filter (Rspamd, optional) comes from the system's own packages and runs inside the server. It learns from mail people move to and from Junk; it never sends mail anywhere.
 
 **AI assistants (MCP)** (optional)
 
@@ -149,6 +166,7 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - Game servers are the exception to "inside the server only": each publishes its one game port (such as 25565/tcp), which the firewall opens while it exists and closes when it's removed. They let in only invited players by default. Their console commands go to the game as a single argument, never through a shell, and each one is in the activity log. The game's licence (EULA) must be accepted by the person installing it.
 - An app's backups are encrypted by restic with a key of its own, like a site's. They include its folder with its saved passwords, so the backups (and the recovery kit's key for them) deserve the same care as the app.
 - Docker itself runs as root, and the apps run in containers. Containers keep apps apart from each other and from the server, but less strictly than separate machines. Install only what you'll use.
+- Docker forwards a published port to its container before the firewall looks, so a container someone runs by hand with `-p 8080:80` is reachable from the internet whatever the firewall says. Doctor names each such port unless the firewall opens it too.
 
 **The server**
 
@@ -166,13 +184,13 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - An S3 secret key is kept only in a root-only file. It's never in the panel's state, the activity log or a command line. Plain `http://` endpoints are refused unless they're inside the server or the local network.
 - SFTP signs in with a key made for this server. The destination's host key is trusted the first time and checked after that (rclone 1.55 and later; Ubuntu 22.04's rclone is older and can't). restic also checks every piece of a backup, so a fake destination can't read or change backups unnoticed, though it could lose them.
 - Settings are tried before they're saved: Project OWN must be able to write and delete there, and a failed check keeps the working settings.
-- An offsite copy mirrors the server's backups: what the keep rule removes here is removed there too. To protect the copies even if the server is broken into, turn on versioning or object lock at the storage provider.
+- An offsite copy mirrors the server's backups: what the keep rule removes here is removed there too. To protect the copies even if the server is broken into, turn on versioning or object lock at the storage provider; the panel reads those settings and says what they protect against.
+- A copy on your own PC (OWN DevKit) is pulled, not pushed: an owner's or admin's token (read-only is enough) fetches the backup stores' files, encrypted as they are. The panel serves only the stores' own files, never their keys or locks, and the server holds no credentials for the copy.
 - The recovery kit holds every site's backup key, so treat it like a password. Only owners can download it, each download is in the activity log, and Doctor reminds you when sites are newer than your kit.
 - When sites are brought back from a kit, every field in it is checked as strictly as a new site, and a site whose domain, ID or database already exists is refused.
 
 ## Known limits
 
-- **No outside review yet.** The code hasn't had an independent security review.
-- **Self-signed panel certificate.** The panel uses a self-signed certificate, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.
+- **No outside review yet.** The code hasn't had an independent security review. [SECURITY-REVIEW.md](SECURITY-REVIEW.md) is the brief for reviewers: scope, trust boundaries and where to start.- **Self-signed panel certificate.** The panel uses a self-signed certificate, so the browser warns on the first visit. Panel certificates from Let's Encrypt are planned.
 - **Releases before v0.21.1 aren't signed.** The installer still installs one if you ask for it by version (saying so), and only a test build of the program will update to one.
 - **Members can see some server details.** The dashboard shows them the server's host name and system version, and its overall memory and disk use.
