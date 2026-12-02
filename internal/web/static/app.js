@@ -594,7 +594,7 @@ function updateCard() {
     if (un) {
       parts.push(h('div', { class: un.back ? 'notice warn' : 'notice bad' },
         un.back
-          ? [h('strong', {}, `The update to ${un.to} was undone. `), `It didn't work (${un.reason}), so Project OWN went back to ${un.from} by itself, ${ago(un.at)}. Nothing else needs doing.`]
+          ? [h('strong', {}, `The update to ${un.to} was undone. `), `It didn't work: ${un.reason}. Project OWN went back to ${un.from} by itself, ${ago(un.at)}. Nothing else needs doing.`]
           : [h('strong', {}, `The update to ${un.to} didn't work, and going back didn't either. `), `${un.reason}. On the server, run sudo journalctl -t own-update-watch to see what happened.`],
         un.log ? h('details', {}, h('summary', {}, 'What the panel and helper last wrote'), h('div', { class: 'log' }, un.log)) : null,
         owner ? h('div', { style: 'margin-top:8px' }, h('button', { class: 'small', onclick: async () => {

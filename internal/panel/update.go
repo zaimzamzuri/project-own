@@ -177,7 +177,7 @@ func (s *Server) undoneCheck() *Check {
 			Detail: rb.Reason, Fix: "On the server, run `sudo journalctl -t own-update-watch` to see what happened, then `sudo own update` to try again."}
 	}
 	return &Check{ID: "update-undone", Level: "warn", Title: "The update to " + rb.To + " was undone",
-		Detail: "It didn't work (" + rb.Reason + "), so Project OWN went back to " + rb.From + " by itself on " + rb.At.Local().Format("2 Jan 2006 15:04") + ".",
+		Detail: "It didn't work: " + rb.Reason + ". Project OWN went back to " + rb.From + " by itself on " + rb.At.Local().Format("2 Jan 2006 15:04") + ".",
 		Fix:    "Nothing else needs doing. Try again when a newer release is out; the Dashboard has what the panel and helper last wrote."}
 }
 

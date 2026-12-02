@@ -301,7 +301,7 @@ func WatchUpdate(ctx context.Context, args []string) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("stopped before the update to %s was checked", to)
 	}
-	fmt.Printf("The update to %s didn't work (%s), so %s goes back\n", to, problem, from)
+	fmt.Printf("The update to %s didn't work: %s. Putting %s back\n", to, problem, from)
 	rb := e.rollBack(ctx, from, to, problem)
 	if !rb.Back {
 		return fmt.Errorf("couldn't go back to %s: %s", from, rb.Reason)
