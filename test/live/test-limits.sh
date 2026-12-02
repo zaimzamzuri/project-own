@@ -88,7 +88,13 @@ if [ "$WEB" = openlitespeed ]; then
   echo "-- the memory limit"
   o1=$(awk '/^oom_kill/{print $2}' $SL/memory.events)
   visit mem.php >/dev/null
-  o2=$(awk '/^oom_kill/{print $2}' $SL/memory.events)
+  # past 90% the kernel slows the page down first, which on a slow machine
+  # can outlast the visit: give it time to reach the limit
+  for _ in $(seq 1 90); do
+    o2=$(awk '/^oom_kill/{print $2}' $SL/memory.events)
+    [ "${o2:-0}" -gt "${o1:-0}" ] && break
+    sleep 1
+  done
   check "a page wanting 300 MB is stopped at the 128 MB limit" "[ \"${o2:-0}\" -gt \"${o1:-0}\" ]"
   check "and the site still answers" "[ \"\$(visit hello.php)\" = hello ]"
 else
