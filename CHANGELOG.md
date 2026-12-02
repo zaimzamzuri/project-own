@@ -9,13 +9,13 @@ What changed in each release, newest first. The development history at the end r
 - **Bring sites back from a copy on your PC.** Put a site's folder from the copy in `/var/backups/own/` on the new server: **Bring sites back** lists it and brings it back with the recovery kit, with no offsite copies set up.
 
 **Fixed**
-- **A log server with its own CA, over TLS, on Ubuntu** (v0.28.0): AppArmor, which confines rsyslog on Ubuntu, kept it from reading the CA where Project OWN put it, so nothing was sent. The CA now goes in rsyslog's own folder, where it may read it. Found by the ARM live workflow (WSL has no AppArmor).
+- **A log server with its own CA, over TLS, on Ubuntu** (v0.28.0): AppArmor, which confines rsyslog on Ubuntu, kept it from reading the CA where Project OWN put it, so nothing was sent. The CA now goes in rsyslog's own folder, where it may read it. Found by the ARM live workflow (WSL has no AppArmor), where `test-syslog.sh` now passes 13/13 on Ubuntu 22.04 and 24.04.
 
 **Changed**
 - Each release now starts the upgrade test (from a dozen older releases, with the panel's own update) by itself.
 
 **Tests**
-- New `test-mirror.sh`: with a read-only token, the store and its files listed (locks left out), every file fetched whole with its SHA-256 its name, a file in parts, the copy opened by restic with the kit's key; keys and other paths not served, the keys still root's alone, a site user unable to read the stores; and, with no offsite copies, a lost site refused until its store is put back, then brought back from it. 15/15 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and on ARM (Ubuntu 24.04).
+- New `test-mirror.sh`: with a read-only token, the store and its files listed (locks left out), every file fetched whole with its SHA-256 its name, a file in parts, the copy opened by restic with the kit's key; keys and other paths not served, the keys still root's alone, a site user unable to read the stores; and, with no offsite copies, a lost site refused until its store is put back, then brought back from it. 15/15 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and on ARM (Ubuntu 22.04 and 24.04).
 - The upgrade workflow's first run: twelve older releases (v0.1.2, v0.3.0, v0.5.0, v0.8.0, v0.11.0, v0.14.0, v0.17.0, v0.20.0, v0.22.0, v0.24.0, v0.25.0 and v0.26.0), each installed and filled by its own tests on an ARM machine, upgraded to v0.27.0 by running its installer again: all twelve kept every site, database and backup, and their backups restore (v0.8.0's on a second try: its first machine had port 443 taken).
 - Unit tests: the stores, files and parts served, and what isn't (locks, stray files, paths out of the store, members); recovery from a store on the server with no offsite copies, refused without one.
 
