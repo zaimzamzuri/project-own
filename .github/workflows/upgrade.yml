@@ -1,0 +1,85 @@
+name: Upgrades from older releases
+
+# Each older release, installed with its own installer and filled by its own
+# end-to-end test (an owner, sites, a database, a backup), then upgraded:
+# to this commit's build (the installer run again), or, when a release is
+# published, to that release with the panel's own update, as people do.
+# Everything the old server had must still be there and work. Fresh ARM
+# machines from GitHub, one per older release, side by side.
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '41 3 * * 3'
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Older releases to upgrade from (space separated; empty for the usual list)
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      from: ${{ steps.pick.outputs.from }}
+    steps:
+      - id: pick
+        env:
+          FROM: ${{ inputs.from }}
+        run: |
+          # The first release whose installer works, then one from every few,
+          # and the last three: each era of the program's state and settings.
+          list="${FROM:-v0.1.2 v0.3.0 v0.5.0 v0.8.0 v0.11.0 v0.14.0 v0.17.0 v0.20.0 v0.22.0 v0.24.0 v0.25.0 v0.26.0}"
+          echo "from=$(printf '%s\n' $list | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  upgrade:
+    needs: list
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ${{ fromJSON(needs.list.outputs.from) }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build for this machine
+        if: github.event_name != 'release'
+        run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=9.9.9-upgrade" -o /tmp/own-new ./cmd/own
+
+      - name: Make it a fresh server
+        run: |
+          sudo systemctl stop apache2 nginx mysql postgresql docker.socket docker containerd 2>/dev/null || true
+          pkgs=$(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n' | awk '$2=="installed" {print $1}' |
+            grep -E '^(apache2|nginx|mysql-|mariadb-|php|libapache2-mod-php|docker|moby-|containerd|postgresql)' || true)
+          [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $pkgs > /dev/null
+          sudo rm -rf /etc/mysql /var/lib/mysql /etc/postgresql /var/lib/postgresql /etc/docker /var/lib/docker /etc/nginx /etc/apache2
+          sudo rm -f /etc/apt/sources.list.d/*docker* /etc/apt/sources.list.d/*ondrej* /etc/apt/sources.list.d/*nginx*
+
+      - name: Upgrade from ${{ matrix.from }}
+        env:
+          FROM: ${{ matrix.from }}
+          BIN: ${{ github.event_name != 'release' && '/tmp/own-new' || '' }}
+        run: |
+          sudo OWN_UPGRADE_FROM="$FROM" OWN_UPGRADE_BINARY="$BIN" OWN_SRC_DIR="$PWD" bash test/live/test-upgrade.sh 2>&1 | tee /tmp/upgrade.log
+          line=$(grep -E '^== [0-9]+ passed, [0-9]+ failed' /tmp/upgrade.log | tail -1)
+          echo "| $FROM | ${line#== } |" >> "$GITHUB_STEP_SUMMARY"
+          grep '^FAIL' /tmp/upgrade.log | sed "s/^/::error title=$FROM::/" || true
+          echo "$line" | grep -q ' 0 failed'
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo tail -n 40 /tmp/own-upgrade-e2e-old.log /tmp/own-upgrade-install-old.log /tmp/own-upgrade-install-new.log 2>/dev/null || true
+          sudo journalctl -u own-panel -u own-helper --no-pager -n 150 || true

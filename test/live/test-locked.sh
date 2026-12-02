@@ -18,7 +18,10 @@ if [ ! -r "$B2ENV" ]; then
   echo "SKIP no test bucket: set OWN_TEST_B2 to a file with B2_ENDPOINT, B2_BUCKET, B2_KEY_ID and B2_APP_KEY"
   echo "== 0 passed, 0 failed, 1 skipped"; exit 0
 fi
-set -a; . "$B2ENV"; set +a
+set -a
+# shellcheck disable=SC1090
+. "$B2ENV"
+set +a
 EP=https://${B2_ENDPOINT#https://}
 REGION=$(echo "$EP" | sed -E 's#^https://s3\.([a-z0-9-]+)\..*#\1#')
 PREFIX=own-live-$(date +%s)-$RANDOM
@@ -58,7 +61,7 @@ done
 R=$(post POST /api/sites "{\"domain\":\"$D\",\"kind\":\"static\"}")
 SITE=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
 echo "version one" > /srv/own/sites/$D/public/index.html
-chown own_$SITE:$(stat -c %G /srv/own/sites/$D/public) /srv/own/sites/$D/public/index.html
+chown "own_$SITE:$(stat -c %G /srv/own/sites/$D/public)" /srv/own/sites/$D/public/index.html
 check "the site answers" "[ \"\$(via $D /)\" = 'version one' ]"
 OFF=$(jq -n --arg ep "$EP" --arg b "$B2_BUCKET" --arg k "$B2_KEY_ID" --arg s "$B2_APP_KEY" --arg p "$PREFIX" '{kind:"s3",endpoint:$ep,bucket:$b,accessKey:$k,secretKey:$s,path:$p}')
 if job "$(post PUT /api/backups/offsite "$OFF" | jq -r .job)"; then ok "offsite copies go to the bucket"; else bad "connect to the bucket"; fi
