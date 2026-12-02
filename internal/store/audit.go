@@ -3,6 +3,7 @@ package store
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -44,7 +45,15 @@ func (a *Audit) Add(e Entry) {
 	}
 	defer f.Close()
 	f.Write(append(b, '\n'))
+	if underSystemd {
+		// into the system journal as well, where a log server (syslog) can
+		// collect it with the rest of the server's logs
+		fmt.Fprintln(os.Stderr, "activity", string(b))
+	}
 }
+
+// underSystemd is true when the panel runs as a systemd service (not in tests).
+var underSystemd = os.Getenv("INVOCATION_ID") != ""
 
 // Recent returns up to n of the newest entries, newest first.
 func (a *Audit) Recent(n int) []Entry {

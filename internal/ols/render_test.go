@@ -279,3 +279,49 @@ func TestLimitsRender(t *testing.T) {
 		t.Error("a static site took PHP requests at once")
 	}
 }
+
+func TestPreview(t *testing.T) {
+	if h := PreviewHost("aaaaaa1", "", "203.0.113.9"); h != "aaaaaa1.203-0-113-9.sslip.io" {
+		t.Errorf("sslip: %s", h)
+	}
+	if h := PreviewHost("aaaaaa1", "preview.example.com", ""); h != "aaaaaa1.preview.example.com" {
+		t.Errorf("own domain: %s", h)
+	}
+	if h := PreviewHost("aaaaaa1", "", "2001:db8::1"); h != "" {
+		t.Errorf("IPv6: %s", h)
+	}
+	for host, ok := range map[string]bool{
+		"aaaaaa1.203-0-113-9.sslip.io": true, "aaaaaa1.preview.example.com": true,
+		"bbbbbb2.203-0-113-9.sslip.io": false, "aaaaaa1.999-0-113-9.sslip.io": false, "aaaaaa1.sslip.io": false,
+		"aaaaaa1.com": false, "aaaaaa1.x y.com": false, "aaaaaa1.example.com\nmap x": false,
+	} {
+		if PreviewOK("aaaaaa1", host) != ok {
+			t.Errorf("PreviewOK(%q) = %v", host, !ok)
+		}
+	}
+	a := site("aaaaaa1", "shop.example.com")
+	a.Preview = "aaaaaa1.203-0-113-9.sslip.io"
+	files, err := Render(Config{ServerName: "box1", Sites: []Site{a}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(files["/usr/local/lsws/conf/httpd_config.conf"]), "map                     aaaaaa1 shop.example.com, aaaaaa1.203-0-113-9.sslip.io") {
+		t.Error("OpenLiteSpeed doesn't answer the preview address")
+	}
+	nf, _ := RenderNginx(Config{ServerName: "box1", Sites: []Site{a}}, true)
+	ap, _ := RenderApache(Config{ServerName: "box1", Sites: []Site{a}})
+	var n, ap2 string
+	for _, b := range nf {
+		n += string(b)
+	}
+	for _, b := range ap {
+		ap2 += string(b)
+	}
+	if !strings.Contains(n, "server_name shop.example.com aaaaaa1.203-0-113-9.sslip.io;") || !strings.Contains(ap2, "ServerAlias aaaaaa1.203-0-113-9.sslip.io") {
+		t.Errorf("Nginx or Apache doesn't answer it")
+	}
+	a.Preview = "bbbbbb2.203-0-113-9.sslip.io"
+	if a.Validate() == nil {
+		t.Error("another site's preview address was taken")
+	}
+}

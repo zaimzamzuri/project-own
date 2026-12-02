@@ -91,6 +91,7 @@ type Site struct {
 	StagingOf  string     `json:"stagingOf,omitempty"` // a staging copy: the live site's ID
 	Tasks      []ols.Task `json:"tasks,omitempty"`     // its scheduled commands
 	Limits     ols.Limits `json:"limits,omitzero"`     // its share of the server (CPU, memory, processes, PHP requests at once)
+	Preview    string     `json:"preview,omitempty"`   // a name to try it at before its domain points here (plain HTTP)
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`
@@ -174,8 +175,25 @@ type Settings struct {
 	WebConfigFor string `json:"webConfigFor,omitempty"`
 	// MailHost is the name the server gives when it sends email (its
 	// reverse DNS should match). Empty: the first domain with email.
-	MailHost  string    `json:"mailHost,omitempty"`
+	MailHost string `json:"mailHost,omitempty"`
+	// PreviewDomain is the owner's own wildcard domain for sites' preview
+	// addresses (SITEID.PreviewDomain); empty: sslip.io with the public IP.
+	PreviewDomain string `json:"previewDomain,omitempty"`
+	// Syslog is the log server the server's logs are sent to, if any.
+	Syslog    *Syslog   `json:"syslog,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Syslog is where the server's logs go (the CA certificate, if any, is
+// kept by the helper only).
+type Syslog struct {
+	Host     string    `json:"host"`
+	Port     int       `json:"port"`
+	Protocol string    `json:"protocol"`
+	What     string    `json:"what"`
+	OwnCA    bool      `json:"ownCa,omitempty"`
+	Since    time.Time `json:"since"`
+	By       string    `json:"by,omitempty"`
 }
 
 // Deploy connects a site to a Git repository.

@@ -61,6 +61,11 @@ type Site struct {
 	// Limits are the site's share of the server's CPU, memory, processes
 	// and PHP requests at once.
 	Limits Limits `json:"limits,omitzero"`
+	// Preview is an extra name the site answers to over plain HTTP, to try
+	// it before its domain points at the server: SITEID.A-B-C-D.sslip.io (a
+	// public wildcard DNS service), or SITEID under the owner's own wildcard
+	// domain. Never given a certificate.
+	Preview string `json:"preview,omitempty"`
 	// CGroups has OpenLiteSpeed start the site's PHP in the site user's
 	// systemd slice, where its limits apply and its use is counted. The
 	// helper sets it when the server can (see Config.CGroups).
@@ -171,6 +176,9 @@ func (s Site) Validate() error {
 	}
 	if err := s.Limits.Validate(); err != nil {
 		return err
+	}
+	if s.Preview != "" && !PreviewOK(s.ID, s.Preview) {
+		return fmt.Errorf("bad preview address %q", s.Preview)
 	}
 	if s.Limits.PHPWorkers != 0 && s.Kind != "php" {
 		return fmt.Errorf("only a PHP site serves PHP requests")
@@ -290,7 +298,7 @@ func Render(c Config) (map[string][]byte, error) {
 }
 
 var funcs = template.FuncMap{
-	"domains": func(s Site) string { return strings.Join(append([]string{s.Domain}, s.Aliases...), ", ") },
+	"domains": func(s Site) string { return strings.Join(s.Names(), ", ") },
 	"key":     func(d string) string { k, _ := CertFiles(d); return k },
 	"cert":    func(d string) string { _, c := CertFiles(d); return c },
 	"php":     PHPBinary,

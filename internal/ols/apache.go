@@ -140,6 +140,9 @@ var apacheSiteTmpl = template.Must(template.New("apache-site").Funcs(apacheFuncs
 {{- range .Aliases}}
   ServerAlias {{.}}
 {{- end}}
+{{- if .Preview}}
+  ServerAlias {{.Preview}}
+{{- end}}
   CustomLog {{.Root}}/logs/access.log combined
   ErrorLog {{.Root}}/logs/error.log
   LogLevel warn

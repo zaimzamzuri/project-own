@@ -986,7 +986,7 @@ async function siteView(id) {
   const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
     isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage && files ? limitsCard(site) : null, manage ? logsCard(site) : null,
-    files ? deployCard(site, site.level) : null, files && manage ? tasksCard(site) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), files ? backups : null,
+    files ? deployCard(site, site.level) : null, files && manage ? tasksCard(site) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), manage && !site.worker && !state.status.desktop ? previewCard(site) : null, files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
 
@@ -2156,7 +2156,42 @@ async function securityView() {
   const extras = (sec.lynis || sec.clamav) ? h('div', { class: 'card' }, h('label', { class: 'check' }, weekly,
     h('span', {}, 'Run these every week', h('div', { class: 'hint' }, 'At night (between 2 and 5 am server time), the check-up and the malware scan run by themselves. Doctor and the Dashboard show anything they find.')))) : null;
   return h('div', {}, pageTop('Security', 'Extra protection for this server. Everything here is optional.'), err, card,
-    auditCard(sec, pk, err, run), malwareCard(sec, pk, err, run), extras);
+    auditCard(sec, pk, err, run), malwareCard(sec, pk, err, run), extras, syslogCard());
+}
+
+// syslogCard sends the server's logs to a log server (syslog).
+function syslogCard() {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Send logs to a log server'));
+  const err = errorBox();
+  const draw = (d) => {
+    const cur = d.syslog;
+    const host = h('input', { type: 'text', placeholder: 'logs.example.com', value: cur ? cur.host : '', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Log server' });
+    const port = h('input', { type: 'number', min: 1, max: 65535, placeholder: '514', value: cur ? cur.port : '', style: 'max-width:8rem', 'aria-label': 'Port' });
+    const proto = h('select', { 'aria-label': 'How' }, [['tls', 'TLS (encrypted, port 6514)'], ['tcp', 'TCP (port 514)'], ['udp', 'UDP (port 514)']].map(([v, t]) => h('option', { value: v, selected: cur ? cur.protocol === v : v === 'tls' }, t)));
+    const what = h('select', { 'aria-label': 'What' }, [['all', 'All the server\'s logs'], ['security', 'Only security: sign-ins, the activity log, bans']].map(([v, t]) => h('option', { value: v, selected: cur ? cur.what === v : v === 'all' }, t)));
+    const ca = h('textarea', { rows: 4, placeholder: '-----BEGIN CERTIFICATE-----', spellcheck: 'false', 'aria-label': 'CA certificate' });
+    const caField = field('Its CA certificate (only if it isn\'t from a public CA)', ca, 'For a log server with a certificate from your own CA, as on many office networks.');
+    const sync = () => { caField.hidden = proto.value !== 'tls'; port.placeholder = proto.value === 'tls' ? '6514' : '514'; };
+    proto.addEventListener('change', sync); sync();
+    const act = (fn) => async () => { err.show(null); try { draw(await fn()); } catch (e) { err.show(e); } };
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Send logs to a log server'),
+      h('p', { class: 'small' }, 'Keeps a copy of the server\'s logs on a log server (syslog), such as Graylog, Wazuh, Splunk or your own rsyslog: every service, SSH sign-ins, and this panel\'s activity log. Lines wait on the server while the log server can\'t be reached.'),
+      cur ? h('p', {}, h('span', { class: 'badge good' }, 'On'), ' ', `${cur.host}:${cur.port} over ${cur.protocol.toUpperCase()}, ${cur.what === 'all' ? 'all the logs' : 'security only'}`,
+        h('span', { class: 'small muted' }, ` · since ${ago(cur.since)}${cur.by ? ' by ' + cur.by : ''}`)) : null,
+      cur ? h('div', { class: 'actions', style: 'justify-content:flex-start' },
+        h('button', { onclick: async () => { err.show(null); try { const r = await api('POST', '/api/syslog/test', {}); toast(r.running ? 'Sent: look for "' + r.line + '"' : 'Written, but rsyslog isn\'t running'); } catch (e) { err.show(e); } } }, 'Send a test line'),
+        h('button', { class: 'danger', onclick: async () => { if (await confirmBox('Stop sending logs?', 'The log server keeps what it has.', 'Stop', true)) act(() => api('DELETE', '/api/syslog'))(); } }, 'Stop sending')) : null,
+      h('details', { open: !cur }, h('summary', {}, cur ? 'Change' : 'Set it up'),
+        h('form', { onsubmit: (e) => { e.preventDefault(); act(() => api('PUT', '/api/syslog', { host: host.value, port: +port.value || 0, protocol: proto.value, what: what.value, ca: proto.value === 'tls' ? ca.value : '' }))(); } },
+          field('Log server', host, 'Its host name or IP address. With TLS, its certificate must be for this name.'),
+          h('div', { class: 'field' }, h('label', {}, 'How'), h('div', { class: 'row' }, proto, port)),
+          field('What', what), caField,
+          h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, cur ? 'Save' : 'Start sending')))),
+      err);
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Loading...'));
+  api('GET', '/api/syslog').then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
 }
 
 // installPrompt is a package's pitch and Install button, or why this server
@@ -2594,6 +2629,37 @@ function usageCard() {
   };
   card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Counting...'));
   api('GET', '/api/usage').then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
+}
+
+// previewCard: an extra address to try the site at before its domain points here.
+function previewCard(site) {
+  const admin = state.me.role === 'owner' || state.me.role === 'admin';
+  const card = h('div', { class: 'card' });
+  const err = errorBox();
+  const draw = (preview, base) => {
+    const link = preview ? 'http://' + preview + '/' : '';
+    const own = h('input', { type: 'text', value: base || '', placeholder: 'preview.example.com', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Your wildcard domain' });
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Preview address'),
+      h('p', { class: 'small' }, 'Try the site before its domain points at this server, at an address of its own, over plain HTTP. ',
+        base ? `It's under your own wildcard domain, ${base}.` : 'It uses sslip.io, a free public service whose names lead to the address in them: this server\'s public one.'),
+      preview ? h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('a', { class: 'mono', href: link, target: '_blank', rel: 'noopener' }, link),
+        h('button', { class: 'link', onclick: () => { navigator.clipboard.writeText(link); toast('Copied'); } }, 'Copy')) : null,
+      preview && site.kind === 'php' ? h('p', { class: 'small muted' }, 'Some apps, WordPress among them, send visitors on to the address they know (the domain), so they show fully only once it points here.') : null,
+      h('div', { class: 'actions', style: 'justify-content:flex-start' },
+        h('button', { class: preview ? '' : 'primary', onclick: async () => {
+          err.show(null);
+          try { const r = await api('POST', `/api/sites/${site.id}/preview`, { on: !preview }); draw(r.preview, base); } catch (e) { err.show(e); }
+        } }, preview ? 'Turn off' : 'Make a preview address')),
+      admin ? h('details', { class: 'small' }, h('summary', {}, 'Use your own wildcard domain'),
+        h('p', {}, 'Point *.preview.example.com (any name you have) at this server, then enter preview.example.com here: preview addresses are then yours, and nothing goes through sslip.io. Leave it empty for sslip.io. It applies to every site\'s preview address.'),
+        h('form', { class: 'row', onsubmit: async (e) => {
+          e.preventDefault(); err.show(null);
+          try { const r = await api('PUT', '/api/settings/preview', { domain: own.value }); const st = await api('GET', `/api/sites/${site.id}`); toast('Saved'); draw(st.preview, r.domain); } catch (ex) { err.show(ex); }
+        } }, own, h('button', { type: 'submit' }, 'Save'))) : null,
+      err);
+  };
+  api('GET', '/api/settings/preview').then((r) => draw(site.preview, r.domain)).catch(() => draw(site.preview, ''));
   return card;
 }
 

@@ -158,3 +158,45 @@ func TestOutsideCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestSyslogSettings(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	owner.must("PUT", "/api/syslog", map[string]any{"host": "logs.example.com", "protocol": "tls"}, 200)
+	if a := fh.lastArgs(t, "syslog.apply"); !strings.Contains(mustJSON(a), `"port":6514`) {
+		t.Errorf("syslog.apply = %v", a)
+	}
+	r := owner.must("GET", "/api/syslog", nil, 200)
+	if sl := r["syslog"].(map[string]any); sl["host"] != "logs.example.com" || sl["protocol"] != "tls" || sl["by"] != "boss" {
+		t.Errorf("syslog = %v", r)
+	}
+	owner.must("PUT", "/api/syslog", map[string]any{"host": "bad host name", "protocol": "tcp"}, 400)
+	owner.must("POST", "/api/syslog/test", map[string]any{}, 200)
+	owner.must("DELETE", "/api/syslog", nil, 200)
+	var still *store.Syslog
+	s.store.View(func(st *store.State) { still = st.Settings.Syslog })
+	if still != nil {
+		t.Error("still on after removing")
+	}
+}
+
+func TestPreviewAddress(t *testing.T) {
+	s, fh, _, owner := setup(t)
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "soon.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	id := out["siteId"].(string)
+	r := owner.must("POST", "/api/sites/"+id+"/preview", map[string]any{"on": true}, 200)
+	want := id + ".203-0-113-9.sslip.io"
+	if r["preview"] != want || s.liveSite(id).Preview != want || !strings.Contains(mustJSON(fh.lastArgs(t, "ols.apply")), want) {
+		t.Fatalf("preview = %v", r)
+	}
+	// the owner's own wildcard domain moves it
+	owner.must("PUT", "/api/settings/preview", map[string]any{"domain": "*.preview.example.com"}, 200)
+	if got := s.liveSite(id).Preview; got != id+".preview.example.com" {
+		t.Errorf("after the own domain: %s", got)
+	}
+	owner.must("PUT", "/api/settings/preview", map[string]any{"domain": "not a domain"}, 400)
+	owner.must("POST", "/api/sites/"+id+"/preview", map[string]any{"on": false}, 200)
+	if s.liveSite(id).Preview != "" {
+		t.Error("still on")
+	}
+}

@@ -168,7 +168,7 @@ func RenderFPMPools(c Config) map[string][]byte {
 }
 
 var nginxFuncs = template.FuncMap{
-	"domains":   func(s Site) string { return strings.Join(append([]string{s.Domain}, s.Aliases...), " ") },
+	"domains":   func(s Site) string { return strings.Join(s.Names(), " ") },
 	"key":       func(d string) string { k, _ := CertFiles(d); return k },
 	"cert":      func(d string) string { _, c := CertFiles(d); return c },
 	"fpm":       FPMSocket,
