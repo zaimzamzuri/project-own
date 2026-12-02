@@ -331,7 +331,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 <br>
 
 - Project OWN has an **MCP (Model Context Protocol) server**. Ask "why is my shop site showing error 500?": the assistant reads the site's logs, runs Doctor and explains the fix.
-- **17 tools to look** (the server, Doctor, sites, a site's details and logs, backups, deploys, databases, apps and their logs, email and the mail log, security, the firewall, the activity log, the email check, and long jobs) and **6 to change things** (back up a site or app, deploy, roll back, restart an app, get a certificate). Nothing that deletes or restores: those stay with people, in the panel.
+- **18 tools to look** (the server, Doctor, sites, a site's details, logs and what it uses, backups, deploys, databases, apps and their logs, email and the mail log, security, the firewall, the activity log, the email check, and long jobs) and **6 to change things** (back up a site or app, deploy, roll back, restart an app, get a certificate). Nothing that deletes or restores: those stay with people, in the panel.
 - **Two ready-made prompts**: Troubleshoot a site, and Server check-up.
 - **Through SSH**, `own mcp` looks at everything but changes nothing, unless you add `--allow-changes`; `--token-file` limits it to an API token's access. **Over HTTPS**, it uses an API token (never a browser session), and a token can be read-only.
 - Each tool is a call to the panel's own API with the caller's access, so the same checks apply, and every change is in the activity log, marked "via MCP".
