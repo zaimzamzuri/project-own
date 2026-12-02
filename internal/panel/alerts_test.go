@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -240,5 +241,34 @@ func TestAlertsEmail(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("missing %q in\n%s", want, msg)
 		}
+	}
+}
+
+// Behind an HTTP proxy (on the private network, as they usually are), an
+// alert goes through it to a public address, and an address inside is
+// refused before anything is sent.
+func TestAlertsThroughProxy(t *testing.T) {
+	var mu sync.Mutex
+	var connects []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		connects = append(connects, r.Method+" "+r.Host)
+		mu.Unlock()
+		http.Error(w, "no", http.StatusForbidden)
+	}))
+	defer proxy.Close()
+	old := alertProxy
+	alertProxy = func(*http.Request) (*url.URL, error) { return url.Parse(proxy.URL) }
+	defer func() { alertProxy = old }()
+	s, _, _, _ := setup(t)
+	c := s.alertClient()
+	if _, err := c.Get("https://127.0.0.1:8443/api/health"); err == nil || !strings.Contains(err.Error(), "inside the server") {
+		t.Errorf("an address inside went through the proxy: %v", err)
+	}
+	c.Get("https://1.1.1.1/hook")
+	mu.Lock()
+	defer mu.Unlock()
+	if len(connects) != 1 || connects[0] != "CONNECT 1.1.1.1:443" {
+		t.Errorf("the proxy saw %v", connects)
 	}
 }

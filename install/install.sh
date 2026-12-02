@@ -21,6 +21,9 @@
 #                        with `sudo own desktop-link` instead of a setup link
 #   --download-only=DIR  only download and check the program into DIR, for
 #                        servers without internet access; then use --binary
+#   --proxy=URL        reach the internet through an HTTP proxy, such as
+#                        http://proxy.example.com:3128: for apt, downloads,
+#                        updates and offsite copies (--proxy=off to stop)
 set -euo pipefail
 
 OWN_REPO="zaimzamzuri/project-own"
@@ -32,6 +35,7 @@ MINIMAL=0
 FORCE=0
 WEB=""
 DESKTOP=0
+PROXY=""
 [ -f /etc/own/desktop ] && DESKTOP=1 # stays a desktop install on upgrades
 for arg in "$@"; do
   case "$arg" in
@@ -43,7 +47,8 @@ for arg in "$@"; do
     --download-only=*) DOWNLOAD_ONLY="${arg#*=}" ;;
     --port=*) PORT="${arg#*=}" ;;
     --web=*) WEB="${arg#*=}" ;;
-    -h|--help) sed -n '2,25p' "$0" 2>/dev/null || true; exit 0 ;;
+    --proxy=*) PROXY="${arg#*=}" ;;
+    -h|--help) sed -n '2,28p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -58,6 +63,17 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 STATE_DIR=/var/lib/own
 MARK="$STATE_DIR/.installed"
 case "$OWN_VERSION" in latest|v*) ;; *) OWN_VERSION="v$OWN_VERSION" ;; esac
+
+# An HTTP proxy for everything that goes out, given now or kept from before.
+[ -z "$PROXY" ] && [ -f /etc/own/proxy ] && PROXY=$(cat /etc/own/proxy)
+case "$PROXY" in
+  ''|off) ;;
+  http://*|https://*)
+    case "$PROXY" in *[[:space:]\"\'\\]*) fail "the proxy address can't have spaces, quotes or backslashes" ;; esac
+    export http_proxy="$PROXY" https_proxy="$PROXY" HTTP_PROXY="$PROXY" HTTPS_PROXY="$PROXY"
+    export no_proxy="localhost,127.0.0.1,::1" NO_PROXY="localhost,127.0.0.1,::1" ;;
+  *) fail "--proxy must look like http://proxy.example.com:3128 (or off)" ;;
+esac
 
 # Releases from v0.21.1 on are signed with Project OWN's release key, an
 # Ed25519 key that only the release workflow holds; this is its public half
@@ -187,7 +203,13 @@ apt_wait() {
   done
   return 1
 }
-apt_wait update -q || fail "couldn't refresh the package lists; check the internet connection"
+if [ -n "$PROXY" ] && [ "$PROXY" != off ]; then
+  printf '// Set by Project OWN (--proxy): reach the package servers through this proxy.\nAcquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$PROXY" "$PROXY" > /etc/apt/apt.conf.d/90own-proxy
+  ok "Through the proxy $PROXY"
+elif [ "$PROXY" = off ]; then
+  rm -f /etc/apt/apt.conf.d/90own-proxy
+fi
+apt_wait update -q || fail "couldn't refresh the package lists; check the internet connection${PROXY:+ and the proxy}"
 base="ca-certificates curl nftables"
 [ "$MINIMAL" -eq 1 ] || base="$base unattended-upgrades"
 # shellcheck disable=SC2086
@@ -305,6 +327,22 @@ MemoryMax=300M
 WantedBy=multi-user.target
 EOF
 
+# The proxy, for the panel's and helper's own downloads, update checks and
+# offsite copies (and Docker's, which the helper sets when it installs it).
+for unit in own-helper own-panel; do
+  if [ -n "$PROXY" ] && [ "$PROXY" != off ]; then
+    install -d -m 0755 "/etc/systemd/system/$unit.service.d"
+    printf '# Written by Project OWN (--proxy).\n[Service]\nEnvironment=HTTP_PROXY=%s\nEnvironment=HTTPS_PROXY=%s\nEnvironment=NO_PROXY=localhost,127.0.0.1,::1\n' "$PROXY" "$PROXY" > "/etc/systemd/system/$unit.service.d/90-proxy.conf"
+  else
+    rm -f "/etc/systemd/system/$unit.service.d/90-proxy.conf"
+  fi
+done
+if [ -n "$PROXY" ] && [ "$PROXY" != off ]; then
+  echo "$PROXY" > /etc/own/proxy
+else
+  rm -f /etc/own/proxy
+fi
+
 systemctl daemon-reload
 systemctl enable own-helper.service >/dev/null 2>&1
 # Restart, not just start: on an upgrade the old helper is still running.
@@ -315,6 +353,8 @@ for _ in $(seq 1 30); do
   [ -S /run/own/helper.sock ] && ss -Hltn "sport = :$PORT" | grep -q . && break
   sleep 0.5
 done
+# Docker, if it's here, pulls through the same proxy (or stops using one).
+/usr/local/bin/own helper-run proxy.apply >/dev/null 2>&1 || true
 # Some cloud images (Oracle Cloud's Ubuntu, for one) come with iptables rules
 # that reject everything except SSH. Let the panel through so the setup link
 # works; Project OWN's own firewall takes over from those rules during setup.

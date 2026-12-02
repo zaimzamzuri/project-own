@@ -141,3 +141,9 @@ func TestFirewallSSHOnly(t *testing.T) {
 		t.Errorf("SSH-only firewall:\n%s", s)
 	}
 }
+
+func TestServerProxy(t *testing.T) {
+	if c := dockerProxyConf("http://proxy.example.com:3128"); !strings.Contains(c, "Environment=HTTPS_PROXY=http://proxy.example.com:3128\n") || !strings.Contains(c, "NO_PROXY=localhost,127.0.0.1,::1") {
+		t.Errorf("docker drop-in:\n%s", c)
+	}
+}

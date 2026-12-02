@@ -434,6 +434,8 @@ func afterInstall(ctx context.Context, name string, log *logBuf) error {
 		return mailBase(ctx, log)
 	case "valkey":
 		tuneValkey(ctx, log)
+	case "docker":
+		dockerProxy(ctx, log)
 	}
 	if strings.HasPrefix(name, "php") && tunePHP(ctx, log) {
 		restartPHP(ctx)

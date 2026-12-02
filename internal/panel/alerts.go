@@ -353,15 +353,20 @@ func (s *Server) post(ctx context.Context, u, ctype string, body []byte, hdr map
 
 // alertClient goes to public addresses only: a webhook address can't be
 // used to reach the panel, the server's other services or its network.
+// Each connection is checked as it's made. Behind an HTTP proxy (the
+// installer's --proxy), the connection is to the proxy, which may well be
+// on the private network, so the destination's own addresses are checked
+// instead, before the request goes to the proxy.
 func (s *Server) alertClient() *http.Client {
 	allowPrivate := s.alerts.allowPrivate
+	proxy := alertProxy
 	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
 			return err
 		}
 		ip := net.ParseIP(host)
-		if ip == nil || (!allowPrivate && !publicIP(ip)) {
+		if ip == nil || (!allowPrivate && !publicIP(ip) && !isProxyAddress(proxy, host)) {
 			return errors.New("that address is inside the server or a private network")
 		}
 		return nil
@@ -369,10 +374,52 @@ func (s *Server) alertClient() *http.Client {
 	return &http.Client{
 		Timeout: 20 * time.Second,
 		Transport: &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second,
-			ForceAttemptHTTP2: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}},
+			ForceAttemptHTTP2: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+			Proxy: func(req *http.Request) (*url.URL, error) {
+				p, err := proxy(req)
+				if err != nil || p == nil {
+					return p, err
+				}
+				if !allowPrivate {
+					ips, err := net.DefaultResolver.LookupIPAddr(req.Context(), req.URL.Hostname())
+					if err != nil {
+						return nil, err
+					}
+					for _, a := range ips {
+						if !publicIP(a.IP) {
+							return nil, errors.New("that address is inside the server or a private network")
+						}
+					}
+				}
+				return p, nil
+			}},
 		// a redirect could lead anywhere: not followed
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// alertProxy is the HTTP proxy alerts go through, from the environment
+// (HTTPS_PROXY, set by the installer's --proxy); a variable, for tests.
+var alertProxy = http.ProxyFromEnvironment
+
+// isProxyAddress says whether host (an IP address being connected to) is
+// the proxy's own.
+func isProxyAddress(proxy func(*http.Request) (*url.URL, error), host string) bool {
+	req, _ := http.NewRequest(http.MethodGet, "https://example.com/", nil)
+	p, err := proxy(req)
+	if err != nil || p == nil {
+		return false
+	}
+	if p.Hostname() == host {
+		return true
+	}
+	ips, _ := net.LookupIP(p.Hostname())
+	for _, ip := range ips {
+		if ip.String() == host {
+			return true
+		}
+	}
+	return false
 }
 
 func publicIP(ip net.IP) bool {
