@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.30.1 (2026-12-03)
+
+**Fixed**
+- An answer to a request sent over HTTP/2 while its body was still arriving could be lost: the panel answered, the server then reset the stream, and curl 7.88 (Debian 12) dropped the answer. It hit actions that start a job without reading what was sent (restarting an app, a deploy), now and then. The panel now reads what's left of a request (up to 1 MB) before it answers.
+
+**Tests**
+- Debian 12 and 13 on arm64 on every push: GitHub's arm64 machines boot them with systemd in a container with a network of its own, and the installer and the 24 live suites run inside, as they do on Ubuntu 22.04 and 24.04.
+- New `test-remote-real.sh`: a real Cloudflare Tunnel (the token as pasted, a site at its public hostname when it has one) and a real tailnet (a second machine reaches the panel through it, and the panel limited to Tailscale shuts outside addresses out). The secrets come from the environment and are checked to stay out of logs and saved state.
+- Live tests ask again when a restart answers with no job and wait for the site instead of a fixed pause; a site's scheduled task gets as long as the memory check before it; the update test says why GitHub can't be reached before it skips.
+
+**Website**
+- Tested: Debian on arm64 and Tailscale and Cloudflare Tunnel with real accounts moved to Also tested; the README no longer says Ubuntu 26.04 isn't supported.
+
 ## v0.30.0 (2026-12-02)
 
 **Added**

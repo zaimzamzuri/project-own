@@ -121,7 +121,7 @@
       "name": "Is it ready for production?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on two arm64 machines, but please try it on a spare machine before trusting it with real sites."
+        "text": "Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on four systems on arm64, but please try it on a spare machine before trusting it with real sites."
       }
     }
   ]
@@ -1103,12 +1103,12 @@ footer a { color: var(--paper); }
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
           <li>Every push: unit tests on amd64 and arm64, shellcheck, and builds for both.</li>
-          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 24 live suites, as root.</li>
+          <li>Every push, on real arm64 machines: Ubuntu 22.04 and 24.04, and Debian 12 and 13 (in a container with systemd). The installer and 24 live suites on each, as root.</li>
+          <li>Tailscale and Cloudflare Tunnel with real accounts: the tunnel connects with its token as pasted, and a second machine on the tailnet reaches the panel while outside addresses are shut out.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
-          <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
           <li>Nginx and Apache on Ubuntu 26.04: not offered yet (the PHP packages they use are signed with a key 26.04 refuses).</li>
-          <li>Tailscale and Cloudflare Tunnel with real accounts (tested up to signing in).</li>
+          <li>A site served at a public hostname through Cloudflare Tunnel (the tunnel itself is tested with a real account).</li>
           <li>An outside security review. It's an early beta: try it on a spare machine first.</li>
         </ul></div>
       </div>
@@ -1125,7 +1125,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.30.0</span><span class="d">Dec 2</span><p>An update that doesn't work is undone by itself; limits for catalogue apps; Doctor names Docker ports open past the firewall.</p></li>
+      <li class="latest"><span class="v">v0.30.1</span><span class="d">Dec 3</span><p>Answers to requests sent over HTTP/2 while their body was still arriving are no longer lost; Debian 12 and 13 on arm64 tested on every change.</p></li>
+      <li><span class="v">v0.30.0</span><span class="d">Dec 2</span><p>An update that doesn't work is undone by itself; limits for catalogue apps; Doctor names Docker ports open past the firewall.</p></li>
       <li><span class="v">v0.29.0</span><span class="d">Dec 2</span><p>A copy of the backups on your own PC or NAS, pulled by OWN DevKit; sites brought back from it.</p></li>
       <li><span class="v">v0.28.0</span><span class="d">Dec 2</span><p>Send the server's logs to a log server (syslog), over TLS, TCP or UDP; preview addresses to try a site before its domain points here.</p></li>
       <li><span class="v">v0.27.0</span><span class="d">Dec 2</span><p>Limits for each site; the panel behind an SSH tunnel; a forgotten-password link; offsite copies a hacked server can't delete; installing behind a proxy.</p></li>
@@ -1207,7 +1208,7 @@ footer a { color: var(--paper); }
       <details><summary>Does the AI see my data?</summary><p>Only if you connect an assistant, and then only what you allow: over SSH it can look but not change anything unless you say so, and an API token can be read-only. Project OWN itself never talks to any AI company.</p></details>
       <details><summary>Can I host sites from an old Windows laptop?</summary><p>Yes, as it is, with nothing to wipe for Linux: Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN in WSL, Windows' built-in Linux. Tick Keep this PC awake while it runs and Start with Windows, add your sites with their domains, and put them online with <a href="docs/security.html#tunnel">Cloudflare Tunnel</a> from the panel's Remote access page: no router settings and no fixed IP address. The panel stays on that PC only. Keep a laptop plugged in, with its lid open or set to Do nothing when closed.</p></details>
       <details><summary>Can I build sites on my own PC first?</summary><p>Yes, two ways on Windows. <a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit</a>, a separate native Windows program, gives you your own stack (PHP, Node.js, Python and databases, side by side) for everyday development, with no WSL. Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN itself in WSL, the same panel and stack as your server, with sites at NAME.localhost, to test exactly what your server will run. On a Linux desktop, the installer's <code>--desktop</code> option does what Project OWN Desktop does.</p></details>
-      <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on two arm64 machines, but please try it on a spare machine before trusting it with real sites.</p></details>
+      <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems (see Tested) and, with every change, on four systems on arm64, but please try it on a spare machine before trusting it with real sites.</p></details>
     </div>
   </div>
 </section>
