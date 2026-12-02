@@ -95,6 +95,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **Change PHP version** at any time; the site switches in place.
 - **Scheduled tasks.** A site's own commands on a schedule (cron jobs), such as Laravel's scheduler: every minute to weekly, run as the site's user in the same sandbox as its app, each showing its last run, exit code, output and next run, with **Run now**.
 - **Staging copies.** A copy of a site at another domain (`staging.` and its own, by default) with its own copy of its databases, to try updates on before visitors see them; then push its files, databases or both back. The copy's `.env` or `wp-config.php` points at its own databases and address, a WordPress copy has its address changed inside its database and asks search engines to stay away, and a push takes a safety snapshot of the live site first and puts it back by itself if anything fails. Files go between the two as each site's own user, never as root, and each site keeps its own keys.
+- **Limits.** The most CPU, memory and processes a site may use, and how many PHP requests it serves at once, counting everything it runs together (its PHP, app, background jobs, tasks and SFTP sessions, all in the site user's own systemd slice). Over its CPU share a site slows down instead of slowing the others; over its memory limit the kernel stops one of its own processes, never another site's. The card, and Doctor's **What each site uses**, show CPU and memory now and over the last hour, to find the site slowing the server.
 - **The bin.** A deleted site waits there for 7 days, files, databases and settings together, and can be brought back in one click.
 - **Doctor** says when a site's domain doesn't point at the server yet, and suggests a certificate only once it does (Let's Encrypt needs that first).
 - **OpenLiteSpeed's configuration** is generated in full from the panel's state, tested before each reload, and put back if anything fails. OpenLiteSpeed's own admin console is turned off.
@@ -199,6 +200,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **On a schedule or on demand**, with a keep rule: new, imported and recovered sites are backed up daily, keeping the last 14; apps keep the last 7.
 - **A restore** takes a safety snapshot first, restores, then checks the site still loads. If it doesn't, the site is put back automatically. Restore everything, only the files, only the database, or only the email.
 - **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO), **Google Drive**, **OneDrive**, or another server, NAS or PC over SFTP, right after each backup. Drive and OneDrive connect with a token from `rclone authorize` on your own computer; with Drive, Project OWN can only see the files it made. They're encrypted before they leave, and the panel keeps the offsite password in a root-only file.
+- **Copies a hacked server can't delete.** With S3 storage that keeps versions and locks them (Object Lock), the server's own key can only hide its copies. The Backups page says whether they're protected, partly or not at all, and sites can be brought back **as they were at an earlier time**, from before a break-in. Tested with Backblaze B2.
 - **The recovery kit** is a file with each site's backup key, for the owner to keep somewhere safe. If the server is lost, a new one connects to the same offsite place, takes the kit, and **brings the sites back**: files, databases, database users with the same passwords, and the same site IDs.
 - **Apps and game servers** are backed up the same way (see Apps).
 
@@ -296,7 +298,8 @@ Memory was measured about a minute after each app's first start, with nothing in
 - **Firewall** (nftables). Everything is blocked except SSH, the panel and the ports your software needs, which open and close as you install and remove things.
   - If a change locks you out, it undoes itself after 90 seconds.
   - It works alongside the firewall rules some cloud images ship (Oracle Cloud's, for one), keeps ports your old firewall already opened, and says where to open ports in your cloud provider's own firewall.
-  - The panel can be limited to chosen addresses, or to Tailscale only.
+  - The panel can be limited to chosen addresses, to Tailscale only, or to an SSH tunnel only (nobody on the internet even sees it). The panel refuses other addresses by itself too, even when another firewall is in charge.
+  - **Check from the internet** asks a free outside service (check-host.net) to connect to each open port, to find a cloud provider's firewall or a home router that still blocks it.
 - **fail2ban** bans addresses that keep guessing passwords on SSH, this panel's sign-in, WordPress and webmail logins, and mail. A first ban lasts an hour, longer each time the same address comes back (up to a week). The server itself, your Tailscale devices and the webmail app are never banned. A crafted username can't get someone else's address banned.
 - **A security check-up** with Lynis: a score out of 100, warnings and suggestions, each linked to an explanation.
 - **A malware scan** with ClamAV, for servers with 2 GB or more: it reads every site's files and lists anything that looks like malware, such as a PHP web shell. Its virus definitions update by themselves.
@@ -339,7 +342,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 <br>
 
-- **People and access.** Owners, admins and members. A member sees only the sites you give them, at the level you give: manage, deploy or view. A site someone can't see answers "not found". Two-factor sign-in is required for owners and admins.
+- **People and access.** Owners, admins and members. A member sees only the sites you give them, at the level you give: manage, deploy or view. A site someone can't see answers "not found". Two-factor sign-in is required for owners and admins. A forgotten password (the only owner's included) comes back with `sudo own reset-password NAME` on the server: a one-time link, no email involved.
 - **API.** Everything the panel does is available over a JSON API. Tokens can be limited to chosen sites, set to expire, and made read-only, and a token never has more access than the person who made it.
 - **Activity log.** Who did what and when, from the panel, the API, the command line or an AI assistant, including refused attempts. Entries are only ever added, never changed.
 - **Doctor.** A check-up of the server with the fix for each problem: supported system, DNS, certificates, disk, memory, swap, services, the firewall, other firewalls (UFW, cloud rules), the tunnel, never-run or failed backups, mail DNS, available updates, restarts needed for security updates, accounts without two-factor sign-in, sites that stop answering, and certificates whose renewal is failing.
@@ -428,6 +431,7 @@ Open the link in your browser to finish setting up. It's safe to run the install
 | `--binary=PATH` | Use a binary you built yourself |
 | `--force` | Install even if another web server or panel is found |
 | `--download-only=DIR` | Only download and check the program, for a server without internet access; then install there with `--binary` |
+| `--proxy=URL` | Reach the internet through an HTTP proxy, such as `http://proxy.example.com:3128`: for apt, downloads, updates, offsite copies, alerts and Docker (`--proxy=off` to stop) |
 | `--desktop` | For your own PC (what Project OWN Desktop uses in WSL): the panel answers only this machine, and you sign in with `sudo own desktop-link` |
 
 Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal`.
@@ -519,7 +523,8 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | App sites (Node.js, Python, Ruby and the rest) | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
 | Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `POST /api/balancers/probe` tests backends; `GET`/`PUT /api/sites/{id}/balancer` and `POST /api/sites/{id}/balancer/check` for a load balancer (add one with `POST /api/sites` and `"kind": "balancer"`); `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
-| Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies, `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit |
+| Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies (with how protected S3 copies are), `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit (`at`: as they were then) |
+| Limits | `GET`/`PUT /api/sites/{id}/limits` (CPU, memory, processes, PHP requests at once), `GET /api/usage` for every site's use |
 | Import | `POST /api/import/cpanel` uploads an account backup (the file as the request body); `POST /api/import/cpanel/{id}/inspect` looks inside it; `POST /api/import/cpanel/{id}/run` imports the chosen domains and databases; `DELETE /api/import/cpanel/{id}` throws it away |
 | Bin | `/api/bin` |
 | Databases | `/api/databases` |
@@ -681,6 +686,9 @@ Live tests on a real server, on fresh installs of each of the five systems (Debi
 | `staging` | Staging copies of a WordPress site and a PostgreSQL one, pushed back with a safety snapshot, and a failed push undone |
 | `alerts` | Alerts to a real ntfy topic: a site that goes down and comes back, a stopped service, a webhook aimed inside the server refused |
 | `tasks` | Scheduled tasks that really run as the site's user in its sandbox, failures shown, into the bin and back |
+| `limits` | A site's PHP, tasks and app in its own slice; a busy page held to a quarter of a core, a page wanting 300 MB stopped at 128 MB, Doctor told |
+| `proxy` | Installed again behind Squid with every other way out blocked: apt, the update check, a package and Docker all get through, and `--proxy=off` undoes it |
+| `locked` | Offsite copies in a real Backblaze B2 bucket with Object Lock: the server's own key can't delete them, and the site comes back as it was before |
 | `update`, `remote`, `audit` | Updating, remote access, the activity log |
 
 They're in [test/live](test/live). Read its README first: they change the server they run on.

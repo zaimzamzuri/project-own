@@ -137,8 +137,16 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <p>On the <b>Firewall</b> page:</p>
       <ul>
       <li><b>Open now</b> shows what's open: SSH, the panel, web (80, 443) and anything else.</li>
+      <li><b>Check from the internet</b> asks check-host.net, a free outside service, to connect to each open TCP port from three places, and shows which can be reached. A port open here can still be blocked by the cloud provider's firewall or a home router; this tells you which, and where to open it. It runs only when you click it, since that service learns the server's address.</li>
       <li><b>Extra ports to open</b>: for game servers or other programs, such as <code>25565/tcp, 19132/udp</code>. Web ports open by themselves.</li>
-      <li><b>Only allow the panel from these addresses</b>: IP addresses or ranges, separated by commas. Your current address must be in the list. Your devices on Tailscale can always reach the panel.</li>
+      <li><b>Who can reach the panel</b>:
+        <ul>
+        <li><b>Anyone</b>: the sign-in page is open to the internet, guarded by two-factor codes and slowed-down guessing.</li>
+        <li><b>Only my devices on Tailscale</b>: turn Tailscale on first (<a href="#remote-access">Remote access</a>), then open the panel at its Tailscale address.</li>
+        <li><b>Only through an SSH tunnel</b>: nobody on the internet even sees the panel. Open it with <code>ssh -L 8443:127.0.0.1:8443 you@your-server</code>, then <code>https://localhost:8443</code> in your browser. Choose this while connected that way.</li>
+        <li><b>Only these addresses</b>: IP addresses or ranges, separated by commas. Your current address must be in the list.</li>
+        </ul>
+        Whenever the panel is limited, your devices on Tailscale and the server itself can still reach it. The panel also refuses other addresses by itself, so the choice holds even if another firewall is in charge.</li>
       <li>Click <b>Save and apply</b>.</li>
       </ul>
       <div class="note">
@@ -222,6 +230,11 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><b>Edit</b> changes a person's role, sites or password. <b>Disable</b> stops them signing in, and <b>Enable</b> lets them back. <b>Remove</b> signs them out everywhere, and their API tokens stop working.</li>
       <li>Members see the server's host name, its system version and its overall memory and disk use on the Dashboard.</li>
       </ul>
+
+      <h3 id="forgot">A forgotten password, or a lost two-factor phone</h3>
+      <p>An owner or admin can set a new password for someone (<b>People</b>, <b>Edit</b>) or clear their two-factor sign-in. If it's you, and you're the only owner, ask the server itself: on the server, run</p>
+      <pre><code>sudo own reset-password YOUR-NAME</code></pre>
+      <p>It prints a link that works once, for 30 minutes. Open it, choose a new password, and sign in: owners and admins set up two-factor sign-in again as they do. Being able to run <code>sudo</code> on the server is the proof that it's yours, so there's no reset by email, which a stolen mailbox could use. The reset is in the activity log.</p>
 
       <h2 id="tokens">API tokens</h2>
       <p>Tokens let scripts, CI and AI assistants use the panel. They're stored only as hashes, can be limited to chosen sites, set to expire and made read-only, and a token never has more access than the person who made it. See <a href="api.html#tokens">API tokens</a>.</p>

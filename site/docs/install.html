@@ -169,6 +169,7 @@ sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
       <tr><td class="nw"><code>--web=SERVER</code></td><td>The web server: <code>openlitespeed</code> (the default), <code>nginx</code> or <code>apache</code>. You can switch later on the <b>Packages</b> page. See <a href="sites.html#web-server">The web server</a>.</td></tr>
       <tr><td class="nw"><code>--binary=PATH</code></td><td>Installs a program you built yourself, or one you downloaded with <code>--download-only</code>.</td></tr>
       <tr><td class="nw"><code>--download-only=DIR</code></td><td>Only downloads and checks the program, into the folder DIR, for a server without internet access.</td></tr>
+      <tr><td class="nw"><code>--proxy=URL</code></td><td>Reaches the internet through an HTTP proxy, such as <code>http://proxy.example.com:3128</code>. See <a href="#proxy">Behind a proxy</a>.</td></tr>
       <tr><td class="nw"><code>--desktop</code></td><td>For your own PC instead of a server: the panel answers only this machine, and you sign in with <code>sudo own desktop-link</code>. See <a href="#desktop">On your own PC</a>.</td></tr>
       <tr><td class="nw"><code>--force</code></td><td>Installs even if another web server or panel is found.</td></tr>
       </tbody>
@@ -180,7 +181,12 @@ sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
 bash install.sh --download-only=own-download</code></pre></div>
       <p>It downloads the program for the processor of the computer it runs on (amd64 or arm64), so use a computer of the same kind as the server. Copy <code>install.sh</code> and <code>own-download/own</code> to the server, then install from the copy:</p>
       <div class="code" data-lang="shell"><pre><code>sudo bash install.sh --binary=./own</code></pre></div>
-      <p>The installer still installs a few basics from the system's package repositories, so the server needs to reach a package mirror.</p>
+      <p>The installer still installs a few basics from the system's package repositories, so the server needs to reach a package mirror, directly or through a proxy.</p>
+
+      <h3 id="proxy">Behind a proxy</h3>
+      <p>Where a server can only reach the internet through an HTTP proxy, as on many office and government networks, give it to the installer:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL -x http://proxy.example.com:3128 https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --proxy=http://proxy.example.com:3128</code></pre></div>
+      <p>The proxy is used for everything that goes out: the system's packages (apt), the program and its updates, the software Project OWN installs, offsite copies of backups, alerts, and the images Docker pulls. It's kept in <code>/etc/own/proxy</code>, so running the installer again keeps it. To change it, run the installer again with another <code>--proxy</code>; to stop using one, with <code>--proxy=off</code>. Visitors still reach your sites directly: a proxy only carries what the server asks for.</p>
 
       <h3 id="from-source">Build it yourself</h3>
       <p>With Go 1.26 or later:</p>
@@ -247,6 +253,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <li>You're signed out after 2 hours without using the panel, or 24 hours in all. Updates and restarts don't sign anyone out.</li>
       <li>Owners and admins must use two-factor sign-in; anyone who hasn't turned it on yet is asked to at their next sign-in. Members can turn it on in <b>Your account</b>.</li>
       <li>Change your password in <b>Your account</b>. It needs at least 12 characters, and you sign in again afterwards.</li>
+      <li>Forgot it? An owner or admin can set a new one, or run <code>sudo own reset-password YOUR-NAME</code> on the server for a one-time link. See <a href="security.html#forgot">A forgotten password</a>.</li>
       </ul>
 
       <h2 id="next">What to do next</h2>
@@ -283,6 +290,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <li><a href="#what-it-does">What the installer does</a></li>
       <li><a href="#check-a-release">Check a release yourself</a></li>
       <li><a href="#options">Options</a></li>
+      <li><a href="#proxy">Behind a proxy</a></li>
       <li><a href="#cloud-firewalls">Cloud firewalls</a></li>
       <li><a href="#setup-link">Open the setup link</a></li>
       <li><a href="#wizard">The setup wizard</a></li>

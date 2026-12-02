@@ -288,6 +288,22 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li>WordPress, Nextcloud, Matomo and MediaWiki's own background jobs are on the site's <a href="#optimize">Optimize</a> card instead.</li>
       </ul>
 
+      <h2 id="limits">Limits</h2>
+      <p>A site can be given a share of the server, so one busy or hacked site can't slow down the others. Open the site and find <b>Limits</b> (owners and admins set them; others see them):</p>
+      <ul>
+      <li><b>CPU</b>: 100% is one core, 50% half of one, 200% two. Over its share, the site slows down instead of slowing the rest.</li>
+      <li><b>Memory</b>: the most it may use. It's held back from 90%, and past the limit the kernel stops one of the site's own processes (that visit fails), never another site's. A limited site can't spill into swap either.</li>
+      <li><b>Processes</b>: how many processes and threads it may run at once, so a runaway script can't start thousands.</li>
+      <li><b>PHP requests at once</b> (PHP sites): 10 unless you change it. More wait their turn. Each can use up to PHP's memory limit (on <a href="#optimize">Optimize</a>), so lower this to fit a small memory limit.</li>
+      </ul>
+      <p>The limits count <b>everything the site runs</b>, together: its PHP, its app or worker, its background jobs and <a href="#tasks">scheduled tasks</a>, and its SFTP sessions. They all run as the site's own Linux user, in that user's systemd slice, where the limits apply; OpenLiteSpeed starts each site's PHP there.</p>
+      <p>The card also shows what the site uses: CPU over the last minute, the busiest minute in the last hour, memory now and the most in the last hour. <b>Doctor</b> lists <b>What each site uses</b>, busiest first, to find the one slowing the server, and warns when a site went over its memory limit or its CPU limit held it back most of the last quarter hour (sent as alerts too, if you've asked for warnings).</p>
+      <ul>
+      <li><b>With Nginx or Apache</b>, PHP runs in PHP-FPM, outside the site's slice: PHP requests at once still apply, but PHP isn't counted or held to the CPU and memory limits. The site's app, tasks and SFTP sessions are.</li>
+      <li>Limits need cgroups v2 under systemd, which every supported system has. Some containers (LXC, OpenVZ) don't give it; the card says so.</li>
+      <li>Setting a limit restarts the site's PHP and its app once, so they start inside the slice.</li>
+      </ul>
+
       <h2 id="staging">Staging copies</h2>
       <p>A staging copy is a copy of a site at another domain, such as <code>staging.example.com</code>, with its own copy of the site's databases. Try a WordPress update, a new plugin or a change there; visitors keep seeing the live site. When it's right, push it back.</p>
       <ol class="steps">
@@ -346,6 +362,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#logs">Site logs</a></li>
       <li><a href="#optimize">Optimize</a></li>
       <li><a href="#tasks">Scheduled tasks</a></li>
+      <li><a href="#limits">Limits</a></li>
       <li><a href="#staging">Staging copies</a></li>
       <li><a href="#share">Show a site to someone</a></li>
       <li><a href="#bin">Delete a site, and the bin</a></li>

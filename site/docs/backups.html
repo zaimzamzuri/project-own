@@ -196,9 +196,25 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li>The <b>Backups</b> page lists each site and when it was last copied, or <b>Failed</b> with the reason. Doctor warns when copies fail or fall behind.</li>
       <li><b>Copy now</b> copies straight away. <b>Change</b> and <b>Turn off</b> are for owners. Turning off leaves what was already copied where it is.</li>
-      <li>An offsite copy mirrors the server's backups: what the keep rule removes on the server is removed there too. To protect the copies even if the server is broken into, turn on versioning or object lock at the storage provider.</li>
+      <li>An offsite copy mirrors the server's backups: what the keep rule removes on the server is removed there too. To keep the copies safe even if the server is broken into, see <a href="#locked">Copies a hacked server can't delete</a>.</li>
       <li>The <b>rclone (offsite copies)</b> package is installed by itself when you set this up.</li>
       </ul>
+
+      <h3 id="locked">Copies a hacked server can't delete</h3>
+      <p>The server holds the key to its offsite copies, so someone who breaks into it could delete them too. S3 storage can stop that: it <b>keeps old versions</b> of every file, and <b>Object Lock</b> holds each version for a number of days after it's written. Then the server's key can only hide files, not delete them, and a site can be brought back as it was before the trouble.</p>
+      <p>The <b>Backups</b> page says how protected the copies are:</p>
+      <ul>
+      <li><b>Protected</b>: versions are kept and locked in <b>Compliance</b> mode, which nobody can lift early, not even you.</li>
+      <li><b>Partly protected</b>: locked in <b>Governance</b> mode, which a key with the "bypass" permission can lift. Backblaze's Read and Write keys have it, so switch to Compliance.</li>
+      <li><b>Not protected</b>: versions aren't kept, or nothing locks them.</li>
+      </ul>
+      <p>To set it up, pick a number of days long enough to notice trouble (30 is a good start):</p>
+      <ul>
+      <li><b>Backblaze B2</b> (tested): make the bucket with <b>Object Lock</b> on. In the bucket's settings, set the default retention to Compliance and 30 days, and the lifecycle rule to keep prior versions for 31 days, so old versions are cleared once their lock ends.</li>
+      <li><b>Amazon S3</b> and <b>Wasabi</b>: turn on Object Lock for the bucket (which turns on versioning), set a default retention in Compliance mode, and a lifecycle rule that expires noncurrent versions after the lock ends.</li>
+      <li><b>Cloudflare R2</b> doesn't keep versions, so it can't do this.</li>
+      </ul>
+      <p>Old versions take space until their lock ends, so storage costs a little more: about one extra copy of what changed in those days.</p>
 
       <h2 id="kit">The recovery kit</h2>
       <p>Each site's backups are locked with a key that lives on the server. If the server is lost, the offsite copies can only be opened with those keys. The recovery kit is one file with all of them.</p>
@@ -214,11 +230,12 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="install.html">Install Project OWN</a> on the new server and finish the setup wizard.</li>
       <li>On <b>Backups</b>, connect <b>Offsite copies</b> to the same place, and the same folder, the old server used.</li>
       <li>Under <b>Bring sites back</b>, choose the <b>Recovery kit</b> file.</li>
-      <li>Tick the sites and apps to bring back. Any with no copy at the offsite place can't be ticked. Click <b>Bring them back</b>.</li>
+      <li>Tick the sites and apps to bring back. Any with no copy at the offsite place can't be ticked (with S3 storage they can: they may be there at an earlier time). Click <b>Bring them back</b>.</li>
       <li>Point the domains at the new server, and get each site a <a href="sites.html#https">free certificate</a>.</li>
       </ol>
       <p>Each site comes back with its files, its databases, its database users with the same passwords, and the same site ID, so WordPress and other apps connect straight away. Each one is checked to load; any that doesn't is named at the end. App sites come back with their start command and settings, apps with their data and saved passwords, and load balancers from their settings alone.</p>
       <p>A site whose domain, ID or database already exists on the new server is refused.</p>
+      <p><b>After a break-in</b>, the last copies may be spoiled or hidden. With <a href="#locked">locked S3 copies</a>, open <b>As they were at an earlier time</b> before clicking <b>Bring them back</b>, and pick a time before the trouble began (in your own time zone): the sites come back from the copies as they were then. This needs rclone 1.59 or newer on the new server: Debian 12, Ubuntu 24.04 and newer have it; Ubuntu 22.04 doesn't.</p>
 
       <h2 id="cpanel">Moving in from cPanel</h2>
       <p>Bring a hosting account over from cPanel: its sites, files, databases and email, with their passwords. Only owners can import.</p>
