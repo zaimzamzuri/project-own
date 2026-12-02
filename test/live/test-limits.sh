@@ -105,8 +105,14 @@ echo "-- its tasks and its app"
 T=$(post POST /api/sites/$SID/tasks '{"command":"cat /proc/self/cgroup > ../task-cg.txt","every":"daily","at":"04:00"}')
 TID=$(echo "$T" | jq -r '.tasks[0].id')
 post POST /api/sites/$SID/tasks/$TID/run '{}' >/dev/null
-for _ in $(seq 1 20); do [ -s $ROOT/task-cg.txt ] && break; sleep 1; done
+# right after the memory test the slice can still be held back by the kernel, which on a slow
+# machine makes even a one-line task slow to start: give it as long as that test gets
+for _ in $(seq 1 90); do [ -s $ROOT/task-cg.txt ] && break; sleep 1; done
 check "its tasks run in the same slice" "grep -q 'user-$N.slice' $ROOT/task-cg.txt"
+if [ ! -s $ROOT/task-cg.txt ]; then
+  echo "   the task, as the panel saw it:"; c $P/api/sites/$SID/tasks | jq -c '.tasks[0]' | sed 's/^/   /'
+  echo "   the slice's memory events:"; sed 's/^/   /' /sys/fs/cgroup/user.slice/user-$N.slice/memory.events 2>/dev/null
+fi
 R=$(post POST /api/sites '{"domain":"limbot","kind":"command","worker":true,"start":"sleep 100000"}')
 BOT=$(echo "$R" | jq -r .siteId); job "$(echo "$R" | jq -r .job)" >/dev/null
 BU=$(stat -c %U /srv/own/sites/limbot.worker); BN=$(id -u $BU)
