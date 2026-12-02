@@ -64,15 +64,28 @@ func decodeBody(r *http.Request, v any) error {
 	return nil
 }
 
+// finishBody reads what is left of a request's body before the answer goes
+// out. Over HTTP/2, answering while the body is still arriving makes the
+// server reset the stream once the answer is sent (RFC 9113, 8.1), and some
+// clients, curl 7.88 on Debian 12 among them, then drop the answer. Handlers
+// that start a job and ignore the body ("{}") hit this now and then.
+func finishBody(r *http.Request) {
+	if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+	}
+}
+
 // h adapts a handler that returns (result, error) and needs a signed-in principal.
 func (s *Server) h(fn func(r *http.Request, p *principal) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.authenticate(w, r)
 		if err != nil {
+			finishBody(r)
 			writeErr(w, err)
 			return
 		}
 		res, err := fn(r, p)
+		finishBody(r)
 		if err != nil {
 			// A refused change goes in the activity log: it can be the first
 			// sign of a leaked token. Refused reads are left out, since the
@@ -95,6 +108,7 @@ func (s *Server) h(fn func(r *http.Request, p *principal) (any, error)) http.Han
 func open(fn func(w http.ResponseWriter, r *http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		res, err := fn(w, r)
+		finishBody(r)
 		if err != nil {
 			writeErr(w, err)
 			return
