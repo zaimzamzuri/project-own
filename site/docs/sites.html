@@ -320,6 +320,15 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li>PHP, static and app sites can have a copy. A forward to an app you run yourself, a load balancer, a worker and the catalogue's apps can't.</li>
       </ul>
 
+      <h2 id="preview">Preview address</h2>
+      <p>Before a domain points at the server (moving a site in, or waiting for DNS), try the site at a preview address. Open the site, find <b>Preview address</b> and click <b>Make a preview address</b>: the site then also answers at an address such as <code>http://SITEID.203-0-113-9.sslip.io</code>.</p>
+      <ul>
+      <li>It uses <a href="https://sslip.io">sslip.io</a>, a free public DNS service whose names lead to the address written in them: this server's public address. To keep that in your own hands, point a wildcard record such as <code>*.preview.example.com</code> at the server and enter <code>preview.example.com</code> under <b>Use your own wildcard domain</b> (owners and admins): every site's preview address moves under it.</li>
+      <li>Preview addresses use plain HTTP and get no certificate. Turn one off when you're done.</li>
+      <li>Some apps, WordPress among them, send visitors on to the address they know (the domain), so they show fully only once the domain points here.</li>
+      <li>A server at home needs its router to forward port 80 for a preview address to work from outside. <a href="#share">Share links</a> work without that.</li>
+      </ul>
+
       <h2 id="share">Show a site to someone</h2>
       <p>A share link gives a site a temporary public address, with a QR code for phones, even if the server is at home behind a router. It needs no account.</p>
       <ol class="steps">
@@ -364,6 +373,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#tasks">Scheduled tasks</a></li>
       <li><a href="#limits">Limits</a></li>
       <li><a href="#staging">Staging copies</a></li>
+      <li><a href="#preview">Preview address</a></li>
       <li><a href="#share">Show a site to someone</a></li>
       <li><a href="#bin">Delete a site, and the bin</a></li>
       <li><a href="#who-can">Who can change a site</a></li>

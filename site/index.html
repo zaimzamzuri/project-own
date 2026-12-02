@@ -1101,7 +1101,7 @@ footer a { color: var(--paper); }
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
           <li>Every push: unit tests on amd64 and arm64, shellcheck, and builds for both.</li>
-          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 19 live suites, as root.</li>
+          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 21 live suites, as root.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
           <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
@@ -1123,7 +1123,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.27.0</span><span class="d">Dec 2</span><p>Limits for each site; the panel behind an SSH tunnel; a forgotten-password link; offsite copies a hacked server can't delete; installing behind a proxy.</p></li>
+      <li class="latest"><span class="v">v0.28.0</span><span class="d">Dec 2</span><p>Send the server's logs to a log server (syslog), over TLS, TCP or UDP; preview addresses to try a site before its domain points here.</p></li>
+      <li><span class="v">v0.27.0</span><span class="d">Dec 2</span><p>Limits for each site; the panel behind an SSH tunnel; a forgotten-password link; offsite copies a hacked server can't delete; installing behind a proxy.</p></li>
       <li><span class="v">v0.26.0</span><span class="d">Dec 2</span><p>Alerts by email, Discord, Slack, Telegram or ntfy; scheduled tasks (cron jobs) per site; Doctor finds sites that stopped answering.</p></li>
       <li><span class="v">v0.25.0</span><span class="d">Dec 2</span><p>Staging copies, pushed back with a safety snapshot; downloads that get there on slow routes; one-click WordPress links fixed.</p></li>
       <li><span class="v">v0.24.0</span><span class="d">Dec 1</span><p>PostgreSQL beside MariaDB, with download, load, backups and recovery; DATABASE_URL ready to paste.</p></li>
@@ -1385,6 +1386,8 @@ footer a { color: var(--paper); }
     ['Site limits', 'a busy page held to its CPU share, a page over its memory stopped, Doctor told'],
     ['Locked offsite copies', 'a real Backblaze bucket: the server\'s own key can\'t delete them, back as it was', [1, 3, 4]],
     ['Behind a proxy', 'apt, updates and Docker through Squid, every other way out blocked', [1, 4]],
+    ['Logs to a log server', 'everything over TCP, security over UDP, TLS with its own CA, each line once'],
+    ['Preview addresses', 'a site at sslip.io and under its own wildcard domain, then off'],
     ['Upgrades from older releases', 'v0.10.0, v0.20.0 and v0.26.0, filled by their own tests, all still there', [2, 4]],
     ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
     ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],

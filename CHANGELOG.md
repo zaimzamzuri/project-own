@@ -2,6 +2,17 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.28.0 (2026-12-02)
+
+**Added**
+- **Send logs to a log server.** The Security page can send the server's logs to a log server (syslog), as offices and IT departments keep them, such as Graylog, Wazuh, Splunk or their own rsyslog: all the logs, or only security (SSH and other sign-ins, `sudo`, fail2ban's bans and the panel's activity log). Over TLS (the log server's certificate checked against public CAs, or your own CA's), TCP or UDP. rsyslog reads the system journal in a ruleset of its own, so each line goes out once whatever the system's own rsyslog settings do, and lines wait on the server (up to 200 MB) while the log server is away. **Send a test line** writes one to look for. The panel's activity log now goes to the system journal too, one line per entry. In the API: `/api/syslog`.
+- **Preview addresses.** A site can also answer at an address of its own, over plain HTTP, to try it before its domain points at the server: `SITEID.A-B-C-D.sslip.io`, which sslip.io (a free public DNS service) sends to the server's public address, or a name under your own wildcard domain (a `*.preview.example.com` record), and then nothing goes through sslip.io. On the site's page; no certificate is asked for it. In the API: `POST /api/sites/{id}/preview`, `/api/settings/preview`.
+
+**Tests**
+- New `test-syslog.sh`, with stand-in log servers on the server itself: all the logs over TCP (a program's line, the activity log, each line once, the test line), only security over UDP (a sign-in line arrives, an ordinary one doesn't), and TLS to a log server whose certificate is from its own CA (the CA kept by the helper, not the panel; a wrong CA refused before anything changes); off. 13/13 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and in the ARM live workflow.
+- New `test-preview.sh`: a site at its sslip.io preview address (and public DNS sending that name to the server's public address), then under its own wildcard domain (the old name answering no more), then off, the site still at its domain; no certificate asked for. 10/10 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and in the ARM live workflow.
+- Unit tests: syslog settings checked (host names that could break out of rsyslog's settings refused, a CA only for TLS and only certificates), rsyslog's settings for each way and choice; preview addresses made, checked (another site's refused) and given to OpenLiteSpeed, Nginx and Apache.
+
 ## v0.27.0 (2026-12-02)
 
 **Added**

@@ -213,6 +213,14 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <h3 id="share-links">Share links</h3>
       <p>With Cloudflare Tunnel installed, any site can get a temporary public address with a QR code, with no account at all. Make one from the site's page; it stops after 24 hours. See <a href="sites.html#share">Show a site to someone</a>.</p>
 
+      <h2 id="syslog">Send logs to a log server</h2>
+      <p>Offices and IT departments often keep every server's logs in one place, on a log server such as Graylog, Wazuh, Splunk or their own rsyslog. On the <b>Security</b> page, under <b>Send logs to a log server</b>, enter its host name or address, and choose:</p>
+      <ul>
+      <li><b>How</b>: <b>TLS</b> (encrypted, port 6514), <b>TCP</b> or <b>UDP</b> (port 514). With TLS, the log server's certificate must be for the name you enter; if it's from your own CA rather than a public one, paste the CA's certificate too.</li>
+      <li><b>What</b>: <b>all the server's logs</b> (every service, the web server, PHP, databases), or <b>only security</b>: SSH and other sign-ins, <code>sudo</code>, fail2ban's bans and this panel's activity log.</li>
+      </ul>
+      <p>The panel's activity log goes too, one line per entry, starting with <code>activity</code> and its JSON. Lines are kept on the server (up to 200 MB) while the log server can't be reached, and sent when it's back. <b>Send a test line</b> writes a line to look for. rsyslog is installed when you set this up; it reads the system journal, so each line is sent once.</p>
+
       <h2 id="people">People and roles</h2>
       <p>Everyone has their own sign-in. Open <b>People</b> and click <b>Add a person</b>: a username, a password (they can change it after signing in) and a role.</p>
       <div class="tw"><table>
@@ -268,6 +276,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#fail2ban">Stop password guessing (fail2ban)</a></li>
       <li><a href="#checkup">Security check-up and malware scan</a></li>
       <li><a href="#remote-access">Remote access</a></li>
+      <li><a href="#syslog">Send logs to a log server</a></li>
       <li><a href="#people">People and roles</a></li>
       <li><a href="#tokens">API tokens</a></li>
       <li><a href="#activity">The activity log</a></li>
