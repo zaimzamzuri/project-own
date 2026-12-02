@@ -126,8 +126,15 @@ func systemWatch() watchEnv {
 			return nil
 		},
 		journal: func(ctx context.Context) string {
-			r, _ := sysx.Run(ctx, 15*time.Second, nil, "journalctl", "-u", "own-panel", "-u", "own-helper",
-				"--since", "-5min", "-n", "15", "--no-pager", "-o", "short-iso")
+			// what the programs themselves wrote (not systemd's lines about
+			// them, which fill the tail when they restart over and over)
+			r, _ := sysx.Run(ctx, 15*time.Second, nil, "journalctl", "_SYSTEMD_UNIT=own-panel.service", "+", "_SYSTEMD_UNIT=own-helper.service",
+				"--since", "-5min", "-n", "12", "--no-pager", "-o", "short-iso", "-q")
+			if out := strings.TrimSpace(r.Output); out != "" && !strings.HasPrefix(out, "-- No entries") {
+				return out
+			}
+			r, _ = sysx.Run(ctx, 15*time.Second, nil, "journalctl", "-u", "own-panel", "-u", "own-helper",
+				"--since", "-5min", "-n", "15", "--no-pager", "-o", "short-iso", "-q")
 			return strings.TrimSpace(r.Output)
 		},
 		save:  saveRollback,

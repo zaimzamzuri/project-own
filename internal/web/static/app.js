@@ -613,9 +613,14 @@ function updateCard() {
           card.replaceChildren(h('p', {}, h('span', { class: 'spinner' }), ' Restarting the panel...'),
             h('p', { class: 'small muted' }, `If ${u.latest.tag} doesn't come up properly, Project OWN goes back to ${u.current} by itself within a few minutes, and says why here.`));
           const want = u.latest.tag.replace(/^v/, '');
+          let wentDown = false;
           for (let i = 0; i < 110; i++) {
             await new Promise((res) => setTimeout(res, 2000));
-            try { const hl = await api('GET', '/api/health'); if (hl.version === want) { location.reload(); return; } } catch (_) { /* restarting */ }
+            try {
+              const hl = await api('GET', '/api/health');
+              // back on the new version; or, after a restart, on the old one: undone, and the card says why
+              if (hl.version === want || (wentDown && hl.version === u.current)) { location.reload(); return; }
+            } catch (_) { wentDown = true; /* restarting */ }
           }
           location.reload();
         } catch (e) { err.show(e); }
