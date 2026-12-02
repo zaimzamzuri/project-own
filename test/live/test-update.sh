@@ -35,12 +35,25 @@ if [ -n "${OWN_TEST_INSTALLER:-}" ] && [ -n "${OWN_TEST_BINARY:-}" ]; then
 fi
 check "nothing asked GitHub before anyone clicked" "c $P/api/update | jq -e '.latest == null' >/dev/null"
 # (the helper may still be starting after the installer ran again)
-for _ in 1 2 3 4 5; do
+for _ in $(seq 1 10); do
   U=$(post POST /api/update/check '{}')
   LATEST=$(echo "$U" | jq -r '.latest.tag // empty')
   [ -n "$LATEST" ] && break
-  sleep 3
+  sleep 5
 done
+if [ -z "$LATEST" ] && echo "$U" | grep -q "couldn't reach GitHub"; then
+  # Now and then a GitHub test machine gets a certificate for no name at all
+  # from api.github.com. Show what this server itself gets; when it can't
+  # reach GitHub either, nothing here can test updating, so it's skipped.
+  echo "     what this server gets from api.github.com:"
+  getent ahosts api.github.com | awk '{print $1}' | sort -u | head -4 | sed 's/^/     | address /'
+  curl -sv --max-time 15 -o /dev/null https://api.github.com/ 2>&1 | grep -E '^\* +(Connected|SSL connection|subject|issuer|subjectAltName|SSL certificate)|^curl' | sed 's/^/     | /'
+  if ! curl -s --max-time 15 -o /dev/null https://api.github.com/; then
+    echo "SKIP updating: this server can't reach api.github.com either (${U})"
+    echo "== $pass passed, $fail failed, 1 skipped"
+    exit 0
+  fi
+fi
 check "check for updates finds the latest release (${LATEST:-none: $U})" "echo \"\$LATEST\" | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+'"
 TO="${OWN_TEST_UPDATE_TO:-$LATEST}"
 BJ=$(post POST /api/update '{"tag":"v1; rm -rf /"}' | jq -r .job); sleep 2

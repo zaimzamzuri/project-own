@@ -127,7 +127,7 @@ if kind(d) == PING_RESULT:
     if CAN_PING:
         check("a ping through the relay answers (for choosing the best path)", any(r != 0xFFFF for r in rtts))
     else:
-        print("     skipped whether the pings come back: this server itself can't ping 1.1.1.1 (its network blocks ping)", flush=True)
+        print("     skipped whether the pings come back: this server itself can't ping 1.1.1.1 (its network blocks ping, or it has no ping program to find out)", flush=True)
 else:
     check("it answers a ping request with a time for each ping", False)
 c.sendto(H.pack(b"GR", 1, CLOSE, 42, 0), at)
@@ -136,7 +136,7 @@ EOF
 # Some networks (GitHub's and other cloud test machines) block ping outright;
 # there, only whether the relay answers a ping request can be checked.
 CAN_PING=1
-if command -v ping >/dev/null && ! ping -c 2 -W 3 1.1.1.1 >/dev/null 2>&1; then CAN_PING=0; fi
+if ! command -v ping >/dev/null || ! ping -c 2 -W 3 1.1.1.1 >/dev/null 2>&1; then CAN_PING=0; fi
 OUT=$(docker run --rm --network host -v /tmp/relay-client.py:/client.py:ro "$IMAGE" python /client.py 29870 "$KEY" "$CAN_PING" 2>&1)
 echo "$OUT" | grep -v '^PASS\|^FAIL'
 while read -r line; do

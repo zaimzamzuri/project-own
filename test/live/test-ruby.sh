@@ -25,6 +25,25 @@ job(){ # waits up to 40 minutes: building Ruby is slow on a small server
   [ "$st" = "done" ]
 }
 site(){ curl -sk --max-time 5 --resolve "$1:443:127.0.0.1" "https://$1/"; }
+# run_job METHOD PATH BODY: starts a job and waits for it. When no job comes
+# back (once, on Debian 12 on arm64, the reply was empty), it says what did
+# come back and asks again: restarting an app twice does no harm.
+run_job(){
+  local out code rj
+  for _ in 1 2 3 4 5; do
+    out=$(c -w '\n%{http_code}' -X "$1" -H 'Content-Type: application/json' -H "X-CSRF-Token: ${CSRF:-}" "$P$2" -d "$3"); code=$?
+    rj=$(printf '%s\n' "$out" | sed '$d' | jq -r '.job // empty' 2>/dev/null)
+    if [ -n "$rj" ]; then job "$rj" >/dev/null; return; fi
+    echo "     no job from $1 $2 (curl exit $code, HTTP $(printf '%s\n' "$out" | tail -1)): $(printf '%s\n' "$out" | sed '$d' | head -c 200)"
+    sleep 3
+  done
+  return 1
+}
+# wait_site DOMAIN PATTERN: up to 30 seconds for the site to answer with PATTERN
+wait_site(){
+  for _ in $(seq 1 30); do site "$1" | grep -Eq "$2" && return 0; sleep 1; done
+  return 1
+}
 put_code(){ # site domain, file name, contents: as the site's own user would upload it
   local root=/srv/own/sites/$1/public owner
   owner=$(stat -c %U /srv/own/sites/$1)
@@ -77,7 +96,7 @@ bundle_install rb.own.test $RT/bin | sed 's/^/     | /'
 OWNER=$(stat -c %U /srv/own/sites/rb.own.test)
 check "bundle install put the gems in the site's own folder, as its own user" "ls -d /srv/own/sites/rb.own.test/gems/gems/puma-* >/dev/null 2>&1 && [ -z \"\$(find /srv/own/sites/rb.own.test/gems ! -user $OWNER | head -1)\" ]"
 check "Puma's native part was compiled" "ls /srv/own/sites/rb.own.test/gems/extensions/*/*/puma-*/puma/puma_http11.so >/dev/null 2>&1"
-RJ=$(post POST /api/sites/$RB/app/restart '{}' | jq -r .job); job "$RJ" >/dev/null; sleep 3
+run_job POST /api/sites/$RB/app/restart '{}'; wait_site rb.own.test '^ruby 3\.4\.'
 OUT=$(site rb.own.test)
 check "it serves the app on Ruby 3.4, its own gems, in production ($OUT)" "echo '$OUT' | grep -Eq '^ruby 3\.4\.[0-9]+ /srv/own/sites/rb.own.test/gems production production secret:128$'"
 check "the app runs as the site's own user" "ps -o user= -p \$(systemctl show -p MainPID --value own-app-$RB.service) | grep -qx '$OWNER'"
@@ -90,7 +109,7 @@ check "the Ruby package is installed" "[ -x /usr/bin/ruby ] && [ -x /usr/bin/bun
 put_code rbsys.own.test config.ru "$APP"
 put_code rbsys.own.test Gemfile "$GEMS"
 bundle_install rbsys.own.test /usr/bin | sed 's/^/     | /'
-RJ=$(post POST /api/sites/$RS/app/restart '{}' | jq -r .job); job "$RJ" >/dev/null; sleep 3
+run_job POST /api/sites/$RS/app/restart '{}'; wait_site rbsys.own.test '^ruby '
 SYSV=$(/usr/bin/ruby -e 'print RUBY_VERSION')
 OUT=$(site rbsys.own.test)
 check "it serves the app on the server's own Ruby $SYSV ($OUT)" "echo '$OUT' | grep -q '^ruby $SYSV /srv/own/sites/rbsys.own.test/gems production'"

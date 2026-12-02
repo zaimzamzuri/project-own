@@ -25,6 +25,25 @@ job(){
   [ "$st" = "done" ]
 }
 site(){ curl -sk --max-time 5 --resolve "$1:443:127.0.0.1" "https://$1/"; }
+# run_job METHOD PATH BODY: starts a job and waits for it. When no job comes
+# back (once, on Debian 12 on arm64, the reply was empty), it says what did
+# come back and asks again: restarting an app twice does no harm.
+run_job(){
+  local out code rj
+  for _ in 1 2 3 4 5; do
+    out=$(c -w '\n%{http_code}' -X "$1" -H 'Content-Type: application/json' -H "X-CSRF-Token: ${CSRF:-}" "$P$2" -d "$3"); code=$?
+    rj=$(printf '%s\n' "$out" | sed '$d' | jq -r '.job // empty' 2>/dev/null)
+    if [ -n "$rj" ]; then job "$rj" >/dev/null; return; fi
+    echo "     no job from $1 $2 (curl exit $code, HTTP $(printf '%s\n' "$out" | tail -1)): $(printf '%s\n' "$out" | sed '$d' | head -c 200)"
+    sleep 3
+  done
+  return 1
+}
+# wait_site DOMAIN PATTERN: up to 30 seconds for the site to answer with PATTERN
+wait_site(){
+  for _ in $(seq 1 30); do site "$1" | grep -Eq "$2" && return 0; sleep 1; done
+  return 1
+}
 put_code(){ # site domain, file name, contents: as the site's own user would upload it
   local root=/srv/own/sites/$1/public owner
   owner=$(stat -c %U /srv/own/sites/$1)
@@ -45,7 +64,7 @@ R=$(post POST /api/sites '{"domain":"pingbot","kind":"bun","worker":true,"start"
 BOT=$(echo "$R" | jq -r .siteId)
 if job "$(echo "$R" | jq -r .job)"; then ok "made the worker pingbot"; else bad "make the worker"; fi
 put_code pingbot.worker bot.ts 'const f = Bun.file("../beat"); setInterval(async () => { await Bun.write("../beat", `${Bun.version} ${Date.now()}\n`) }, 1000);'
-RJ=$(post POST /api/sites/$BOT/app/restart '{}' | jq -r .job); job "$RJ" >/dev/null
+run_job POST /api/sites/$BOT/app/restart '{}'
 sleep 4
 check "it runs on Bun, as the site's own user" "grep -Eq '^1\.[0-9]+\.[0-9]+ [0-9]+' /srv/own/sites/pingbot.worker/beat && [ \"\$(stat -c %U /srv/own/sites/pingbot.worker/beat)\" = \"\$(stat -c %U /srv/own/sites/pingbot.worker)\" ]"
 B1=$(cut -d' ' -f2 /srv/own/sites/pingbot.worker/beat); sleep 3; B2=$(cut -d' ' -f2 /srv/own/sites/pingbot.worker/beat)
@@ -61,9 +80,9 @@ R=$(post POST /api/sites '{"domain":"nodever.own.test","kind":"node","runtime":"
 NODE=$(echo "$R" | jq -r .siteId)
 if job "$(echo "$R" | jq -r .job)"; then ok "made a Node.js 22 site"; else bad "make the Node.js site"; fi
 put_code nodever.own.test server.js 'require("http").createServer((q, s) => s.end("node " + process.version)).listen(process.env.PORT, "127.0.0.1")'
-RJ=$(post POST /api/sites/$NODE/app/restart '{}' | jq -r .job); job "$RJ" >/dev/null; sleep 2
+run_job POST /api/sites/$NODE/app/restart '{}'; wait_site nodever.own.test '^node v22\.'
 check "it answers on Node.js 22 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v22\.'"
-RJ=$(post PUT /api/sites/$NODE/app '{"start":"node server.js","runtime":"node@24"}' | jq -r .job); job "$RJ" >/dev/null; sleep 2
+run_job PUT /api/sites/$NODE/app '{"start":"node server.js","runtime":"node@24"}'; wait_site nodever.own.test '^node v24\.'
 check "switched to Node.js 24 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v24\.'"
 
 echo "-- Python 3.13"
@@ -75,7 +94,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers(); self.wfile.write(("python " + sys.version.split()[0] + " " + sys.prefix).encode())
 http.server.HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()'
-RJ=$(post POST /api/sites/$PY/app/restart '{}' | jq -r .job); job "$RJ" >/dev/null; sleep 2
+run_job POST /api/sites/$PY/app/restart '{}'; wait_site pyver.own.test '^python 3\.13\.'
 check "it answers on Python 3.13, in its own environment ($(site pyver.own.test))" "site pyver.own.test | grep -Eq '^python 3\.13\.[0-9]+ /srv/own/sites/pyver.own.test/venv'"
 
 echo "-- removing"
