@@ -41,7 +41,8 @@ func TestLimitedBufferKeepsTheEnd(t *testing.T) {
 
 func TestRunKeepsTheLastLines(t *testing.T) {
 	// a long-running command's error is in its last lines
-	r, err := Run(context.Background(), 30*time.Second, nil, "sh", "-c", `i=0; while [ $i -lt 20000 ]; do echo "progress line $i"; i=$((i+1)); done; echo "the real error" >&2; exit 3`)
+	// (seq, not a shell loop: 20,000 echoes take over 30 s on an emulated CPU)
+	r, err := Run(context.Background(), 30*time.Second, nil, "sh", "-c", `seq -f "progress line %g" 20000; echo "the real error" >&2; exit 3`)
 	if err == nil || r.Code != 3 {
 		t.Fatalf("err %v code %d", err, r.Code)
 	}
