@@ -62,10 +62,14 @@ check "PHP requests at once are refused for an app" "[ \"\$(post PUT /api/sites/
 check "the slice holds them: 512 MB, half a core, 256 processes" "[ \"\$(cat $CG/memory.max)\" = 536870912 ] && [ \"\$(cat $CG/cpu.max)\" = '50000 100000' ] && [ \"\$(cat $CG/pids.max)\" = 256 ] && [ \"\$(cat $CG/memory.swap.max)\" = 0 ]"
 check "the app kept running (already in its slice: no restart)" "inslice && curl -sL -H 'Host: kuma-limits.example.test' http://127.0.0.1/ | grep -qi 'uptime kuma'"
 K=$(ctrs | head -1)
-before=$(awk '/^oom_kill / {print $2}' $CG/memory.events)
-timeout 120 docker exec "$K" node -e 'const a=[];for(;;){a.push(Buffer.alloc(16<<20,1))}' >/dev/null 2>&1; code=$?
-after=$(awk '/^oom_kill / {print $2}' $CG/memory.events)
-check "a process in it that grows past 512 MB is stopped (exit $code, ${before:-0} -> ${after:-0} stopped)" "[ $code = 137 ] && [ \"\${after:-0}\" -gt \"\${before:-0}\" ]"
+ev(){ awk -v k="$1" '$1 == k {print $2}' $CG/memory.events; }
+before=$(ev oom_kill); hbefore=$(ev high)
+# grows 16 MB at a time, and gives up by itself after 90 s (exit 3): killing
+# docker exec on a timeout would leave it running inside the container
+docker exec "$K" node -e 'const a=[],end=Date.now()+90000;(function f(){if(Date.now()>end)process.exit(3);a.push(Buffer.alloc(16<<20,1));setImmediate(f)})()' >/dev/null 2>&1; code=$?
+after=$(ev oom_kill); hafter=$(ev high)
+# stopped at the limit, or (on some kernels) held back at the 90% mark so it never gets there
+check "a process in it that grows past 512 MB is stopped or held back (exit $code; stopped ${before:-0} -> ${after:-0}; held ${hbefore:-0} -> ${hafter:-0})" "{ [ $code = 137 ] && [ \"\${after:-0}\" -gt \"\${before:-0}\" ]; } || { [ $code = 3 ] && [ \"\${hafter:-0}\" -gt \"\${hbefore:-0}\" ]; }"
 for _ in $(seq 1 30); do curl -sL -H 'Host: kuma-limits.example.test' http://127.0.0.1/ | grep -qi 'uptime kuma' && break; sleep 2; done
 check "and the app keeps answering" "curl -sL -H 'Host: kuma-limits.example.test' http://127.0.0.1/ | grep -qi 'uptime kuma'"
 
