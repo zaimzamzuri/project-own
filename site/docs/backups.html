@@ -216,6 +216,14 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       </ul>
       <p>Old versions take space until their lock ends, so storage costs a little more: about one extra copy of what changed in those days.</p>
 
+      <h3 id="pull">A copy on your own PC or NAS</h3>
+      <p>A PC at home can keep a copy of the server's backups too, by fetching them: the PC asks and the server answers, so it works behind your router with nothing to open, and the server holds no key to the copy, so a break-in there can't reach it.</p>
+      <ul>
+      <li><b>OWN DevKit</b> does it for you: connect the server (Settings, Project OWN servers), then on its <b>Backups</b> page, under <b>Copies of your servers' backups</b>, pick a folder (a drive or a NAS share). It fetches what's new every few hours while it runs, checks every file, and keeps files the server's keep rule removed for 30 more days.</li>
+      <li>It needs an <a href="api.html#tokens">API token</a> of an owner or admin; read-only is enough. Only the backup stores are served, encrypted as they are: opening them takes the <a href="#kit">recovery kit</a>.</li>
+      <li>Anything else can fetch them too (a script on a NAS): <code>GET /api/mirror</code> lists the stores, <code>GET /api/mirror/{id}/files</code> a store's files, and <code>GET /api/mirror/{id}/file?path=PATH</code> fetches one, in parts if you ask (<code>Range</code>). Each file is named after the SHA-256 of what's in it (but <code>config</code>), so a copy can check it.</li>
+      </ul>
+
       <h2 id="kit">The recovery kit</h2>
       <p>Each site's backups are locked with a key that lives on the server. If the server is lost, the offsite copies can only be opened with those keys. The recovery kit is one file with all of them.</p>
       <ol class="steps">
@@ -235,6 +243,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       </ol>
       <p>Each site comes back with its files, its databases, its database users with the same passwords, and the same site ID, so WordPress and other apps connect straight away. Each one is checked to load; any that doesn't is named at the end. App sites come back with their start command and settings, apps with their data and saved passwords, and load balancers from their settings alone.</p>
       <p>A site whose domain, ID or database already exists on the new server is refused.</p>
+      <p><b>From a copy on your PC</b> instead of offsite copies: put each site's folder from the copy in <code>/var/backups/own/</code> on the new server, under its own name (the site's ID), for example with <code>scp -r</code>. <b>Bring sites back</b> lists it and brings it back with the kit, without offsite copies set up.</p>
       <p><b>After a break-in</b>, the last copies may be spoiled or hidden. With <a href="#locked">locked S3 copies</a>, open <b>As they were at an earlier time</b> before clicking <b>Bring them back</b>, and pick a time before the trouble began (in your own time zone): the sites come back from the copies as they were then. This needs rclone 1.59 or newer on the new server: Debian 12, Ubuntu 24.04 and newer have it; Ubuntu 22.04 doesn't.</p>
 
       <h2 id="cpanel">Moving in from cPanel</h2>
@@ -272,6 +281,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li><a href="#restore">Restore a backup</a></li>
       <li><a href="#apps">Apps and game servers</a></li>
       <li><a href="#offsite">Offsite copies</a></li>
+      <li><a href="#pull">A copy on your own PC or NAS</a></li>
       <li><a href="#kit">The recovery kit</a></li>
       <li><a href="#recover">Bring sites back on a new server</a></li>
       <li><a href="#cpanel">Moving in from cPanel</a></li>

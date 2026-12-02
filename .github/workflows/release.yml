@@ -131,3 +131,16 @@ jobs:
             gh run watch "$id" --repo "$GITHUB_REPOSITORY" --exit-status >/dev/null
           fi
           echo "The website now serves this release's installer."
+
+  upgrades:
+    # The older releases, upgraded to this one with the panel's own update,
+    # as people will (a release made here doesn't start other workflows by
+    # itself, so it's asked for).
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run upgrade.yml --repo "$GITHUB_REPOSITORY" --ref main -f release=true

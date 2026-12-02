@@ -202,6 +202,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 - **A restore** takes a safety snapshot first, restores, then checks the site still loads. If it doesn't, the site is put back automatically. Restore everything, only the files, only the database, or only the email.
 - **Offsite copies** go to S3-compatible storage (AWS, Backblaze B2, Cloudflare R2, Wasabi, MinIO), **Google Drive**, **OneDrive**, or another server, NAS or PC over SFTP, right after each backup. Drive and OneDrive connect with a token from `rclone authorize` on your own computer; with Drive, Project OWN can only see the files it made. They're encrypted before they leave, and the panel keeps the offsite password in a root-only file.
 - **Copies a hacked server can't delete.** With S3 storage that keeps versions and locks them (Object Lock), the server's own key can only hide its copies. The Backups page says whether they're protected, partly or not at all, and sites can be brought back **as they were at an earlier time**, from before a break-in. Tested with Backblaze B2.
+- **A copy on your own PC or NAS.** OWN DevKit (or any script with a read-only token) fetches the server's backup stores, encrypted, every few hours: the PC asks, so it works behind a home router, and a break-in on the server can't reach the copy. A site comes back from such a copy too, without offsite copies set up.
 - **The recovery kit** is a file with each site's backup key, for the owner to keep somewhere safe. If the server is lost, a new one connects to the same offsite place, takes the kit, and **brings the sites back**: files, databases, database users with the same passwords, and the same site IDs.
 - **Apps and game servers** are backed up the same way (see Apps).
 
@@ -690,6 +691,7 @@ Live tests on a real server, on fresh installs of each of the five systems (Debi
 | `alerts` | Alerts to a real ntfy topic: a site that goes down and comes back, a stopped service, a webhook aimed inside the server refused |
 | `tasks` | Scheduled tasks that really run as the site's user in its sandbox, failures shown, into the bin and back |
 | `limits` | A site's PHP, tasks and app in its own slice; a busy page held to a quarter of a core, a page wanting 300 MB stopped at 128 MB, Doctor told |
+| `mirror` | A copy of the backups fetched with a read-only token (each file checked, in parts too, opened with the kit's key), and a lost site brought back from it with no offsite copies |
 | `syslog` | Logs to stand-in log servers: everything over TCP (the activity log among it, each line once), only security over UDP, and TLS with a CA of its own |
 | `preview` | A site at its sslip.io preview address (public DNS checked), then under its own wildcard domain, then off |
 | `proxy` | Installed again behind Squid with every other way out blocked: apt, the update check, a package and Docker all get through, and `--proxy=off` undoes it |

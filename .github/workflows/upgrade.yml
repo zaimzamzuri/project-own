@@ -17,6 +17,10 @@ on:
       from:
         description: Older releases to upgrade from (space separated; empty for the usual list)
         default: ''
+      release:
+        description: Upgrade to the latest release with the panel's own update (not to a build of this commit)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +59,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Build for this machine
-        if: github.event_name != 'release'
+        if: github.event_name != 'release' && !inputs.release
         run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=9.9.9-upgrade" -o /tmp/own-new ./cmd/own
 
       - name: Make it a fresh server
@@ -70,7 +74,7 @@ jobs:
       - name: Upgrade from ${{ matrix.from }}
         env:
           FROM: ${{ matrix.from }}
-          BIN: ${{ github.event_name != 'release' && '/tmp/own-new' || '' }}
+          BIN: ${{ (github.event_name != 'release' && !inputs.release) && '/tmp/own-new' || '' }}
         run: |
           sudo OWN_UPGRADE_FROM="$FROM" OWN_UPGRADE_BINARY="$BIN" OWN_SRC_DIR="$PWD" bash test/live/test-upgrade.sh 2>&1 | tee /tmp/upgrade.log
           line=$(grep -E '^== [0-9]+ passed, [0-9]+ failed' /tmp/upgrade.log | tail -1)

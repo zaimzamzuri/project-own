@@ -2,6 +2,19 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.29.0 (2026-12-02)
+
+**Added**
+- **A copy of the backups on your own PC or NAS, pulled from the server.** OWN DevKit (v0.19.0) keeps one: it asks the server for its backup stores every few hours and fetches what's new. The PC asks and the server answers, so it works behind a home router with nothing to open, and the server holds no key to the copy, so a break-in there can't delete it. Anything else can do the same with an API token of an owner or admin (read-only is enough): `GET /api/mirror` lists the stores, `/api/mirror/{id}/files` a store's files, `/api/mirror/{id}/file?path=` serves one, in parts when asked (`Range`). Only the stores' files are served (never their locks), encrypted as they are: their keys stay root's, and the recovery kit opens them. Each file is named after the SHA-256 of its contents, so a copy can check it. To serve them, the panel's group may now read the backup stores.
+- **Bring sites back from a copy on your PC.** Put a site's folder from the copy in `/var/backups/own/` on the new server: **Bring sites back** lists it and brings it back with the recovery kit, with no offsite copies set up.
+
+**Changed**
+- Each release now starts the upgrade test (from a dozen older releases, with the panel's own update) by itself.
+
+**Tests**
+- New `test-mirror.sh`: with a read-only token, the store and its files listed (locks left out), every file fetched whole with its SHA-256 its name, a file in parts, the copy opened by restic with the kit's key; keys and other paths not served, the keys still root's alone, a site user unable to read the stores; and, with no offsite copies, a lost site refused until its store is put back, then brought back from it. 15/15 on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04, and in the ARM live workflow.
+- Unit tests: the stores, files and parts served, and what isn't (locks, stray files, paths out of the store, members); recovery from a store on the server with no offsite copies, refused without one.
+
 ## v0.28.0 (2026-12-02)
 
 **Added**
