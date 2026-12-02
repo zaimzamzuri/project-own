@@ -341,13 +341,30 @@ func (s *Server) offsiteList(r *http.Request, p *principal) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
-	resp, err := s.call(ctx, nil, "offsite.list", nil)
-	if err != nil {
-		return nil, err
+	ids := s.localStores(ctx) // copied back here from a PC, say
+	if s.offsiteOn() {
+		resp, err := s.call(ctx, nil, "offsite.list", nil)
+		if err != nil {
+			return nil, err
+		}
+		var there []string
+		json.Unmarshal(resp.Result, &there)
+		for _, id := range there {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
 	}
-	var ids []string
-	json.Unmarshal(resp.Result, &ids)
-	return map[string]any{"ids": ids}, nil
+	return map[string]any{"ids": ids, "offsite": s.offsiteOn()}, nil
+}
+
+// localStores are the backup stores on this server.
+func (s *Server) localStores(ctx context.Context) []string {
+	ids := []string{}
+	if resp, err := s.call(ctx, nil, "backup.local", nil); err == nil {
+		json.Unmarshal(resp.Result, &ids)
+	}
+	return ids
 }
 
 // recoverSites sets sites from a recovery kit up again on this server and
@@ -368,9 +385,6 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 	}
 	if a.Kit.Kind != kitKind || a.Kit.Version != 1 {
 		return nil, errf(http.StatusBadRequest, "that isn't a Project OWN recovery kit")
-	}
-	if !s.offsiteOn() {
-		return nil, errf(http.StatusConflict, "set up offsite copies first, with the same place the old server used")
 	}
 	if !a.At.IsZero() && a.At.After(time.Now()) {
 		return nil, errf(http.StatusBadRequest, "pick a time in the past")
@@ -420,6 +434,20 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 	}
 	if len(picked)+len(pickedApps) == 0 {
 		return nil, errf(http.StatusBadRequest, "pick at least one site or app to bring back")
+	}
+	if !s.offsiteOn() {
+		// with no offsite copies, only stores already here (copied back from a PC)
+		local := s.localStores(r.Context())
+		for _, ks := range picked {
+			if ks.Kind != "balancer" && !slices.Contains(local, ks.ID) {
+				return nil, errf(http.StatusConflict, "set up offsite copies first, with the same place the old server used, or put "+ks.Domain+"'s backup store in /var/backups/own/"+ks.ID)
+			}
+		}
+		for _, ka := range pickedApps {
+			if !slices.Contains(local, ka.ID) {
+				return nil, errf(http.StatusConflict, "set up offsite copies first, with the same place the old server used, or put "+ka.Name+"'s backup store in /var/backups/own/"+ka.ID)
+			}
+		}
 	}
 	j := s.startJob("Recover sites", p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		results := []map[string]any{}

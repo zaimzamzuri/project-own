@@ -2069,8 +2069,8 @@ async function backupsView() {
     } }, 'Download the recovery kit') : h('p', { class: 'small muted' }, 'Only an owner can download it.'));
 
   const recover = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Bring sites back'),
-    h('p', {}, 'On a new server after losing the old one: connect offsite copies to the same place the old server used, then choose its recovery kit. Each site comes back with its files, databases and passwords.'));
-  if (owner && o) {
+    h('p', {}, 'On a new server after losing the old one: connect offsite copies to the same place the old server used (or put the backup stores from a copy on your PC in /var/backups/own), then choose its recovery kit. Each site comes back with its files, databases and passwords.'));
+  if (owner) {
     const list = h('div');
     const file = h('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
       err.show(null); list.replaceChildren();
@@ -2082,18 +2082,18 @@ async function backupsView() {
       const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app', ruby: () => 'Ruby app', balancer: (s) => `Load balancer to ${(s.backends || []).length} backends` };
       const boxes = k.sites.map((s) => {
         const ok = there.includes(s.id) || s.kind === 'balancer'; // a balancer is just its settings
-        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && o.kind !== 's3', value: s.id });
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && !(o && o.kind === 's3'), value: s.id });
         return h('label', { class: 'check' }, box, h('span', {}, s.domain, h('div', { class: 'hint' }, ok
           ? `${(kinds[s.kind] || (() => s.kind))(s)}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
-          : o.kind === 's3' ? 'Not in the offsite copy now: it may be there at an earlier time' : 'No copy of this site at the offsite place')));
+          : o && o.kind === 's3' ? 'Not in the offsite copy now: it may be there at an earlier time' : 'No copy of this site at the offsite place or on this server')));
       }).concat((k.apps || []).map((a) => {
         const ok = there.includes(a.id);
-        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && o.kind !== 's3', value: a.id });
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && !(o && o.kind === 's3'), value: a.id });
         return h('label', { class: 'check' }, box, h('span', {}, a.domain || a.name, h('div', { class: 'hint' }, ok
           ? `App: ${a.name}` : 'No backups of this app at the offsite place (its backups may be off)')));
       }));
       const when = h('input', { type: 'datetime-local', 'aria-label': 'As they were at' });
-      const goBack = o.kind === 's3' ? h('details', { style: 'margin:.6rem 0' }, h('summary', {}, 'As they were at an earlier time'),
+      const goBack = o && o.kind === 's3' ? h('details', { style: 'margin:.6rem 0' }, h('summary', {}, 'As they were at an earlier time'),
         field('As they were at', when, 'Your time. For when the old server was hacked and its last copies are spoiled: pick a time before the trouble began. It needs storage that keeps versions (Object Lock), and works on Debian 12, Ubuntu 24.04 and newer.')) : null;
       list.replaceChildren(h('p', { class: 'small muted' }, `Kit from ${k.server || 'a server'}, made ${fmtDate(k.created)}.`), ...boxes, goBack,
         h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
@@ -2112,7 +2112,7 @@ async function backupsView() {
     recover.append(field('Recovery kit', file));
     recover.append(list);
   } else {
-    recover.append(h('p', { class: 'small muted' }, o ? 'Only an owner can do this.' : 'Set up offsite copies first.'));
+    recover.append(h('p', { class: 'small muted' }, 'Only an owner can do this.'));
   }
   return h('div', {}, pageTop('Backups', 'Each site\'s own backups are on its Backups tab. Here: copies off this server, and getting sites back if it\'s lost.'), err, off, kit, recover);
 }

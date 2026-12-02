@@ -51,6 +51,7 @@ type fakeHelper struct {
 
 	tweak    func(*helper.SystemInfo) // changes what system.info says
 	useCalls int                      // limits.usage calls: each adds 30 s of CPU and a stopped process
+	local    []string                 // backup stores on the server (backup.local)
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -233,6 +234,10 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = map[string]string{"publicKey": "ssh-ed25519 AAAAtest project-own backups"}
 	case "offsite.list":
 		res = []string{"recov123abcd"}
+	case "backup.local":
+		f.mu.Lock()
+		res = append([]string{}, f.local...)
+		f.mu.Unlock()
 	case "backup.keys":
 		f.mu.Lock()
 		res = f.keys
