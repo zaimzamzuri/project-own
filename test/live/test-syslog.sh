@@ -68,14 +68,15 @@ sleep 1
 BODY=$(jq -n --rawfile ca $W/ca.pem '{host:"localhost",port:6514,protocol:"tls",what:"all",ca:$ca}')
 S=$(post PUT /api/syslog "$BODY")
 echo "$S" | jq -e .error >/dev/null && echo "   $(echo "$S" | jq -r .error)"
-check "set up with its CA (the CA kept by the helper, not the panel)" "jq -e '.syslog.ownCa' <<<\"\$S\" >/dev/null && [ -f /etc/own/syslog-ca.pem ] && ! grep -q 'BEGIN CERTIFICATE' /var/lib/own/state.json"
+check "set up with its CA (the CA kept by the helper, not the panel)" "jq -e '.syslog.ownCa' <<<\"\$S\" >/dev/null && [ -f /etc/rsyslog.d/own-syslog-ca.pem ] && ! grep -q 'BEGIN CERTIFICATE' /var/lib/own/state.json"
 logger -t own-test "secret line $R"
 check "a line arrives over TLS" "arrives 'secret line $R' $W/tls.log"
+grep -qF "secret line $R" $W/tls.log || journalctl -u rsyslog --no-pager -n 8 | sed "s/^/   rsyslog: /"
 check "a wrong CA is refused before anything changes" "[ \"\$(post PUT /api/syslog '{\"host\":\"localhost\",\"protocol\":\"tls\",\"ca\":\"nonsense\"}' | jq -r .error)\" != null ] && grep -q 6514 /etc/rsyslog.d/90-own-forward.conf"
 stop
 
 echo "-- off"
 c -X DELETE -H "X-CSRF-Token: $CSRF" "$P/api/syslog" >/dev/null
-check "nothing is sent any more" "[ ! -e /etc/rsyslog.d/90-own-forward.conf ] && [ ! -e /etc/own/syslog-ca.pem ] && c $P/api/syslog | jq -e '.syslog == null' >/dev/null"
+check "nothing is sent any more" "[ ! -e /etc/rsyslog.d/90-own-forward.conf ] && [ ! -e /etc/rsyslog.d/own-syslog-ca.pem ] && c $P/api/syslog | jq -e '.syslog == null' >/dev/null"
 check "set up and off are in the activity log" "grep -q '\"syslog.set\"' /var/lib/own/audit.log && grep -q '\"syslog.off\"' /var/lib/own/audit.log"
 echo "== $pass passed, $fail failed"
