@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/projectownhq/own/internal/store"
@@ -103,12 +104,15 @@ func TestResetPassword(t *testing.T) {
 
 func TestOutsideCheck(t *testing.T) {
 	// a stand-in for check-host.net: port 22 answers everywhere, 8443 nowhere
+	var mu sync.Mutex
 	var asked []string
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/check-tcp":
 			host := r.URL.Query().Get("host")
+			mu.Lock()
 			asked = append(asked, host)
+			mu.Unlock()
 			fmt.Fprintf(w, `{"ok":1,"request_id":%q,"nodes":{"us1.node.check-host.net":["us","USA","LA","5.253.30.82","AS1"]}}`, strings.ReplaceAll(host, ":", "-"))
 		case strings.HasPrefix(r.URL.Path, "/check-result/"):
 			if strings.HasSuffix(r.URL.Path, "-22") {
@@ -132,11 +136,14 @@ func TestOutsideCheck(t *testing.T) {
 	if r["ip"] != "203.0.113.9" || ports["22/tcp"]["reached"] != float64(2) || ports["8443/tcp"]["reached"] != float64(0) || ports["8443/tcp"]["tried"] != float64(2) {
 		t.Errorf("outside check: %v", r)
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(asked) == 0 || !strings.HasPrefix(asked[0], "203.0.113.9:") {
 		t.Errorf("asked %v", asked)
 	}
 	// the panel kept to chosen addresses isn't tried: it's closed on purpose
 	asked = nil
+	mu.Unlock()
 	owner.must("PUT", "/api/firewall", map[string]any{"extraPorts": []string{}, "panelFrom": []string{"ssh"}}, 200)
 	r = owner.must("POST", "/api/firewall/outside", map[string]any{}, 200)
 	for _, x := range r["ports"].([]any) {
@@ -144,6 +151,7 @@ func TestOutsideCheck(t *testing.T) {
 			t.Errorf("panel port: %v", m)
 		}
 	}
+	mu.Lock()
 	for _, a := range asked {
 		if strings.HasSuffix(a, ":8443") {
 			t.Error("the closed panel port was tried")
