@@ -30,8 +30,8 @@ const (
 	// in rsyslog's own folder: on Ubuntu, AppArmor lets rsyslog read files
 	// there (and public CAs), not in /etc/own; only *.conf are its settings
 	syslogCAFile = "/etc/rsyslog.d/own-syslog-ca.pem"
-	journaldConf   = "/etc/systemd/journald.conf.d/90-own-syslog.conf"
-	publicCAs      = "/etc/ssl/certs/ca-certificates.crt"
+	journaldConf = "/etc/systemd/journald.conf.d/90-own-syslog.conf"
+	publicCAs    = "/etc/ssl/certs/ca-certificates.crt"
 )
 
 // SyslogConfig is where the server's logs go.

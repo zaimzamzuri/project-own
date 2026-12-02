@@ -38,6 +38,9 @@ type appArgs struct {
 	// Game servers only.
 	MemoryMB int               `json:"memoryMb,omitempty"`
 	Options  map[string]string `json:"options,omitempty"`
+	// SysUser is the app's site user: its containers run in that user's
+	// slice, with the site's limits ("" for a game, which has no site).
+	SysUser string `json:"sysUser,omitempty"`
 }
 
 // AppStatus is what the panel shows about an installed app.
@@ -61,6 +64,9 @@ func (a appArgs) check() (*apps.App, error) {
 			return nil, errors.New("app ports are between 20000 and 29999")
 		}
 		if err := validate.Domain(a.Domain); err != nil {
+			return nil, err
+		}
+		if err := a.checkUser(); err != nil {
 			return nil, err
 		}
 		return apps.CustomApp(*a.Custom, ""), nil // its compose file is checked once Docker has read it
@@ -102,14 +108,28 @@ func (a appArgs) check() (*apps.App, error) {
 			return nil, err
 		}
 	}
+	if err := a.checkUser(); err != nil {
+		return nil, err
+	}
 	return app, nil
+}
+
+// checkUser allows only a site user (own_...) as the app's.
+func (a appArgs) checkUser() error {
+	if a.SysUser != "" && (!strings.HasPrefix(a.SysUser, "own_") || validate.ID(strings.TrimPrefix(a.SysUser, "own_")) != nil) {
+		return fmt.Errorf("unexpected system user %q", a.SysUser)
+	}
+	return nil
 }
 
 func appDir(id string) string { return filepath.Join(appsRoot, id) }
 
 func compose(ctx context.Context, id string, timeout time.Duration, args ...string) (sysx.Result, error) {
-	full := append([]string{"compose", "--project-name", "own-" + id, "--project-directory", appDir(id),
-		"-f", filepath.Join(appDir(id), "compose.yaml")}, args...)
+	full := []string{"compose", "--project-name", "own-" + id, "--project-directory", appDir(id), "-f", filepath.Join(appDir(id), "compose.yaml")}
+	if over := filepath.Join(appDir(id), appSliceFile); fileExists(over) {
+		full = append(full, "-f", over)
+	}
+	full = append(full, args...)
 	return sysx.Run(ctx, timeout, nil, "docker", full...)
 }
 
@@ -325,6 +345,7 @@ func writeAppCompose(ctx context.Context, a appArgs, app *apps.App) error {
 	if err := writeFileAtomic(filepath.Join(appDir(a.ID), "compose.yaml"), text, 0o600); err != nil {
 		return err
 	}
+	placeApp(ctx, a.ID, a.SysUser)
 	if r, err := compose(ctx, a.ID, 30*time.Second, "config", "--quiet"); err != nil {
 		return fmt.Errorf("the app's settings were refused: %s", sysx.Tail(r.Output, 3))
 	}
@@ -373,7 +394,7 @@ func appUpdate(ctx context.Context, a appArgs, log *logBuf) error {
 		return err
 	}
 	oldImages := composeImages(ctx, a.ID)
-	putBack := func() { writeFileAtomic(cur, old, 0o600) }
+	putBack := func() { writeFileAtomic(cur, old, 0o600); placeApp(ctx, a.ID, a.SysUser) }
 	if app.Custom() {
 		checked, err := customCompose(ctx, a)
 		if err != nil {

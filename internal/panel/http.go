@@ -350,6 +350,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/update/check", s.h(s.postUpdateCheck))
 	m.HandleFunc("PUT /api/update/settings", s.h(s.setUpdateSettings))
 	m.HandleFunc("POST /api/update", s.h(s.postUpdate))
+	m.HandleFunc("DELETE /api/update/undone", s.h(s.dismissUndone))
 	s.mux = m
 }
 

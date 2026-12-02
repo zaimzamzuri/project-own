@@ -1101,7 +1101,7 @@ footer a { color: var(--paper); }
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
           <li>Every push: unit tests on amd64 and arm64, shellcheck, and builds for both.</li>
-          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 22 live suites, as root.</li>
+          <li>Every push, on real arm64 machines (Ubuntu 22.04 and 24.04): the installer and 24 live suites, as root.</li>
         </ul></div>
         <div class="box warn"><h3><svg class="i" style="color:var(--signal-ink)"><use href="#i-spark"/></svg>Not tested yet</h3><ul>
           <li>Debian on arm64 (Ubuntu on arm64 is tested on every push).</li>
@@ -1123,7 +1123,8 @@ footer a { color: var(--paper); }
       <p class="intro">Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p></div>
     </div>
     <ol class="river rv" reversed>
-      <li class="latest"><span class="v">v0.29.0</span><span class="d">Dec 2</span><p>A copy of the backups on your own PC or NAS, pulled by OWN DevKit; sites brought back from it.</p></li>
+      <li class="latest"><span class="v">v0.30.0</span><span class="d">Dec 2</span><p>An update that doesn't work is undone by itself; limits for catalogue apps; Doctor names Docker ports open past the firewall.</p></li>
+      <li><span class="v">v0.29.0</span><span class="d">Dec 2</span><p>A copy of the backups on your own PC or NAS, pulled by OWN DevKit; sites brought back from it.</p></li>
       <li><span class="v">v0.28.0</span><span class="d">Dec 2</span><p>Send the server's logs to a log server (syslog), over TLS, TCP or UDP; preview addresses to try a site before its domain points here.</p></li>
       <li><span class="v">v0.27.0</span><span class="d">Dec 2</span><p>Limits for each site; the panel behind an SSH tunnel; a forgotten-password link; offsite copies a hacked server can't delete; installing behind a proxy.</p></li>
       <li><span class="v">v0.26.0</span><span class="d">Dec 2</span><p>Alerts by email, Discord, Slack, Telegram or ntfy; scheduled tasks (cron jobs) per site; Doctor finds sites that stopped answering.</p></li>
@@ -1390,6 +1391,8 @@ footer a { color: var(--paper); }
     ['Logs to a log server', 'everything over TCP, security over UDP, TLS with its own CA, each line once'],
     ['Preview addresses', 'a site at sslip.io and under its own wildcard domain, then off'],
     ['A copy on your PC', 'backups pulled with a read-only token, checked, and a site back from them'],
+    ['App limits', "an app's containers held to its site's limits, a process past them stopped, Docker ports past the firewall named"],
+    ['An update that goes wrong', "a release that can't start undone by itself in seconds, a good one left alone"],
     ['Upgrades from older releases', 'twelve releases back to v0.1.2, filled by their own tests, all still there', [2, 4]],
     ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
     ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],

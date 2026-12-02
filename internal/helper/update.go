@@ -27,11 +27,11 @@ import (
 	"github.com/projectownhq/own/internal/sysx"
 )
 
-const (
-	// ReleaseRepo is where releases are published.
-	ReleaseRepo = "zaimzamzuri/project-own"
-	ownBinary   = "/usr/local/bin/own"
-)
+// ReleaseRepo is where releases are published.
+const ReleaseRepo = "zaimzamzuri/project-own"
+
+// ownBinary is the program; tests point it elsewhere.
+var ownBinary = "/usr/local/bin/own"
 
 var tagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 
@@ -221,6 +221,9 @@ func selfUpdate(ctx context.Context, tag string, log *logBuf) error {
 	if !tagRe.MatchString(tag) {
 		return errors.New("pick a release such as v0.2.0")
 	}
+	if watching(ctx) {
+		return errors.New("the last update is still being checked; try again in a few minutes")
+	}
 	arch := runtime.GOARCH
 	base := "https://github.com/" + ReleaseRepo + "/releases/download/" + tag + "/"
 	log.Printf("Downloading Project OWN %s (%s)", tag, arch)
@@ -258,15 +261,17 @@ func selfUpdate(ctx context.Context, tag string, log *logBuf) error {
 		os.Remove(tmp)
 		return fmt.Errorf("the new program didn't start properly, so nothing was changed: %s", sysx.Tail(r.Output, 2))
 	}
-	os.Rename(ownBinary, ownBinary+".previous") // kept for a manual rollback
+	os.Rename(ownBinary, ownBinary+".previous") // it checks the new one, and comes back if that doesn't work
 	if err := os.Rename(tmp, ownBinary); err != nil {
 		os.Rename(ownBinary+".previous", ownBinary)
 		return err
 	}
 	log.Printf("Installed %s; restarting the panel and helper in a few seconds (you stay signed in)", tag)
+	startWatch(ctx, tag, log)
 	// Restart after this answer has gone back to the panel.
-	r, err := sysx.Run(ctx, 30*time.Second, nil, "systemd-run", "--unit=own-update-restart", "--on-active=3",
-		"--timer-property=AccuracySec=1s", "--description=Project OWN: restart after an update",
+	r, err := sysx.Run(ctx, 30*time.Second, nil, "systemd-run", "--unit=own-update-restart-"+strconv.FormatInt(time.Now().Unix(), 10),
+		"--on-active=3", "--timer-property=AccuracySec=1s", "--timer-property=RemainAfterElapse=no", "--collect",
+		"--description=Project OWN: restart after an update",
 		"/bin/systemctl", "restart", "own-helper.service", "own-panel.service")
 	if err != nil {
 		log.Raw(r.Output)

@@ -4,8 +4,8 @@ package helper
 // user's systemd slice, user-UID.slice. Everything a site runs runs as its
 // own Linux user, and lands in that slice: its PHP (OpenLiteSpeed starts it
 // there when the site's cgroups setting is on), its app, background jobs
-// and tasks (Slice= in their units) and its SFTP or SSH logins (logind puts
-// them there). A drop-in on the slice holds the limits, so they last across
+// and tasks (Slice= in their units), a catalogue app's containers (see
+// applimits.go) and its SFTP or SSH logins (logind puts them there). A drop-in on the slice holds the limits, so they last across
 // restarts; the slice's cgroup counts the use.
 
 import (
@@ -174,6 +174,7 @@ func reconcileLimits(ctx context.Context, sites []ols.Site, log *logBuf) {
 			}
 		}
 	}
+	placeLimitedApps(ctx, sites, log)
 	for _, s := range apps {
 		unit := "own-app-" + s.ID + ".service"
 		up := filepath.Join(unitDir, unit)

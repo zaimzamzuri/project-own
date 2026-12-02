@@ -88,6 +88,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		sort.Strings(running)
 		add(Check{ID: "services", Level: "ok", Title: "Services running", Detail: strings.Join(running, ", ")})
 	}
+	if c := s.undoneCheck(); c != nil {
+		add(*c)
+	}
 	if u := s.updateView(); u["newer"] == true {
 		rel := u["latest"].(*helper.Release)
 		add(Check{ID: "update", Level: "warn", Title: "Project OWN " + rel.Tag + " is out",
@@ -264,6 +267,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	}
 	for _, c := range s.limitChecks(sites) {
 		add(c)
+	}
+	if c := s.dockerCheck(ctx); c != nil {
+		add(*c)
 	}
 	switch len(waiting) {
 	case 0:

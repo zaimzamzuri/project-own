@@ -2,6 +2,21 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.30.0 (2026-12-02)
+
+**Added**
+- **An update that doesn't work is undone by itself.** After installing a release, the program it replaced (known to work) watches the new one from a unit of its own: if the panel or the helper doesn't come back on it, doesn't answer, or keeps stopping, it puts itself back and starts them again. A program that stops as soon as it starts is seen in seconds (systemd's restart count), anything else within three minutes. The Dashboard says **The update to vX was undone**, with why and what the panel and helper last wrote; Doctor lists it, the activity log has it, and it's always sent as an alert. The program that didn't work is kept as `own.failed`; `journalctl -t own-update-watch` has the watcher's own lines. While an update is being checked, another is refused. Applies to updates from this release on (the release you update from does the watching).
+- **Limits for catalogue apps**: CPU, memory and processes, on the app's site, for all its containers together (the database too). Each app's containers now run in its site user's systemd slice, where site limits already apply (Docker's `cgroup_parent`, named in a compose file of Project OWN's next to the app's own), so the app's use is counted with its site's and Doctor's limit warnings cover it. Apps installed before move there with one restart when their limits are first saved, or at their next update.
+- **Doctor warns about Docker ports open past the firewall.** Docker forwards a published port (`-p 8080:80`) to its container before the firewall looks, so a container you run yourself can be reached from the internet whatever the firewall says. Doctor names each one, unless the firewall opens that port too; Project OWN's own apps publish inside the server only.
+
+**Fixed**
+- Updating twice without a reboot could fail to schedule the restart (`own-update-restart` already loaded): each restart now has a unit of its own.
+
+**Tests**
+- New `test-rollback.sh`: a program that answers `own version` but can't run the panel or the helper, put in place the way an update does it, is undone by itself in seconds (the previous program back, the failed one kept, why written down with the services' last lines, the panel, Doctor and the activity log saying so, still signed in); an update while one is checked is refused; an update that works is left alone and the note goes. `test-update.sh` now checks that a real update from GitHub is watched and left alone.
+- New `test-applimits.sh`: Uptime Kuma's containers in its site's slice from the start (the app's compose file untouched), counted, limited to 512 MB, half a core and 256 processes, a process in it that grows past 512 MB stopped while the app keeps answering, an app from before moved in by saving its limits, limits off; and Doctor naming a container published with `-p 18080:3001`, not one on 127.0.0.1.
+- Unit tests: the watcher against a fake systemd (works, comes up late, never starts, systemd gives up, stops as soon as it starts, keeps restarting, still the old program, doesn't answer), the rollback and its note, the panel's notice, check, alert and dismissal; limits allowed on an app's site but not a plain proxy, the app's site user passed to the helper; published ports read from `docker inspect` and the ones past the firewall picked out.
+
 ## v0.29.0 (2026-12-02)
 
 **Added**

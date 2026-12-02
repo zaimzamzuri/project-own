@@ -182,7 +182,7 @@ func serverSize() (cpus int, memMB int) {
 }
 
 func limitsSiteOK(site *store.Site) error {
-	if site.Kind == "balancer" || site.Kind == "proxy" {
+	if site.Kind == "balancer" || (site.Kind == "proxy" && site.AppID == "") {
 		return errf(http.StatusBadRequest, "this kind of site runs nothing of its own to limit")
 	}
 	return nil

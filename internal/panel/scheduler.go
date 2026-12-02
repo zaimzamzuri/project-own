@@ -25,6 +25,7 @@ func (s *Server) scheduler(ctx context.Context) {
 			s.watchAlerts(ctx)
 			s.emptyBin(ctx)
 			s.dailyUpdateCheck(ctx)
+			s.noteUndoneUpdate()
 			s.weeklySecurity(ctx, time.Now())
 			if time.Since(lastSecurity) > time.Hour {
 				lastSecurity = time.Now()

@@ -6,7 +6,9 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +55,9 @@ func (s *Server) updateView() map[string]any {
 	var auto bool
 	s.store.View(func(st *store.State) { auto = st.Settings.AutoUpdateCheck })
 	out := map[string]any{"current": s.cfg.Version, "autoCheck": auto}
+	if rb := s.undoneUpdate(); rb != nil {
+		out["undone"] = rb
+	}
 	if s.updates.latest != nil {
 		out["latest"] = s.updates.latest
 		out["checkedAt"] = s.updates.checked
@@ -126,6 +131,66 @@ func (s *Server) postUpdate(r *http.Request, p *principal) (any, error) {
 		return nil, err
 	})
 	return map[string]string{"job": j.ID}, nil
+}
+
+// rollbackFile is where the watcher writes down an update it undid.
+var rollbackFile = helper.RollbackFile
+
+// undoneUpdate is the update the watcher last undid, if this server still
+// runs the release it went back to.
+func (s *Server) undoneUpdate() *helper.Rollback {
+	b, err := os.ReadFile(rollbackFile)
+	if err != nil {
+		return nil
+	}
+	var rb helper.Rollback
+	if json.Unmarshal(b, &rb) != nil || strings.TrimPrefix(rb.To, "v") == strings.TrimPrefix(s.cfg.Version, "v") {
+		return nil
+	}
+	return &rb
+}
+
+// noteUndoneUpdate puts an undone update in the activity log, once.
+func (s *Server) noteUndoneUpdate() {
+	rb := s.undoneUpdate()
+	if rb == nil || rb.Seen {
+		return
+	}
+	s.audit.Add(store.Entry{Actor: "system", Via: "update", Action: "update.undone", Target: rb.To, OK: false, Detail: rb.Reason})
+	rb.Seen = true
+	if b, err := json.MarshalIndent(rb, "", "  "); err == nil {
+		tmp := rollbackFile + ".tmp"
+		if os.WriteFile(tmp, append(b, '\n'), 0o640) == nil {
+			os.Rename(tmp, rollbackFile)
+		}
+	}
+}
+
+// undoneCheck is Doctor's finding about an undone update.
+func (s *Server) undoneCheck() *Check {
+	rb := s.undoneUpdate()
+	if rb == nil {
+		return nil
+	}
+	if !rb.Back {
+		return &Check{ID: "update-undone", Level: "bad", Title: "The update to " + rb.To + " didn't work, and going back didn't either",
+			Detail: rb.Reason, Fix: "On the server, run `sudo journalctl -t own-update-watch` to see what happened, then `sudo own update` to try again."}
+	}
+	return &Check{ID: "update-undone", Level: "warn", Title: "The update to " + rb.To + " was undone",
+		Detail: "It didn't work (" + rb.Reason + "), so Project OWN went back to " + rb.From + " by itself on " + rb.At.Local().Format("2 Jan 2006 15:04") + ".",
+		Fix:    "Nothing else needs doing. Try again when a newer release is out; the Dashboard has what the panel and helper last wrote."}
+}
+
+func (s *Server) dismissUndone(r *http.Request, p *principal) (any, error) {
+	if !p.isOwner() {
+		return nil, errNotAllowed
+	}
+	err := os.Remove(rollbackFile)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	s.audited(r, p, "update.undone.dismiss", "", err)
+	return s.updateView(), err
 }
 
 // dailyUpdateCheck runs from the scheduler when the owner turned it on.

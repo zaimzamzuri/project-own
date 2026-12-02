@@ -136,6 +136,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if s.cfg.CLISocket != "" {
 		go func() { errs <- s.serveCLI(ctx) }()
 	}
+	s.noteUndoneUpdate()
 	go s.scheduler(ctx)
 	go s.refreshWebConfig(ctx)
 	go func() {

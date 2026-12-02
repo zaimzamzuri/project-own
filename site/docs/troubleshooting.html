@@ -261,6 +261,7 @@ journalctl -u SERVICE</code></pre></div>
       <p>To go to a particular release, name it: <code>sudo own update v0.2.0</code>. Running the installer again also upgrades.</p>
       <ul>
       <li>The release's signature is checked, then each download against its signed SHA-256 list; the new program must start before it's installed, and the previous one is kept.</li>
+      <li><b>An update that doesn't work is undone by itself.</b> After the restart, the program the update replaced watches the new one for up to three minutes. If the panel or the helper doesn't come up on it, doesn't answer, or keeps stopping, it puts itself back and starts them again, usually within a minute. The Dashboard then says <b>The update to vX was undone</b>, with why and what the panel and helper last wrote; Doctor lists it, the activity log has it, and an alert goes out if you've set up alerts. Nothing else needs doing: try again when a newer release is out. The program that didn't work is kept as <code>/usr/local/bin/own.failed</code>, and <code>sudo journalctl -t own-update-watch</code> shows what the watcher did.</li>
       <li>After an update, the panel rewrites every site's web server settings once, so fixes reach existing sites.</li>
       <li>New versions of catalogue apps arrive with updates; update each app from <b>Apps</b> when you choose.</li>
       <li>Until version 1.0, only the latest release gets security fixes, so keep up.</li>

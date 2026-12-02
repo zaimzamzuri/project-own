@@ -590,18 +590,30 @@ function updateCard() {
   const err = errorBox();
   const draw = (u) => {
     const parts = [h('div', { class: 'spread' }, h('strong', {}, 'Project OWN'), h('span', { class: 'muted small' }, `version ${u.current}`))];
+    const un = u.undone;
+    if (un) {
+      parts.push(h('div', { class: un.back ? 'notice warn' : 'notice bad' },
+        un.back
+          ? [h('strong', {}, `The update to ${un.to} was undone. `), `It didn't work (${un.reason}), so Project OWN went back to ${un.from} by itself, ${ago(un.at)}. Nothing else needs doing.`]
+          : [h('strong', {}, `The update to ${un.to} didn't work, and going back didn't either. `), `${un.reason}. On the server, run sudo journalctl -t own-update-watch to see what happened.`],
+        un.log ? h('details', {}, h('summary', {}, 'What the panel and helper last wrote'), h('div', { class: 'log' }, un.log)) : null,
+        owner ? h('div', { style: 'margin-top:8px' }, h('button', { class: 'small', onclick: async () => {
+          try { draw(await api('DELETE', '/api/update/undone')); } catch (e) { err.show(e); }
+        } }, 'Hide this')) : null));
+    }
     if (u.latest && u.newer) {
       parts.push(h('div', { class: 'notice warn' }, h('strong', {}, `${u.latest.tag} is out. `),
         h('a', { href: u.latest.url, target: '_blank', rel: 'noopener noreferrer' }, 'What\'s new')),
       u.latest.notes ? h('details', {}, h('summary', {}, 'Release notes'), h('div', { class: 'log' }, u.latest.notes)) : null,
       owner ? h('button', { class: 'primary', onclick: async () => {
-        if (!(await confirmBox(`Update to ${u.latest.tag}?`, 'Your sites keep running. The panel restarts for a few seconds and you stay signed in.', 'Update'))) return;
+        if (!(await confirmBox(`Update to ${u.latest.tag}?`, `Your sites keep running. The panel restarts for a few seconds and you stay signed in. If the new version doesn't come up properly, it goes back to ${u.current} by itself.`, 'Update'))) return;
         try {
           const r = await api('POST', '/api/update', { tag: u.latest.tag });
           await runJob(r.job, `Updating to ${u.latest.tag}`);
-          card.replaceChildren(h('p', {}, h('span', { class: 'spinner' }), ' Restarting the panel...'));
+          card.replaceChildren(h('p', {}, h('span', { class: 'spinner' }), ' Restarting the panel...'),
+            h('p', { class: 'small muted' }, `If ${u.latest.tag} doesn't come up properly, Project OWN goes back to ${u.current} by itself within a few minutes, and says why here.`));
           const want = u.latest.tag.replace(/^v/, '');
-          for (let i = 0; i < 60; i++) {
+          for (let i = 0; i < 110; i++) {
             await new Promise((res) => setTimeout(res, 2000));
             try { const hl = await api('GET', '/api/health'); if (hl.version === want) { location.reload(); return; } } catch (_) { /* restarting */ }
           }
@@ -985,7 +997,7 @@ async function siteView(id) {
     } }, 'Move to bin')) : null;
   const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
-    isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage && files ? limitsCard(site) : null, manage ? logsCard(site) : null,
+    isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage && (files || site.appId) ? limitsCard(site) : null, manage ? logsCard(site) : null,
     files ? deployCard(site, site.level) : null, files && manage ? tasksCard(site) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), manage && !site.worker && !state.status.desktop ? previewCard(site) : null, files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
@@ -2568,8 +2580,10 @@ function limitsCard(site) {
   const err = errorBox();
   const draw = (d) => {
     const l = d.limits || {}, u = d.use || {}, srv = d.server || {};
-    const php = site.kind === 'php';
-    const parts = [h('p', { class: 'small' }, 'The most this site may use of the server, counting everything it runs: ', php ? 'its PHP, ' : '', isApp(site.kind) ? 'its app, ' : '', 'its scheduled tasks and its SFTP sessions. Over its memory limit, the kernel stops one of the site\'s own processes, never another site\'s.')];
+    const php = site.kind === 'php', docker = !!site.appId;
+    const parts = [docker
+      ? h('p', { class: 'small' }, 'The most this app may use of the server, all its containers together (its database too). Over its memory limit, the kernel stops one of the app\'s own processes, never another site\'s. An app installed before Project OWN 0.30.0 restarts once when its limits are first saved, to move into its group.')
+      : h('p', { class: 'small' }, 'The most this site may use of the server, counting everything it runs: ', php ? 'its PHP, ' : '', isApp(site.kind) ? 'its app, ' : '', 'its scheduled tasks and its SFTP sessions. Over its memory limit, the kernel stops one of the site\'s own processes, never another site\'s.')];
     if (!d.ready) parts.push(h('div', { class: 'notice warn small' }, 'This server can\'t group programs, so CPU, memory and process limits can\'t apply here. They need cgroups v2 under systemd, which containers such as LXC and OpenVZ often don\'t give.'));
     else if (php && !d.phpCounted) parts.push(h('div', { class: 'notice small' }, 'With Nginx or Apache, the site\'s PHP isn\'t counted here or held to its CPU and memory limits; PHP requests at once still applies.'));
     if (u.counted) {
@@ -2578,7 +2592,7 @@ function limitsCard(site) {
         h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Memory now'), h('div', { class: 'big' }, fmtMem(u.memory)), h('div', { class: 'sub' }, `most in the last hour: ${fmtMem(u.memoryHour)}`)),
         h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Processes'), h('div', { class: 'big' }, String(u.processes)), h('div', { class: 'sub' }, 'and threads, now'))));
       if (u.oomHour) parts.push(h('div', { class: 'notice warn small' }, `In the last hour, ${u.oomHour === 1 ? 'one of its processes was' : u.oomHour + ' of its processes were'} stopped for going over the memory limit.`));
-    } else if (d.ready) parts.push(h('p', { class: 'small muted' }, 'Nothing of the site\'s is running right now (PHP starts with the first visit).'));
+    } else if (d.ready) parts.push(h('p', { class: 'small muted' }, docker ? 'The app isn\'t counted yet: it\'s stopped, or was installed before Project OWN 0.30.0 and moves into its group when its limits are first saved.' : 'Nothing of the site\'s is running right now (PHP starts with the first visit).'));
     const cores = Math.max(1, srv.cpus || 1), memMB = srv.memoryMb || 0;
     const cpu = limitChoices([25, 50, 100, 200, 400, 800, 1600].filter((v) => v <= cores * 100), l.cpu, fmtCPU, 'No CPU limit');
     const mem = limitChoices([128, 256, 512, 1024, 2048, 4096, 8192, 16384].filter((v) => !memMB || v < memMB), l.memoryMb, fmtMemMB, 'No memory limit');
@@ -2595,7 +2609,7 @@ function limitsCard(site) {
         } catch (ex) { err.show(ex); }
       } },
         field('CPU', cpu, '100% is one core. Over it, the site slows down instead of slowing others.'),
-        field('Memory', mem, 'Its PHP, app and tasks together. Past it, nothing goes to swap.'),
+        field('Memory', mem, docker ? 'All its containers together. Past it, nothing goes to swap.' : 'Its PHP, app and tasks together. Past it, nothing goes to swap.'),
         field('Processes', procs, 'Stops a runaway script from starting thousands of processes.'),
         workers ? field('PHP requests at once', workers, 'More wait their turn. Each can use up to PHP\'s memory limit (Optimize).') : null,
         h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save limits'))));
@@ -2966,7 +2980,7 @@ async function doctorView() {
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'security.unban': 'Unbanned an address', 'app.install': 'Installed an app', 'app.remove': 'Removed an app', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'update.undone': "Undid an update that didn't work", 'update.undone.dismiss': 'Hid the note about an undone update', 'security.unban': 'Unbanned an address', 'app.install': 'Installed an app', 'app.remove': 'Removed an app', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
   'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
   'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
   'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',

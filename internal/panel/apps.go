@@ -323,7 +323,7 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
 			return nil
 		})
-		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets, "custom": a.Custom}); err != nil {
+		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets, "custom": a.Custom, "sysUser": site.SysUser}); err != nil {
 			j.logf("Removing what was set up, so nothing is left half-installed")
 			s.removeAppNow(ctx, j, appID, true)
 			return fail(err)
@@ -500,10 +500,10 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	if err != nil {
 		return nil, errf(http.StatusConflict, err.Error())
 	}
-	var domain string
+	var domain, sysUser string
 	s.store.View(func(st *store.State) {
 		if site := st.SiteByID(rec.SiteID); site != nil {
-			domain = site.Domain
+			domain, sysUser = site.Domain, site.SysUser
 		}
 	})
 	secrets := map[string]string{} // only used for secrets a newer version adds
@@ -513,7 +513,7 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	what := fmt.Sprintf("%s from %s to %s", app.Name, rec.Version, app.Version)
 	j := s.startJob("Update "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		_, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets,
-			"memoryMb": rec.MemoryMB, "options": rec.Options, "custom": rec.Custom})
+			"memoryMb": rec.MemoryMB, "options": rec.Options, "custom": rec.Custom, "sysUser": sysUser})
 		if err == nil {
 			err = s.store.Update(func(st *store.State) error {
 				for _, a := range st.Apps {

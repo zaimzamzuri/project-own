@@ -85,6 +85,10 @@ func main() {
 		err = resetPassword(os.Args[2:])
 	case "update":
 		err = update(ctx, os.Args[2:])
+	case "update-watch": // run by Project OWN after an update, from the program it replaced
+		if err = needRoot(); err == nil {
+			err = helper.WatchUpdate(ctx, os.Args[2:])
+		}
 	case "status":
 		err = status()
 	case "mcp":

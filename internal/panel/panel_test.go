@@ -49,9 +49,10 @@ type fakeHelper struct {
 
 	args map[string]json.RawMessage // the last arguments of each action
 
-	tweak    func(*helper.SystemInfo) // changes what system.info says
-	useCalls int                      // limits.usage calls: each adds 30 s of CPU and a stopped process
-	local    []string                 // backup stores on the server (backup.local)
+	tweak     func(*helper.SystemInfo) // changes what system.info says
+	useCalls  int                      // limits.usage calls: each adds 30 s of CPU and a stopped process
+	local     []string                 // backup stores on the server (backup.local)
+	published []helper.Published       // ports Docker publishes (docker.published)
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -89,6 +90,10 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 			return helper.Response{}, fmt.Errorf("postfix refused the settings")
 		}
 		f.mailCfg = c
+	case "docker.published":
+		f.mu.Lock()
+		res = f.published
+		f.mu.Unlock()
 	case "mail.dkim":
 		res = map[string]string{"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA"}
 	case "mail.usage":
@@ -1070,6 +1075,15 @@ func TestApps(t *testing.T) {
 	if site == nil || site.Kind != "proxy" || site.ProxyPort != app.Port || app.Port < 20000 || site.AppID != app.ID {
 		t.Fatalf("site %+v app %+v", site, app)
 	}
+	// its containers run as its site's, so the site's limits hold the app
+	if a := mustJSON(fh.lastArgs(t, "app.install")); !strings.Contains(a, `"sysUser":"`+site.SysUser+`"`) {
+		t.Errorf("app.install = %s", a)
+	}
+	owner.must("PUT", "/api/sites/"+site.ID+"/limits", map[string]any{"memoryMb": 256, "phpWorkers": 4}, 400)
+	owner.must("PUT", "/api/sites/"+site.ID+"/limits", map[string]any{"memoryMb": 256, "cpu": 50}, 200)
+	if a := mustJSON(fh.lastArgs(t, "ols.apply")); !strings.Contains(a, `"app":"`+app.ID+`"`) || !strings.Contains(a, `"memoryMb":256`) {
+		t.Errorf("ols.apply = %s", a)
+	}
 	// its site can't be deleted on its own
 	owner.must("DELETE", "/api/sites/"+site.ID, nil, 409)
 	// the same domain can't be used twice
@@ -1115,6 +1129,8 @@ func TestApps(t *testing.T) {
 	owner.must("POST", "/api/sites", map[string]any{"domain": "node.example.com", "kind": "proxy", "proxyPort": 22000}, 400)
 	ps := owner.must("POST", "/api/sites", map[string]any{"domain": "node.example.com", "kind": "proxy", "proxyPort": 3000}, 200)
 	waitJob(t, owner, ps["job"].(string))
+	// a proxy to an app of yours runs nothing of Project OWN's to limit
+	owner.must("PUT", "/api/sites/"+ps["siteId"].(string)+"/limits", map[string]any{"memoryMb": 256}, 400)
 	// members can't touch apps
 	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
 	mem := newClient(t, ts.URL)

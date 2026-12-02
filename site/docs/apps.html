@@ -328,6 +328,7 @@ bin/rails db:prepare</code></pre></div>
       <li>Apps run at pinned versions. Newer ones arrive with Project OWN's updates, and you choose when to apply them: click <b>Update to</b> the new version. It keeps its data and passwords, and is offline for a minute or two. If the download fails, nothing changes. A backup first is wise.</li>
       <li><b>Remove</b> frees the disk its program took. Leave <b>Keep its data on the server</b> ticked to keep its data (in <code>/srv/own/apps/ID</code>), or untick it to delete everything, which can't be undone.</li>
       <li>Apps run in Docker and listen only inside the server: visitors reach them through their own site.</li>
+      <li>An app can be given <b>limits</b> (CPU, memory and processes, for all its containers together) on its site's page. See <a href="sites.html#limits">Limits</a>.</li>
       </ul>
 
       <h2 id="games">Game servers</h2>

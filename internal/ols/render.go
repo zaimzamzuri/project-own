@@ -40,6 +40,9 @@ type Site struct {
 	PHPVersion string `json:"phpVersion,omitempty"`
 	ProxyPort  int    `json:"proxyPort,omitempty"` // proxy and apps: the app's port on 127.0.0.1
 	SysUser    string `json:"sysUser"`
+	// App is the catalogue app (its ID) a proxy site is the front of: its
+	// containers run in the site user's slice, held to the site's limits.
+	App string `json:"app,omitempty"`
 	// Runtime is an app's runtime version, such as node@22; empty runs it on
 	// the server's own Node.js or Python package (or, for command, nothing).
 	Runtime string `json:"runtime,omitempty"`
@@ -164,6 +167,14 @@ func (s Site) Validate() error {
 	}
 	if s.SysUser != SysUser(s.ID) {
 		return fmt.Errorf("unexpected system user %q", s.SysUser)
+	}
+	if s.App != "" {
+		if s.Kind != "proxy" {
+			return fmt.Errorf("only an app's own site fronts it")
+		}
+		if err := validate.ID(s.App); err != nil {
+			return err
+		}
 	}
 	if s.Worker && !s.RunsApp() {
 		return fmt.Errorf("only an app Project OWN runs can be a worker")

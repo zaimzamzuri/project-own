@@ -23,7 +23,7 @@ import (
 func sprintf(format string, a ...any) string { return fmt.Sprintf(format, a...) }
 
 func toOLS(s *store.Site) ols.Site {
-	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser,
+	return ols.Site{ID: s.ID, Domain: s.Domain, Aliases: s.Aliases, Kind: s.Kind, PHPVersion: s.PHPVersion, ProxyPort: s.ProxyPort, SysUser: s.SysUser, App: s.AppID,
 		Runtime: s.Runtime, Worker: s.Worker, Tune: s.Tune, Backends: s.Backends, Tasks: s.Tasks, Limits: s.Limits, Preview: s.Preview}
 }
 

@@ -71,11 +71,12 @@ func (s *Server) watchAlerts(ctx context.Context) {
 }
 
 // alertWorthy says whether a Doctor finding is worth an alert: problems
-// always, warnings when asked for (but not an update being out, or sites
-// waiting for their DNS, which aren't something going wrong).
+// always, and an update undone; other warnings when asked for (but not an
+// update being out, or sites waiting for their DNS, which aren't something
+// going wrong).
 func alertWorthy(c Check, warnings bool) bool {
 	switch {
-	case c.Level == "bad":
+	case c.Level == "bad", c.ID == "update-undone":
 		return true
 	case c.Level == "warn" && warnings:
 		return c.ID != "update" && c.ID != "dns-waiting" && !strings.HasPrefix(c.ID, "ssl-") && !strings.HasPrefix(c.ID, "dns-")

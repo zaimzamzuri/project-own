@@ -156,6 +156,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li>It works alongside the firewall rules some cloud images come with (Oracle Cloud's, for one), and takes over from their "reject everything else" rule once you confirm, keeping a backup of the original.</li>
       <li>If UFW is also on, the page and Doctor say so. Turn it off with <code>sudo ufw disable</code>: this firewall already blocks everything you haven't opened.</li>
+      <li><b>Docker's published ports go around it.</b> Docker forwards a port published with <code>-p 8080:80</code> to its container before the firewall looks, so it can be reached from the internet whatever the firewall says. Project OWN's own apps publish inside the server only. For containers you run yourself, Doctor names each port open this way; publish it on <code>127.0.0.1</code> only (<code>-p 127.0.0.1:8080:80</code>) and put a site in front of it, or open the port in <b>Extra ports to open</b> if it's meant to be public.</li>
       <li>Cloud providers often have a firewall of their own, outside the server. See <a href="install.html#cloud-firewalls">Cloud firewalls</a>.</li>
       </ul>
 

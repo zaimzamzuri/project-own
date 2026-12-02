@@ -46,6 +46,8 @@ TO="${OWN_TEST_UPDATE_TO:-$LATEST}"
 BJ=$(post POST /api/update '{"tag":"v1; rm -rf /"}' | jq -r .job); sleep 2
 check "a bad release name is refused" "c $P/api/jobs/$BJ | jq -e '.status==\"failed\"' >/dev/null"
 before=$(stat -c %Y /usr/local/bin/own)
+since=$(date '+%Y-%m-%d %H:%M:%S')
+touch /tmp/own-update-start
 JOB=$(post POST /api/update "{\"tag\":\"$TO\"}" | jq -r .job)
 for _ in $(seq 1 120); do
   st=$(c "$P/api/jobs/$JOB" | jq -r .status 2>/dev/null)
@@ -63,4 +65,7 @@ check "the previous program is kept for a rollback" "[ -x /usr/local/bin/own.pre
 check "panel and helper restarted" "[ \$(stat -c %Y /usr/local/bin/own) -gt $before ] && systemctl is-active --quiet own-panel own-helper"
 check "still signed in after the restart" "c $P/api/me | jq -e '.username==\"boss\"' >/dev/null"
 check "the update is in the activity log" "grep -q '\"action\":\"update.install\"' /var/lib/own/audit.log"
+# the program it replaced (this build) watches the new one, and leaves it alone when it works
+for _ in $(seq 1 90); do journalctl -t own-update-watch --since "$since" --no-pager | grep -qF "$TO is working" && break; sleep 1; done
+check "the program it replaced checked it and left it" "journalctl -t own-update-watch --since '$since' --no-pager | grep -qF '$TO is working' && own version | grep -qF '${TO#v}' && [ -z \"\$(find /usr/local/bin -maxdepth 1 -name own.failed -newer /tmp/own-update-start)\" ]"
 echo "== $pass passed, $fail failed"
