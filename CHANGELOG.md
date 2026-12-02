@@ -11,6 +11,11 @@ What changed in each release, newest first. The development history at the end r
 
 **Fixed**
 - Updating twice without a reboot could fail to schedule the restart (`own-update-restart` already loaded): each restart now has a unit of its own.
+- The firewall page's SSH tunnel hint used the port and address the browser had, which through a tunnel or proxy pointed at localhost; it now gives the panel's own port and `you@your-server`.
+- The Limits card's figures keep their unit in smaller type, so "56% of a core" no longer wraps in its tile.
+
+**Website**
+- New screenshots: a site's Limits card with what it uses, and the Firewall page with who can reach the panel.
 
 **Tests**
 - New `test-rollback.sh`: a program that answers `own version` but can't run the panel or the helper, put in place the way an update does it, is undone by itself in seconds (the previous program back, the failed one kept, why written down with the services' last lines, the panel, Doctor and the activity log saying so, still signed in); an update while one is checked is refused; an update that works is left alone and the note goes. `test-update.sh` now checks that a real update from GitHub is watched and left alone.

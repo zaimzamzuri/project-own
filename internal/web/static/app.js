@@ -1372,7 +1372,9 @@ async function firewallView() {
   const pf = fw.panelFrom || [];
   const mode0 = !pf.length ? 'all' : pf.length === 1 && pf[0] === 'tailscale' ? 'tailscale' : pf.length === 1 && pf[0] === 'ssh' ? 'ssh' : 'list';
   const from = h('input', { type: 'text', value: mode0 === 'list' ? pf.join(', ') : '', placeholder: '203.0.113.7, 198.51.100.0/24', 'aria-label': 'Addresses' });
-  const host = location.hostname, port = location.port || '443';
+  // opened through a tunnel already, localhost isn't where to connect: the server's own name
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const host = local ? 'your-server' : location.hostname, port = String((fw.planned && fw.planned.panelPort) || location.port || 443);
   const modes = [
     ['all', 'Anyone', 'The sign-in page is open to the internet; two-factor codes and slowed-down guessing protect it.'],
     ['tailscale', 'Only my devices on Tailscale', 'Turn Tailscale on first (Remote access), then open the panel at its Tailscale address.'],
@@ -2574,6 +2576,8 @@ function deployCard(site, level) {
 // limitsCard: the most of the server a site may use, and what it uses now.
 const fmtMem = (b) => b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.round(b / (1 << 20))} MB`;
 const fmtCPU = (p) => p >= 95 ? `${(p / 100).toFixed(1)} cores` : `${Math.round(p)}% of a core`;
+// bigUnit splits '56% of a core' or '251 MB' for a tile: the number big, its unit small.
+const bigUnit = (t) => { const m = /^([0-9.]+%?)\s+(.*)$/.exec(t); return m ? [m[1], h('small', {}, m[2])] : [t]; };
 const fmtMemMB = (mb) => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 function limitChoices(values, current, label, none) {
   const vals = [...new Set([0, ...values, current || 0])].sort((a, b) => a - b);
@@ -2593,8 +2597,8 @@ function limitsCard(site) {
     else if (php && !d.phpCounted) parts.push(h('div', { class: 'notice small' }, 'With Nginx or Apache, the site\'s PHP isn\'t counted here or held to its CPU and memory limits; PHP requests at once still applies.'));
     if (u.counted) {
       parts.push(h('div', { class: 'tiles' },
-        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'CPU, last minute'), h('div', { class: 'big' }, fmtCPU(u.cpu)), h('div', { class: 'sub' }, `busiest minute in the hour: ${fmtCPU(u.cpuHour)}`)),
-        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Memory now'), h('div', { class: 'big' }, fmtMem(u.memory)), h('div', { class: 'sub' }, `most in the last hour: ${fmtMem(u.memoryHour)}`)),
+        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'CPU, last minute'), h('div', { class: 'big' }, ...bigUnit(fmtCPU(u.cpu))), h('div', { class: 'sub' }, `busiest minute in the hour: ${fmtCPU(u.cpuHour)}`)),
+        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Memory now'), h('div', { class: 'big' }, ...bigUnit(fmtMem(u.memory))), h('div', { class: 'sub' }, `most in the last hour: ${fmtMem(u.memoryHour)}`)),
         h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Processes'), h('div', { class: 'big' }, String(u.processes)), h('div', { class: 'sub' }, 'and threads, now'))));
       if (u.oomHour) parts.push(h('div', { class: 'notice warn small' }, `In the last hour, ${u.oomHour === 1 ? 'one of its processes was' : u.oomHour + ' of its processes were'} stopped for going over the memory limit.`));
     } else if (d.ready) parts.push(h('p', { class: 'small muted' }, docker ? 'The app isn\'t counted yet: it\'s stopped, or was installed before Project OWN 0.30.0 and moves into its group when its limits are first saved.' : 'Nothing of the site\'s is running right now (PHP starts with the first visit).'));

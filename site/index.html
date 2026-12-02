@@ -703,7 +703,7 @@ footer a { color: var(--paper); }
               <li><b>Logs</b> on each site's page: PHP errors, web server errors, visits and the app's own output.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Sites › shop.example.com</span></div><img src="img/site.webp" width="1440" height="900" loading="lazy" alt="A site's page in Project OWN: deploy from Git, upload files over SFTP, and a share link with a QR code"></div><figcaption><b>FIG. 1</b>A site's page: Git deploys, SFTP and a share link.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Sites › shop.example.com</span></div><img src="img/site.webp?v=030" width="1440" height="900" loading="lazy" alt="The Limits card on shop.example.com's page: 56% of a core over the last minute, 252 MB of memory and 8 processes now, held to 1 core, 1 GB of memory, 256 processes and 6 PHP requests at once"></div><figcaption><b>FIG. 1</b>A site's limits, and what it uses now.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-deploy" aria-labelledby="t-deploy" hidden>
@@ -802,7 +802,7 @@ footer a { color: var(--paper); }
               <li><b>Works with cloud firewalls</b>, such as Oracle Cloud's built-in rules, and says where to open ports.</li>
             </ul>
           </div>
-          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Security</span></div><img src="img/security.webp" width="1440" height="900" loading="lazy" alt="The Security page: fail2ban, a security check-up scoring 66 of 100 with one warning, and a malware scan that found nothing"></div><figcaption><b>FIG. 6</b>Banned guessers, a check-up score and a malware scan.</figcaption></figure>
+          <figure class="figure"><div class="frame"><div class="top"><i></i><i></i><i></i><span>my-server · Firewall</span></div><img src="img/security.webp?v=030" width="1440" height="900" loading="lazy" alt="The Firewall page: SSH, the panel and web open; a check from the internet; extra ports to open; and who can reach the panel: anyone, only devices on Tailscale, only through an SSH tunnel, or only chosen addresses"></div><figcaption><b>FIG. 6</b>What's open, and who can reach the panel.</figcaption></figure>
         </div>
 
         <div class="panel" role="tabpanel" id="p-remote" aria-labelledby="t-remote" hidden>
@@ -1077,7 +1077,7 @@ footer a { color: var(--paper); }
       <div><span class="tag">Firewall</span><h3>Closed, with an undo</h3><p>Only SSH, the panel and your software's ports. Lock yourself out and it reverts after 90 seconds.</p></div>
       <div><span class="tag">Browser</span><h3>A strict page</h3><p>A Content-Security-Policy with no inline scripts, no outside libraries, and every bit of text set as text, never HTML.</p></div>
       <div><span class="tag">Records</span><h3>An append-only log</h3><p>Every change from the panel, the API, the command line or an assistant, and every refused attempt.</p></div>
-      <div><span class="tag">Updates</span><h3>Signed releases</h3><p>Only from this project's releases, their signature and SHA-256 list checked, and the old program kept.</p></div>
+      <div><span class="tag">Updates</span><h3>Signed releases</h3><p>Only from this project's releases, their signature and SHA-256 list checked. One that doesn't start properly is undone by itself.</p></div>
       <div><span class="tag">Imports</span><h3>Nothing trusted</h3><p>Uploaded backups are unpacked without privileges, and no link inside them is ever followed.</p></div>
     </div>
   </div>
