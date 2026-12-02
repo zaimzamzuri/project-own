@@ -30,9 +30,9 @@ trap 'stop; c -X DELETE -H "X-CSRF-Token: $CSRF" $P/api/syslog >/dev/null' EXIT
 R=$RANDOM$RANDOM
 
 echo "-- all the logs, over TCP"
-socat -u TCP-LISTEN:5514,fork,reuseaddr OPEN:$W/tcp.log,creat,append &
+socat -u TCP-LISTEN:5514,fork,reuseaddr,bind=127.0.0.1 OPEN:$W/tcp.log,creat,append &
 sleep 1
-S=$(post PUT /api/syslog '{"host":"localhost","port":5514,"protocol":"tcp","what":"all"}')
+S=$(post PUT /api/syslog '{"host":"127.0.0.1","port":5514,"protocol":"tcp","what":"all"}')
 echo "$S" | jq -e .error >/dev/null && echo "   $(echo "$S" | jq -r .error)"
 check "set up (rsyslog installed and running)" "jq -e '.syslog.protocol == \"tcp\"' <<<\"\$S\" >/dev/null && systemctl is-active --quiet rsyslog && [ -f /etc/rsyslog.d/90-own-forward.conf ]"
 logger -t own-test "plain line $R"
@@ -61,7 +61,9 @@ openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout $W/srv.key -ou
 printf 'subjectAltName=DNS:localhost\n' > $W/ext
 openssl x509 -req -in $W/srv.csr -CA $W/ca.pem -CAkey $W/ca.key -CAcreateserial -days 2 -extfile $W/ext -out $W/srv.pem >/dev/null 2>&1
 cat $W/srv.pem $W/srv.key > $W/srv.both
-socat -u OPENSSL-LISTEN:6514,fork,reuseaddr,cert=$W/srv.both,verify=0 OPEN:$W/tls.log,creat,append &
+# localhost may be ::1 first (as on GitHub's machines): listen on both where IPv6 is there
+PF=""; [ -e /proc/net/if_inet6 ] && PF=",pf=ip6,ipv6only=0"
+socat -u OPENSSL-LISTEN:6514,fork,reuseaddr$PF,cert=$W/srv.both,verify=0 OPEN:$W/tls.log,creat,append &
 sleep 1
 BODY=$(jq -n --rawfile ca $W/ca.pem '{host:"localhost",port:6514,protocol:"tls",what:"all",ca:$ca}')
 S=$(post PUT /api/syslog "$BODY")
