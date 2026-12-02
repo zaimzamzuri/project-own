@@ -95,6 +95,14 @@ func (s *Server) getOffsite(r *http.Request, p *principal) (any, error) {
 		out["kitAt"] = kitAt
 	}
 	out["server"], _ = os.Hostname()
+	if o, _ := out["offsite"].(*store.Offsite); o != nil && o.Kind == "s3" {
+		// whether a hacked server could delete the copies (Object Lock)
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if resp, err := s.call(ctx, nil, "offsite.protection", nil); err == nil {
+			out["protection"] = resp.Result
+		}
+	}
 	return out, nil
 }
 
@@ -351,6 +359,9 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 	var a struct {
 		Kit   recoveryKit `json:"kit"`
 		Sites []string    `json:"sites"`
+		// At brings them back as they were then (S3 storage that keeps
+		// versions), from before a hacked server deleted or spoiled them.
+		At time.Time `json:"at"`
 	}
 	if err := decodeBody(r, &a); err != nil {
 		return nil, err
@@ -360,6 +371,9 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 	}
 	if !s.offsiteOn() {
 		return nil, errf(http.StatusConflict, "set up offsite copies first, with the same place the old server used")
+	}
+	if !a.At.IsZero() && a.At.After(time.Now()) {
+		return nil, errf(http.StatusBadRequest, "pick a time in the past")
 	}
 	var picked []kitSite
 	for _, ks := range a.Kit.Sites {
@@ -412,7 +426,7 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 		failed := 0
 		for _, ks := range picked {
 			j.logf("— %s", ks.Domain)
-			res, err := s.recoverOne(ctx, j, ks)
+			res, err := s.recoverOne(ctx, j, ks, a.At)
 			s.audited(r, p, "backup.recover", ks.Domain, err)
 			out := map[string]any{"domain": ks.Domain, "ok": err == nil}
 			if err != nil {
@@ -430,7 +444,7 @@ func (s *Server) recoverSites(r *http.Request, p *principal) (any, error) {
 				label = ka.Domain
 			}
 			j.logf("— %s", label)
-			err := s.recoverApp(ctx, j, ka)
+			err := s.recoverApp(ctx, j, ka, a.At)
 			s.audited(r, p, "backup.recover", label, err)
 			out := map[string]any{"domain": label, "ok": err == nil, "loads": err == nil}
 			if err != nil {
@@ -503,7 +517,7 @@ func checkKitSite(ks kitSite) error {
 
 // recoverOne installs what the site needs, sets it up with its old ID, and
 // restores its newest backup.
-func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.RecoverResult, error) {
+func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite, at time.Time) (*helper.RecoverResult, error) {
 	si := s.sysInfo(ctx)
 	var need []string
 	for _, pk := range []string{webServerOf(si), "restic"} {
@@ -570,7 +584,7 @@ func (s *Server) recoverOne(ctx context.Context, j *Job, ks kitSite) (*helper.Re
 		j.logf("%s is back, sending visitors to %s", site.Domain, backendList(site.Backends))
 		return &helper.RecoverResult{}, nil
 	}
-	resp, err := s.call(ctx, j, "backup.recover", map[string]any{"site": toOLS(site), "key": ks.Key, "databases": ks.Databases, "pgDatabases": ks.PGDatabases})
+	resp, err := s.call(ctx, j, "backup.recover", map[string]any{"site": toOLS(site), "key": ks.Key, "databases": ks.Databases, "pgDatabases": ks.PGDatabases, "at": at})
 	if err != nil {
 		// Keep the site: its folder and settings are fine, and the restore
 		// can be tried again from its Backups tab once the problem is fixed.

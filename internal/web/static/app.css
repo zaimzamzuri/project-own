@@ -103,6 +103,7 @@ body:has(.center) { background-image: linear-gradient(var(--grid) 1px, transpare
 .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .spread { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
 table { width: 100%; border-collapse: collapse; }
+.table-wrap { overflow-x: auto; }
 th, td { text-align: left; padding: .65rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 th { font: 600 .68rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; padding-top: .3rem; }
 tbody tr:hover td { background: color-mix(in srgb, var(--paper) 60%, transparent); }

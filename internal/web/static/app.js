@@ -232,6 +232,7 @@ async function render() {
   const app = document.getElementById('app');
   const r = route();
   if (r.name === 'link') { app.replaceChildren(await linkSignIn(r.arg)); return; }
+  if (r.name === 'reset') { app.replaceChildren(await resetView(r.arg)); return; }
   if (!state.status.hasOwner && state.status.desktop) { app.replaceChildren(desktopHint()); return; }
   if (!state.status.hasOwner) { app.replaceChildren(setupWizard(r.name === 'setup' ? r.arg : '')); return; }
   if (!state.me) { app.replaceChildren(loginView()); return; }
@@ -404,9 +405,40 @@ function loginView() {
     } catch (e2) { err.show(e2); btn.disabled = false; }
   } }, field('Username', user), field('Password', pass), codeField, err, h('div', { class: 'actions' }, btn));
   box.append(h('div', { class: 'card' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
-    h('h1', {}, 'Sign in'), state.status.desktop ? h('p', { class: 'muted small' }, 'On Project OWN Desktop, click Open panel in the app to sign in without a password.') : null, form));
+    h('h1', {}, 'Sign in'), state.status.desktop ? h('p', { class: 'muted small' }, 'On Project OWN Desktop, click Open panel in the app to sign in without a password.') : null, form,
+    h('details', { class: 'small', style: 'margin-top:1rem' }, h('summary', {}, 'Forgot your password, or lost your two-factor phone?'),
+      h('p', {}, 'Ask an owner or admin to set a new one for you (People, then Edit).'),
+      h('p', {}, 'If you can run commands on the server, get a one-time link there: ', h('span', { class: 'mono' }, 'sudo own reset-password YOUR-NAME')))));
   setTimeout(() => user.focus(), 0);
   return box;
+}
+
+// resetView sets a new password with a one-time link from sudo own reset-password.
+async function resetView(token) {
+  const brand = h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node')));
+  let who;
+  try { who = await api('POST', '/api/reset/check', { token }); } catch (e) {
+    return h('div', { class: 'center' }, h('div', { class: 'card' }, brand, h('h1', {}, 'That link has run out'), h('p', {}, e.message)));
+  }
+  const err = errorBox();
+  const pass = h('input', { type: 'password', autocomplete: 'new-password', minlength: 12 });
+  const again = h('input', { type: 'password', autocomplete: 'new-password' });
+  const btn = h('button', { class: 'primary', type: 'submit' }, 'Set the new password');
+  const card = h('div', { class: 'card' }, brand, h('h1', {}, `A new password for ${who.username}`),
+    h('p', { class: 'small' }, 'This link works once.', who.desktop ? '' : ' Two-factor sign-in is cleared too: if you\'re an owner or admin, you\'ll set it up again as you sign in.'),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault(); err.show(null);
+      if (pass.value !== again.value) { err.show(new Error('The two passwords aren\'t the same.')); return; }
+      btn.disabled = true;
+      try {
+        await api('POST', '/api/reset', { token, password: pass.value });
+        state.me = null;
+        card.replaceChildren(brand, h('h1', {}, 'Password set'), h('p', {}, `Sign in as ${who.username} with your new password.`),
+          h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { history.replaceState(null, '', '#/'); render(); } }, 'Sign in')));
+      } catch (e2) { err.show(e2); btn.disabled = false; }
+    } }, field('New password', pass, '12 characters or more.'), field('The same again', again), err, h('div', { class: 'actions' }, btn)));
+  setTimeout(() => pass.focus(), 0);
+  return h('div', { class: 'center' }, card);
 }
 
 function totpEnroll(required) {
@@ -953,7 +985,7 @@ async function siteView(id) {
     } }, 'Move to bin')) : null;
   const files = site.kind !== 'proxy' && site.kind !== 'balancer'; // an app keeps its own files; Git and SFTP don't apply
   return h('div', {}, pageTop(site.domain, `Your access: ${site.level}`), err, info, phpBox,
-    isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage ? logsCard(site) : null,
+    isApp(site.kind) ? appCard(site, err) : null, site.kind === 'balancer' ? balancerCard(site, manage, err) : null, manage && site.kind === 'php' ? phpAppCard(site, err) : null, manage && site.kind === 'php' ? optimizeCard(site, err) : null, manage && files ? limitsCard(site) : null, manage ? logsCard(site) : null,
     files ? deployCard(site, site.level) : null, files && manage ? tasksCard(site) : null, files ? sftpCard(site, manage) : null, manage ? stagingCard(site) : null, shareCard(site, manage), files ? backups : null,
     site.appId ? h('div', { class: 'card' }, h('p', { class: 'small' }, 'This site belongs to an app. To remove it, remove the app on the ', h('a', { href: '#/apps' }, 'Apps'), ' page.')) : danger);
 }
@@ -1320,7 +1352,26 @@ async function firewallView() {
   const fw = await api('GET', '/api/firewall');
   const err = errorBox();
   const extra = h('input', { type: 'text', value: (fw.extraPorts || []).join(', '), placeholder: '25565/tcp, 19132/udp' });
-  const from = h('input', { type: 'text', value: (fw.panelFrom || []).join(', '), placeholder: 'leave empty to allow everyone' });
+  const pf = fw.panelFrom || [];
+  const mode0 = !pf.length ? 'all' : pf.length === 1 && pf[0] === 'tailscale' ? 'tailscale' : pf.length === 1 && pf[0] === 'ssh' ? 'ssh' : 'list';
+  const from = h('input', { type: 'text', value: mode0 === 'list' ? pf.join(', ') : '', placeholder: '203.0.113.7, 198.51.100.0/24', 'aria-label': 'Addresses' });
+  const host = location.hostname, port = location.port || '443';
+  const modes = [
+    ['all', 'Anyone', 'The sign-in page is open to the internet; two-factor codes and slowed-down guessing protect it.'],
+    ['tailscale', 'Only my devices on Tailscale', 'Turn Tailscale on first (Remote access), then open the panel at its Tailscale address.'],
+    ['ssh', 'Only through an SSH tunnel', `Nobody on the internet even sees the panel. To open it: ssh -L ${port}:127.0.0.1:${port} you@${host}, then https://localhost:${port}. Choose this while connected that way.`],
+    ['list', 'Only these addresses', 'IP addresses or ranges, comma separated. Your current address must be in the list.'],
+  ];
+  const radios = modes.map(([v]) => h('input', { type: 'radio', name: 'panelfrom', value: v, checked: v === mode0, style: 'flex:none;margin-top:.25rem' }));
+  const listField = h('div', { style: 'margin:.3rem 0 0 1.6rem' }, from);
+  const syncMode = () => { listField.hidden = !radios[3].checked; };
+  radios.forEach((r) => r.addEventListener('change', syncMode)); syncMode();
+  const chosen = () => { const m = radios.find((r) => r.checked).value; return m === 'all' ? [] : m === 'tailscale' ? ['tailscale'] : m === 'ssh' ? ['ssh'] : split(from.value); };
+  const access = h('div', { class: 'field' }, h('label', {}, 'Who can reach the panel'),
+    modes.map(([v, title, hint], i) => h('div', { style: 'margin:.35rem 0' },
+      h('label', { style: 'display:flex;gap:.5rem;align-items:flex-start;font-weight:normal' }, radios[i], h('span', {}, h('b', {}, title), h('div', { class: 'small muted' }, hint))),
+      v === 'list' ? listField : null)),
+    h('div', { class: 'hint' }, 'Your own devices on Tailscale can reach it whenever it\'s limited, and so can this server itself. The panel also refuses other addresses by itself, even when another firewall is in charge.'));
   const save = h('button', { class: 'primary', type: 'submit' }, 'Save and apply');
   const split = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
   const planned = fw.planned || {};
@@ -1331,17 +1382,17 @@ async function firewallView() {
         (planned.ports || []).filter((p) => !['80/tcp', '443/tcp', '443/udp'].includes(p)).map((p) => h('span', { class: 'badge good' }, p))),
       fw.status.active ? null : h('div', { class: 'notice bad' }, 'The firewall isn\'t active.'),
       fw.status.other && fw.status.other.ufw ? h('div', { class: 'notice warn' }, 'UFW is also turned on. Turn it off with ', h('span', { class: 'mono' }, 'sudo ufw disable'), '; this firewall already blocks everything you haven\'t opened.') : null,
-      cloudNote(fw.status)),
+      cloudNote(fw.status), outsideBox(fw.status)),
     h('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault(); save.disabled = true; err.show(null);
       try {
-        await api('PUT', '/api/firewall', { extraPorts: split(extra.value), panelFrom: split(from.value) });
+        await api('PUT', '/api/firewall', { extraPorts: split(extra.value), panelFrom: chosen() });
         await api('POST', '/api/firewall/confirm', {});
         toast('Firewall updated'); render();
       } catch (e2) { err.show(e2); save.disabled = false; }
     } }, h('h2', { style: 'margin-top:0' }, 'Change'),
     field('Extra ports to open', extra, 'For game servers or other apps, for example 25565/tcp. Web ports open by themselves when the web server is installed.'),
-    field('Only allow the panel from these addresses', from, 'IP addresses or ranges, comma separated. Your current address must be in the list. Your devices on Tailscale can always reach it.'),
+    access,
     h('p', { class: 'small muted' }, 'If the panel can\'t be reached after a change, the old rules return by themselves after 90 seconds.'),
     err, h('div', { class: 'actions' }, save)));
 }
@@ -1896,6 +1947,21 @@ function mailDomainCard(dom, err) {
 
 // ---------------------------------------------------------------- backups
 
+// protectionNote says whether a hacked server could delete the offsite copies.
+function protectionNote(pr) {
+  const how = h('details', { class: 'small' }, h('summary', {}, 'How to protect them'),
+    h('p', {}, 'Use storage that keeps old versions with Object Lock, in Compliance mode, for as many days as you\'d need to notice trouble (30 is a good start). Then this server\'s key can hide files but not delete them, and a site can be brought back as it was before.'),
+    h('p', {}, 'Backblaze B2: make the bucket with Object Lock on, then set its default retention (Compliance, 30 days) and the lifecycle rule "Keep prior versions for this number of days: 31". AWS S3 and Wasabi: Object Lock on the bucket with a default retention in Compliance mode, and a rule that expires old versions after the lock ends. Cloudflare R2 doesn\'t keep versions, so it can\'t do this.'),
+    h('p', {}, 'See ', h('a', { href: 'https://zaimzamzuri.github.io/project-own/docs/backups.html#locked', target: '_blank', rel: 'noopener' }, 'Backups that can\'t be deleted'), '.'));
+  if (!pr) return h('div', { class: 'small muted' }, 'Couldn\'t tell whether these copies can be deleted from this server.', how);
+  if (!pr.checked) return h('div', { class: 'notice small' }, pr.problem || 'Couldn\'t read the bucket\'s settings.', how);
+  if (pr.protected) return h('div', { class: 'notice good small' }, h('b', {}, 'Protected. '), `Each copy is locked for ${pr.days} days (Compliance mode), so even a hacked server can't delete it in that time.`,
+    pr.restoreAt ? '' : ' This server\'s rclone is too old to bring sites back as they were at an earlier time (Ubuntu 22.04); a newer system can.');
+  if (pr.partly) return h('div', { class: 'notice warn small' }, h('b', {}, 'Partly protected. '), `Copies are locked for ${pr.days} days in Governance mode, which a key allowed to bypass it can still delete. Backblaze's Read and Write keys can. Switch the default retention to Compliance mode.`, how);
+  const why = pr.versioning !== 'Enabled' ? 'The bucket doesn\'t keep old versions' : !pr.locked ? 'Object Lock is off' : 'Object Lock has no default retention';
+  return h('div', { class: 'notice warn small' }, h('b', {}, 'Not protected. '), `${why}, so anyone with this server's key could delete the copies too.`, how);
+}
+
 function offsiteWhere(o) {
   if (!o) return '';
   if (o.kind === 'drive' || o.kind === 'onedrive') return `${o.kind === 'drive' ? 'Google Drive' : 'OneDrive'} · folder ${o.path}`;
@@ -1975,6 +2041,7 @@ async function backupsView() {
           h('td', {}, s.offsiteErr ? h('span', { class: 'badge bad', title: s.offsiteErr }, 'Failed') : s.lastOffsite ? ago(s.lastOffsite) : h('span', { class: 'muted' }, 'not yet')),
         )))) : null,
       d.sites.some((s) => s.offsiteErr) ? h('div', { class: 'notice bad small' }, d.sites.filter((s) => s.offsiteErr).map((s) => h('div', {}, `${s.domain}: ${s.offsiteErr}`))) : null,
+      o.kind === 's3' ? protectionNote(d.protection) : null,
       h('div', { class: 'actions' },
         h('button', { class: 'primary', onclick: async () => { try { const r = await api('POST', '/api/backups/offsite/copy'); await runJob(r.job, 'Copying backups offsite'); render(); } catch (e) { err.show(e); render(); } } }, 'Copy now'),
         owner ? h('button', { onclick: () => changing.replaceChildren(offsiteForm(o, err, d.server)) }, 'Change') : null,
@@ -2015,21 +2082,26 @@ async function backupsView() {
       const kinds = { php: (s) => 'PHP ' + s.phpVersion, static: () => 'Static', node: () => 'Node.js app', python: () => 'Python app', ruby: () => 'Ruby app', balancer: (s) => `Load balancer to ${(s.backends || []).length} backends` };
       const boxes = k.sites.map((s) => {
         const ok = there.includes(s.id) || s.kind === 'balancer'; // a balancer is just its settings
-        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: s.id });
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && o.kind !== 's3', value: s.id });
         return h('label', { class: 'check' }, box, h('span', {}, s.domain, h('div', { class: 'hint' }, ok
           ? `${(kinds[s.kind] || (() => s.kind))(s)}${s.databases && s.databases.length ? ', with ' + plural(s.databases.length, 'database') : ''}`
-          : 'No copy of this site at the offsite place')));
+          : o.kind === 's3' ? 'Not in the offsite copy now: it may be there at an earlier time' : 'No copy of this site at the offsite place')));
       }).concat((k.apps || []).map((a) => {
         const ok = there.includes(a.id);
-        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok, value: a.id });
+        const box = h('input', { type: 'checkbox', checked: ok, disabled: !ok && o.kind !== 's3', value: a.id });
         return h('label', { class: 'check' }, box, h('span', {}, a.domain || a.name, h('div', { class: 'hint' }, ok
           ? `App: ${a.name}` : 'No backups of this app at the offsite place (its backups may be off)')));
       }));
-      list.replaceChildren(h('p', { class: 'small muted' }, `Kit from ${k.server || 'a server'}, made ${fmtDate(k.created)}.`), ...boxes,
+      const when = h('input', { type: 'datetime-local', 'aria-label': 'As they were at' });
+      const goBack = o.kind === 's3' ? h('details', { style: 'margin:.6rem 0' }, h('summary', {}, 'As they were at an earlier time'),
+        field('As they were at', when, 'Your time. For when the old server was hacked and its last copies are spoiled: pick a time before the trouble began. It needs storage that keeps versions (Object Lock), and works on Debian 12, Ubuntu 24.04 and newer.')) : null;
+      list.replaceChildren(h('p', { class: 'small muted' }, `Kit from ${k.server || 'a server'}, made ${fmtDate(k.created)}.`), ...boxes, goBack,
         h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async () => {
           const sites = boxes.map((b) => b.querySelector('input')).filter((b) => b.checked).map((b) => b.value);
+          let at;
+          if (when.value) { at = new Date(when.value); if (isNaN(at)) { err.show(new Error('That time isn\'t right.')); return; } }
           try {
-            const r = await api('POST', '/api/backups/recover', { kit: k, sites });
+            const r = await api('POST', '/api/backups/recover', { kit: k, sites, at: at ? at.toISOString() : undefined });
             const res = await runJob(r.job, 'Bringing them back');
             const bad = (res && res.sites || []).filter((s) => s.ok && !s.loads);
             toast(bad.length ? `Back, but check: ${bad.map((s) => s.domain).join(', ')}` : 'All back');
@@ -2447,6 +2519,84 @@ function deployCard(site, level) {
 
 // sftpCard lets people upload a site's files with FileZilla, WinSCP or any
 // SFTP app. A new password is shown once.
+// limitsCard: the most of the server a site may use, and what it uses now.
+const fmtMem = (b) => b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.round(b / (1 << 20))} MB`;
+const fmtCPU = (p) => p >= 95 ? `${(p / 100).toFixed(1)} cores` : `${Math.round(p)}% of a core`;
+const fmtMemMB = (mb) => mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+function limitChoices(values, current, label, none) {
+  const vals = [...new Set([0, ...values, current || 0])].sort((a, b) => a - b);
+  return h('select', { 'aria-label': none }, vals.map((v) => h('option', { value: v, selected: v === (current || 0) }, v ? label(v) : none)));
+}
+function limitsCard(site) {
+  const admin = state.me.role === 'owner' || state.me.role === 'admin';
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Limits'));
+  const err = errorBox();
+  const draw = (d) => {
+    const l = d.limits || {}, u = d.use || {}, srv = d.server || {};
+    const php = site.kind === 'php';
+    const parts = [h('p', { class: 'small' }, 'The most this site may use of the server, counting everything it runs: ', php ? 'its PHP, ' : '', isApp(site.kind) ? 'its app, ' : '', 'its scheduled tasks and its SFTP sessions. Over its memory limit, the kernel stops one of the site\'s own processes, never another site\'s.')];
+    if (!d.ready) parts.push(h('div', { class: 'notice warn small' }, 'This server can\'t group programs, so CPU, memory and process limits can\'t apply here. They need cgroups v2 under systemd, which containers such as LXC and OpenVZ often don\'t give.'));
+    else if (php && !d.phpCounted) parts.push(h('div', { class: 'notice small' }, 'With Nginx or Apache, the site\'s PHP isn\'t counted here or held to its CPU and memory limits; PHP requests at once still applies.'));
+    if (u.counted) {
+      parts.push(h('div', { class: 'tiles' },
+        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'CPU, last minute'), h('div', { class: 'big' }, fmtCPU(u.cpu)), h('div', { class: 'sub' }, `busiest minute in the hour: ${fmtCPU(u.cpuHour)}`)),
+        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Memory now'), h('div', { class: 'big' }, fmtMem(u.memory)), h('div', { class: 'sub' }, `most in the last hour: ${fmtMem(u.memoryHour)}`)),
+        h('div', { class: 'tile' }, h('div', { class: 'label' }, 'Processes'), h('div', { class: 'big' }, String(u.processes)), h('div', { class: 'sub' }, 'and threads, now'))));
+      if (u.oomHour) parts.push(h('div', { class: 'notice warn small' }, `In the last hour, ${u.oomHour === 1 ? 'one of its processes was' : u.oomHour + ' of its processes were'} stopped for going over the memory limit.`));
+    } else if (d.ready) parts.push(h('p', { class: 'small muted' }, 'Nothing of the site\'s is running right now (PHP starts with the first visit).'));
+    const cores = Math.max(1, srv.cpus || 1), memMB = srv.memoryMb || 0;
+    const cpu = limitChoices([25, 50, 100, 200, 400, 800, 1600].filter((v) => v <= cores * 100), l.cpu, fmtCPU, 'No CPU limit');
+    const mem = limitChoices([128, 256, 512, 1024, 2048, 4096, 8192, 16384].filter((v) => !memMB || v < memMB), l.memoryMb, fmtMemMB, 'No memory limit');
+    const procs = limitChoices([64, 128, 256, 512, 1024], l.processes, (v) => `${v} processes`, 'No process limit');
+    const usual = d.phpWorkers, now = l.phpWorkers || usual;
+    const workers = php ? h('select', { 'aria-label': 'PHP requests at once' }, [...new Set([2, 4, 6, usual, 15, 20, 30, 50, now])].sort((a, b) => a - b)
+      .map((v) => h('option', { value: v, selected: v === now }, v === usual ? `${v} (the usual)` : String(v)))) : null;
+    if (admin) {
+      parts.push(h('form', { onsubmit: async (e) => {
+        e.preventDefault(); err.show(null);
+        try {
+          await api('PUT', `/api/sites/${site.id}/limits`, { cpu: +cpu.value, memoryMb: +mem.value, processes: +procs.value, phpWorkers: workers ? +workers.value : 0 });
+          toast('Limits saved'); draw(await api('GET', `/api/sites/${site.id}/limits`));
+        } catch (ex) { err.show(ex); }
+      } },
+        field('CPU', cpu, '100% is one core. Over it, the site slows down instead of slowing others.'),
+        field('Memory', mem, 'Its PHP, app and tasks together. Past it, nothing goes to swap.'),
+        field('Processes', procs, 'Stops a runaway script from starting thousands of processes.'),
+        workers ? field('PHP requests at once', workers, 'More wait their turn. Each can use up to PHP\'s memory limit (Optimize).') : null,
+        h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save limits'))));
+    } else {
+      const shown = [l.cpu ? `CPU ${fmtCPU(l.cpu)}` : '', l.memoryMb ? `memory ${fmtMemMB(l.memoryMb)}` : '', l.processes ? `${l.processes} processes` : '', php ? `${now} PHP requests at once` : ''].filter(Boolean);
+      parts.push(h('p', { class: 'small' }, shown.length ? 'Limits: ' + shown.join(', ') + '. The server\'s admins set them.' : 'No limits. The server\'s admins set them.'));
+    }
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'Limits'), ...parts, err);
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Checking...'));
+  api('GET', `/api/sites/${site.id}/limits`).then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
+}
+
+// usageCard: what each site uses, busiest first, to see which one slows the server.
+function usageCard() {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'What each site uses'));
+  const draw = (d) => {
+    const sites = d.sites || [];
+    const lim = (id) => { const l = (d.limits || {})[id] || {}; return [l.cpu ? fmtCPU(l.cpu) : '', l.memoryMb ? fmtMemMB(l.memoryMb) : '', l.processes ? `${l.processes} processes` : ''].filter(Boolean).join(', ') || 'none'; };
+    card.replaceChildren(h('h2', { style: 'margin-top:0' }, 'What each site uses'),
+      h('p', { class: 'small' }, 'Everything each site runs, counted together, busiest first. Set a site\'s limits on its page.'),
+      !d.ready ? h('div', { class: 'notice warn small' }, 'This server can\'t group programs (it needs cgroups v2 under systemd), so sites can\'t be counted or limited here.') : null,
+      d.ready && !d.phpCounted ? h('div', { class: 'notice small' }, 'With Nginx or Apache, PHP isn\'t counted here.') : null,
+      sites.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Site'), h('th', {}, 'CPU, last minute'), h('th', {}, 'Busiest minute'), h('th', {}, 'Memory'), h('th', {}, 'Limits'))),
+        h('tbody', {}, sites.map((u) => h('tr', {}, h('td', {}, h('a', { href: `#/site/${u.id}` }, u.domain)),
+          h('td', {}, u.counted ? fmtCPU(u.cpu) : '-'), h('td', {}, u.counted ? fmtCPU(u.cpuHour) : '-'),
+          h('td', {}, u.counted ? fmtMem(u.memory) : '-', u.oomHour ? h('span', { class: 'badge warn', style: 'margin-left:.4rem' }, 'over its limit') : null),
+          h('td', { class: 'small' }, lim(u.id)))))))
+        : h('p', { class: 'muted small' }, 'No sites yet.'));
+  };
+  card.append(h('p', { class: 'muted small' }, h('span', { class: 'spinner' }), ' Counting...'));
+  api('GET', '/api/usage').then(draw).catch((e) => card.append(h('div', { class: 'notice bad' }, e.message)));
+  return card;
+}
+
 // tasksCard: the site's own scheduled commands (cron jobs).
 const TASK_EVERY = { minute: 'Every minute', '5m': 'Every 5 minutes', '15m': 'Every 15 minutes', '30m': 'Every 30 minutes', hourly: 'Every hour', daily: 'Every day at', weekly: 'Every Monday at' };
 function tasksCard(site) {
@@ -2617,6 +2767,36 @@ function shareCard(site, manage) {
   return card;
 }
 
+// outsideBox asks an outside service whether the open ports can be reached
+// from the internet: a cloud firewall or a home router can still block them.
+function outsideBox(status) {
+  const box = h('div', { style: 'margin-top:.8rem' });
+  const err = errorBox();
+  const run = async () => {
+    btn.disabled = true; err.show(null);
+    res.replaceChildren(h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Asking three places on the internet to connect...'));
+    try {
+      const r = await api('POST', '/api/firewall/outside', {});
+      const blocked = r.ports.filter((x) => !x.limited && x.tried && !x.reached);
+      res.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Port'), h('th', {}, 'For'), h('th', {}, `From the internet, to ${r.ip}`))),
+        h('tbody', {}, r.ports.map((x) => h('tr', {}, h('td', { class: 'mono' }, x.port), h('td', {}, x.what),
+          h('td', {}, x.limited ? h('span', { class: 'badge' }, 'Closed on purpose (who can reach the panel)')
+            : !x.tried ? h('span', { class: 'badge warn', title: (x.errors || []).join('; ') }, 'Couldn\'t tell')
+            : x.reached ? h('span', { class: 'badge good' }, x.reached === x.tried ? 'Reachable' : `Reachable from ${x.reached} of ${x.tried}`)
+            : h('span', { class: 'badge bad', title: (x.errors || []).join('; ') }, 'Not reachable')))))),
+        blocked.length ? h('div', { class: 'notice warn small' }, h('b', {}, 'Something outside this server blocks ' + blocked.map((x) => x.port).join(', ') + '. '),
+          status && status.cloud ? `Open them in ${status.cloud.firewall} at ${status.cloud.name}.`
+            : 'If the server is at home, your router must forward these ports to it, or use Cloudflare Tunnel (Remote access) instead. On a cloud server, open them in the provider\'s firewall too.') : null,
+        h('p', { class: 'small muted' }, `Checked by ${r.by} just now.`));
+    } catch (e) { err.show(e); res.replaceChildren(); }
+    btn.disabled = false;
+  };
+  const btn = h('button', { onclick: run }, 'Check from the internet');
+  const res = h('div');
+  box.append(h('div', { class: 'spread' }, h('span', { class: 'small muted' }, 'Asks check-host.net, a free outside service, to connect to each open TCP port. It learns this server\'s address.'), btn), res, err);
+  return box;
+}
+
 // cloudNote reminds people that their cloud provider has a firewall too.
 function cloudNote(status) {
   const c = status && status.cloud;
@@ -2711,6 +2891,7 @@ async function doctorView() {
     } }, 'Check email sending'));
   return h('div', {}, pageTop('Doctor', 'A check-up of this server, with the fix for each problem.', h('button', { onclick: () => render() }, 'Check again')),
     h('div', { class: 'card' }, checkList(checks)),
+    usageCard(),
     alertsCard(),
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Email'), mailBody));
 }

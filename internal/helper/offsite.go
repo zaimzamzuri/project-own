@@ -185,13 +185,9 @@ func (c OffsiteConfig) rcloneConf(secret string, knownHosts bool) string {
 		if c.Endpoint != "" {
 			fmt.Fprintf(&b, "endpoint = %s\n", c.Endpoint)
 		}
-		region := c.Region
-		if region == "" && c.Endpoint == "" {
-			region = "us-east-1"
-		}
-		if region != "" {
-			fmt.Fprintf(&b, "region = %s\n", region)
-		}
+		// the region given, else the one in a Backblaze or Wasabi
+		// endpoint, else us-east-1 (what rclone signs with anyway)
+		fmt.Fprintf(&b, "region = %s\n", s3Region(c))
 		b.WriteString("no_check_bucket = true\n")
 	} else if c.Kind == "drive" {
 		// drive.file: Project OWN only sees the files it made, never the rest of the Drive.
@@ -449,8 +445,10 @@ func offsiteCopy(ctx context.Context, siteID string, log *logBuf) error {
 	return nil
 }
 
-// offsiteFetch copies a site's backup store back from the destination.
-func offsiteFetch(ctx context.Context, siteID string, log *logBuf) error {
+// offsiteFetch copies a site's backup store back from the destination: as
+// it is, or (S3 storage that keeps versions) as it was at a time, before a
+// hacked server deleted or spoiled it.
+func offsiteFetch(ctx context.Context, siteID string, at time.Time, log *logBuf) error {
 	target, err := offsiteTarget()
 	if err != nil {
 		return errors.New("set up offsite copies first, with the same place the old server used")
@@ -458,8 +456,16 @@ func offsiteFetch(ctx context.Context, siteID string, log *logBuf) error {
 	if err := os.MkdirAll(backupRoot, 0o700); err != nil {
 		return err
 	}
-	r, err := sysx.Run(ctx, 6*time.Hour, nil, "rclone", "--config", offsiteConf, "copy",
-		target+"/"+siteID, repoPath(siteID), "--transfers", "4", "--retries", "3")
+	args := []string{"--config", offsiteConf, "copy", target + "/" + siteID, repoPath(siteID), "--transfers", "4", "--retries", "3"}
+	if !at.IsZero() {
+		flag, err := versionAt(ctx, at)
+		if err != nil {
+			return err
+		}
+		args = append(args, flag...)
+		log.Printf("Fetching the backups as they were at %s UTC", at.UTC().Format("2 Jan 2006 15:04"))
+	}
+	r, err := sysx.Run(ctx, 6*time.Hour, nil, "rclone", args...)
 	if err != nil {
 		return fmt.Errorf("couldn't fetch the backups: %s", rcloneError(r.Output))
 	}

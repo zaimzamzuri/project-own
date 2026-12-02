@@ -39,12 +39,13 @@ func init() {
 	register("appbackup.recover", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
 			appArgs
-			Key string `json:"key"`
+			Key string    `json:"key"`
+			At  time.Time `json:"at"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return nil, recoverApp(ctx, a.appArgs, a.Key, log)
+		return nil, recoverApp(ctx, a.appArgs, a.Key, a.At, log)
 	})
 	register("appbackup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a appArgs
@@ -97,7 +98,7 @@ func init() {
 // recoverApp brings an app back onto this server from its offsite copy: the
 // kit's key, the newest backup (its data and saved passwords), then a compose
 // file written afresh for this server's port, and a start.
-func recoverApp(ctx context.Context, a appArgs, key string, log *logBuf) error {
+func recoverApp(ctx context.Context, a appArgs, key string, at time.Time, log *logBuf) error {
 	app, err := a.check()
 	if err != nil {
 		return err
@@ -125,9 +126,10 @@ func recoverApp(ctx context.Context, a appArgs, key string, log *logBuf) error {
 			return fmt.Errorf("couldn't install Docker: %w", err)
 		}
 	}
+	setAsideFor(a.ID, at, log)
 	if !fileExists(filepath.Join(repoPath(a.ID), "config")) {
 		log.Printf("Fetching %s's backups from the offsite copy", app.Title)
-		if err := offsiteFetch(ctx, a.ID, log); err != nil {
+		if err := offsiteFetch(ctx, a.ID, at, log); err != nil {
 			return err
 		}
 	}

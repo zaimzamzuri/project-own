@@ -58,6 +58,13 @@ type Site struct {
 	// Tasks are the site's own scheduled commands (cron jobs), each run as
 	// the site's user on a timer.
 	Tasks []Task `json:"tasks,omitempty"`
+	// Limits are the site's share of the server's CPU, memory, processes
+	// and PHP requests at once.
+	Limits Limits `json:"limits,omitzero"`
+	// CGroups has OpenLiteSpeed start the site's PHP in the site user's
+	// systemd slice, where its limits apply and its use is counted. The
+	// helper sets it when the server can (see Config.CGroups).
+	CGroups bool `json:"-"`
 }
 
 // Tune is how a PHP site is tuned beyond the defaults every site gets.
@@ -162,6 +169,12 @@ func (s Site) Validate() error {
 	if s.Tune != (Tune{}) && s.Kind != "php" {
 		return fmt.Errorf("only a PHP site has these settings")
 	}
+	if err := s.Limits.Validate(); err != nil {
+		return err
+	}
+	if s.Limits.PHPWorkers != 0 && s.Kind != "php" {
+		return fmt.Errorf("only a PHP site serves PHP requests")
+	}
 	switch s.PHPMemoryMB {
 	case 0, 256, 512, 1024:
 	default:
@@ -221,6 +234,10 @@ func CertFiles(domain string) (key, cert string) {
 type Config struct {
 	ServerName string
 	Sites      []Site
+	// CGroups says the server can run each site's PHP in its user's
+	// systemd slice (cgroups v2 under systemd). Only the helper knows, so
+	// it sets this just before rendering.
+	CGroups bool `json:"-"`
 }
 
 // Files returns every file to write, keyed by absolute path.
@@ -263,6 +280,7 @@ func Render(c Config) (map[string][]byte, error) {
 	files[filepath.Join(ServerRoot, "conf", "vhosts", "_default", "vhconf.conf")] = buf.Bytes()
 	for _, s := range sites {
 		var b bytes.Buffer
+		s.CGroups = c.CGroups
 		if err := vhostTmpl.Execute(&b, s); err != nil {
 			return nil, err
 		}
@@ -388,6 +406,9 @@ perClientConnLimit {
 }
 
 CGIRLimit {
+{{- if .C.CGroups}}
+  cgroups                 1
+{{- end}}
   maxCGIInstances         20
   minUID                  11
   minGID                  10
@@ -467,6 +488,9 @@ var vhostTmpl = template.Must(template.New("vhost").Funcs(funcs).Parse(`# Genera
 docRoot                   $VH_ROOT/public/
 enableGzip                1
 enableBr                  1
+{{- if and .CGroups (eq .Kind "php")}}
+cgroups                   2
+{{- end}}
 
 errorlog $VH_ROOT/logs/error.log {
   useServer               0
@@ -568,8 +592,8 @@ context / {
 extprocessor own_{{.ID}} {
   type                    lsapi
   address                 uds://tmp/lshttpd/own_{{.ID}}_php{{phpv .PHPVersion}}.sock
-  maxConns                10
-  env                     PHP_LSAPI_CHILDREN=10
+  maxConns                {{.Limits.Workers}}
+  env                     PHP_LSAPI_CHILDREN={{.Limits.Workers}}
   env                     LSAPI_AVOID_FORK=200M
   env                     LSAPI_MAX_IDLE=60
   initTimeout             60

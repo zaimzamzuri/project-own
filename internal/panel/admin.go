@@ -717,7 +717,10 @@ func (s *Server) setFirewall(r *http.Request, p *principal) (any, error) {
 	if _, err := helper.RenderFirewall(helper.FirewallRules{Ports: a.ExtraPorts, PanelPort: 8443, PanelFrom: a.PanelFrom}, []int{22}); err != nil {
 		return nil, err
 	}
-	if len(a.PanelFrom) > 0 && !ipAllowed(clientIP(r), a.PanelFrom) && p.via != "cli" {
+	if !panelReachable(clientIP(r), a.PanelFrom) && p.via != "cli" {
+		if slices.Contains(a.PanelFrom, "ssh") {
+			return nil, errf(http.StatusConflict, "open the panel through an SSH tunnel first (ssh -L 8443:127.0.0.1:8443 you@this-server, then https://localhost:8443), or you'd lock yourself out")
+		}
 		return nil, errf(http.StatusConflict, "your own address ("+clientIP(r)+") isn't in the list, so you'd lock yourself out; add it first")
 	}
 	old := store.Settings{}

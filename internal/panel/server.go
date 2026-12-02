@@ -70,12 +70,15 @@ type Server struct {
 	lbWatch   balancerWatch // the last probes of load balancers' backends
 	alerts    alertWatch    // when alerts last looked
 	siteUp    sync.Map      // site ID -> answered Doctor since the panel started
+	usage     usageWatch    // what each site used lately
 	setupMu   sync.Mutex
 	setups    map[string]time.Time // setup cookie hash -> expiry
 	// desktopLinks: one-time sign-in link hash -> expiry (desktop only)
 	desktopLinks map[string]time.Time
-	appMu        sync.Mutex
-	appsBusy     map[int]string // port -> domain of app installs still running
+	// resetLinks: one-time password reset link hash -> whose, until when
+	resetLinks map[string]resetLink
+	appMu      sync.Mutex
+	appsBusy   map[int]string // port -> domain of app installs still running
 }
 
 // New opens the state and builds the HTTP handler.
@@ -105,7 +108,7 @@ func New(cfg Config) (*Server, error) {
 }
 
 // Handler returns the panel's HTTP handler (for tests).
-func (s *Server) Handler() http.Handler { return s.withSecurityHeaders(s.mux) }
+func (s *Server) Handler() http.Handler { return s.withSecurityHeaders(s.onlyFrom(s.mux)) }
 
 // Run serves HTTPS on cfg.Listen and the root-only CLI socket until ctx ends.
 func (s *Server) Run(ctx context.Context) error {

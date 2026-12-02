@@ -128,3 +128,16 @@ func TestSFTPInputs(t *testing.T) {
 		t.Error("SFTP config must force SFTP and end its Match block")
 	}
 }
+
+func TestFirewallSSHOnly(t *testing.T) {
+	// an SSH tunnel only: the panel port opens to nobody (a tunnel arrives on
+	// lo, accepted anyway), but the owner's Tailscale devices still reach it
+	out, err := RenderFirewall(FirewallRules{PanelPort: 8443, PanelFrom: []string{"ssh"}}, []int{22})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Contains(s, "saddr") || strings.Contains(s, `tcp dport 8443 accept comment "panel"`) || !strings.Contains(s, `iifname "tailscale0" tcp dport 8443 accept`) || !strings.Contains(s, `iif "lo" accept`) {
+		t.Errorf("SSH-only firewall:\n%s", s)
+	}
+}

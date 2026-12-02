@@ -38,6 +38,9 @@ func usage() {
 Usage:
   sudo own status          show the panel's address and the server's health
   sudo own setup-link      print a new one-time link to finish setup in the browser
+  sudo own reset-password NAME
+                           a one-time link that sets a new password for NAME
+                           (forgotten passwords and lost two-factor phones)
   sudo own update [vX.Y.Z] update Project OWN to the latest release (or the one given)
   sudo own desktop-link    Project OWN Desktop only: a one-time link that signs
                            you in (making the owner the first time)
@@ -78,6 +81,8 @@ func main() {
 		err = setupLink()
 	case "desktop-link":
 		err = desktopLink(os.Args[2:])
+	case "reset-password":
+		err = resetPassword(os.Args[2:])
 	case "update":
 		err = update(ctx, os.Args[2:])
 	case "status":
@@ -215,6 +220,58 @@ func desktopLink(args []string) error {
 	fmt.Println("Open this link in your browser to sign in (it works once, for 2 minutes):")
 	fmt.Println()
 	fmt.Println("  " + out.URL)
+	return nil
+}
+
+// resetPassword prints a one-time link that sets a new password for
+// someone (and clears their two-factor sign-in, set up again at the next
+// sign-in): the way back in for whoever forgot, the only owner included.
+func resetPassword(args []string) error {
+	if err := needRoot(); err != nil {
+		return err
+	}
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return fmt.Errorf("say whose password: sudo own reset-password NAME")
+	}
+	body, _ := json.Marshal(map[string]string{"username": args[0]})
+	resp, err := cliClient().Post("http://own/api/cli/reset-link", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("the panel isn't running (%v); try: sudo systemctl restart own-panel", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	var out struct {
+		Token    string `json:"token"`
+		Minutes  int    `json:"minutes"`
+		Disabled bool   `json:"disabled"`
+		Desktop  bool   `json:"desktop"`
+		Scheme   string `json:"scheme"`
+		Port     int    `json:"port"`
+		Error    string `json:"error"`
+	}
+	json.Unmarshal(b, &out)
+	if resp.StatusCode != http.StatusOK || out.Token == "" {
+		if out.Error == "" {
+			out.Error = strings.TrimSpace(string(b))
+		}
+		return fmt.Errorf("%s", out.Error)
+	}
+	fmt.Printf("Open this link to set a new password for %s (it works once, for %d minutes).\n", args[0], out.Minutes)
+	fmt.Println("Their two-factor sign-in is cleared too: owners and admins set it up again as they sign in.")
+	fmt.Println()
+	if out.Desktop {
+		fmt.Printf("  %s://localhost:%d/#/reset/%s\n", out.Scheme, out.Port, out.Token)
+	} else {
+		for _, ip := range serverAddresses() {
+			fmt.Printf("  https://%s:%d/#/reset/%s\n", ip, out.Port, out.Token)
+		}
+		fmt.Println()
+		fmt.Printf("If the panel only answers through an SSH tunnel or Tailscale, open it that way, with /#/reset/%s at the end.\n", out.Token)
+	}
+	if out.Disabled {
+		fmt.Println()
+		fmt.Println("Note: this person is disabled, so they still can't sign in until an owner or admin enables them.")
+	}
 	return nil
 }
 

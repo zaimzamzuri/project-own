@@ -99,7 +99,7 @@ type RecoverResult struct {
 // (unless it's already here), restores the newest backup, and gives the
 // files to this server's site user. The site must already be set up here,
 // with the same ID.
-func recoverSite(ctx context.Context, s ols.Site, key string, dbs dbLists, log *logBuf) (*RecoverResult, error) {
+func recoverSite(ctx context.Context, s ols.Site, key string, dbs dbLists, at time.Time, log *logBuf) (*RecoverResult, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
@@ -120,9 +120,10 @@ func recoverSite(ctx context.Context, s ols.Site, key string, dbs dbLists, log *
 	} else if err := writeFileAtomic(keyPath(s.ID), []byte(key+"\n"), 0o600); err != nil {
 		return nil, err
 	}
+	setAsideFor(s.ID, at, log)
 	if !fileExists(filepath.Join(repoPath(s.ID), "config")) {
 		log.Printf("Fetching %s's backups from the offsite copy", s.Domain)
-		if err := offsiteFetch(ctx, s.ID, log); err != nil {
+		if err := offsiteFetch(ctx, s.ID, at, log); err != nil {
 			return nil, err
 		}
 	}

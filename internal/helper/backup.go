@@ -103,14 +103,15 @@ func init() {
 	})
 	register("backup.recover", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a struct {
-			Site ols.Site `json:"site"`
-			Key  string   `json:"key"`
+			Site ols.Site  `json:"site"`
+			Key  string    `json:"key"`
+			At   time.Time `json:"at"` // the offsite copy as it was then (zero: as it is)
 			dbLists
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return recoverSite(ctx, a.Site, a.Key, a.dbLists, log)
+		return recoverSite(ctx, a.Site, a.Key, a.dbLists, a.At, log)
 	})
 	register("backup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {

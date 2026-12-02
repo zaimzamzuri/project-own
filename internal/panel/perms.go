@@ -51,6 +51,21 @@ func (p *principal) can(siteID string, need store.Level) bool {
 	return p.level(siteID).Rank() >= need.Rank() && need.Valid()
 }
 
+// panelReachable says whether the panel answers someone at this address:
+// anyone when the panel isn't limited; else the addresses chosen (and
+// Tailscale devices, which the firewall always lets through), and this
+// server itself, where an SSH tunnel arrives.
+func panelReachable(ip string, from []string) bool {
+	if len(from) == 0 {
+		return true
+	}
+	addr := net.ParseIP(ip)
+	if addr == nil {
+		return false
+	}
+	return addr.IsLoopback() || isTailscaleIP(addr) || ipAllowed(ip, from)
+}
+
 func ipAllowed(ip string, allow []string) bool {
 	addr := net.ParseIP(ip)
 	if addr == nil {

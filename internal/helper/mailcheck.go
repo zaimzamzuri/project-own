@@ -28,6 +28,13 @@ func init() {
 	register("mail.check", func(ctx context.Context, _ json.RawMessage, _ *logBuf) (any, error) {
 		return checkMail(ctx), nil
 	})
+	register("net.publicip", func(ctx context.Context, _ json.RawMessage, _ *logBuf) (any, error) {
+		ip, err := publicIP(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ip.String(), nil
+	})
 }
 
 // publicIP asks OpenDNS's resolver for myip.opendns.com, which answers with

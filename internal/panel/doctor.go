@@ -262,6 +262,9 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 	for _, c := range s.siteHealthChecks(ctx, sites) {
 		add(c)
 	}
+	for _, c := range s.limitChecks(sites) {
+		add(c)
+	}
 	switch len(waiting) {
 	case 0:
 	case 1:

@@ -90,6 +90,7 @@ type Site struct {
 	AppID      string     `json:"appId,omitempty"`     // the app this site belongs to
 	StagingOf  string     `json:"stagingOf,omitempty"` // a staging copy: the live site's ID
 	Tasks      []ols.Task `json:"tasks,omitempty"`     // its scheduled commands
+	Limits     ols.Limits `json:"limits,omitzero"`     // its share of the server (CPU, memory, processes, PHP requests at once)
 	PHPVersion string     `json:"phpVersion,omitempty"`
 	SysUser    string     `json:"sysUser"`
 	Root       string     `json:"root"`

@@ -227,3 +227,55 @@ func TestBalancer(t *testing.T) {
 		}
 	}
 }
+
+func TestLimitsRender(t *testing.T) {
+	a := site("aaaaaa1", "shop.example.com")
+	a.Limits = Limits{CPU: 50, MemoryMB: 512, Processes: 128, PHPWorkers: 4}
+	b := Site{ID: "bbbbbb2", Domain: "static.example.com", Kind: "static", SysUser: SysUser("bbbbbb2")}
+	files, err := Render(Config{ServerName: "box1", Sites: []Site{a, b}, CGroups: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(files["/usr/local/lsws/conf/httpd_config.conf"]), "CGIRLimit {\n  cgroups                 1\n") {
+		t.Error("the server doesn't allow cgroups")
+	}
+	vh := string(files["/usr/local/lsws/conf/vhosts/aaaaaa1/vhconf.conf"])
+	for _, want := range []string{"cgroups                   2", "maxConns                4", "PHP_LSAPI_CHILDREN=4"} {
+		if !strings.Contains(vh, want) {
+			t.Errorf("vhost config lacks %q", want)
+		}
+	}
+	if st := string(files["/usr/local/lsws/conf/vhosts/bbbbbb2/vhconf.conf"]); strings.Contains(st, "cgroups") {
+		t.Error("a static site got PHP's cgroups setting")
+	}
+	// a server that can't: PHP stays where OpenLiteSpeed starts it, 10 requests at once by default
+	files, _ = Render(Config{ServerName: "box1", Sites: []Site{site("aaaaaa1", "shop.example.com")}})
+	if vh := string(files["/usr/local/lsws/conf/vhosts/aaaaaa1/vhconf.conf"]); strings.Contains(vh, "cgroups") || !strings.Contains(vh, "PHP_LSAPI_CHILDREN=10") {
+		t.Errorf("without cgroups:\n%s", vh)
+	}
+	drop := a.Limits.SliceDropIn(a.Domain)
+	for _, want := range []string{"[Slice]\n", "CPUQuota=50%\n", "MemoryHigh=460M\n", "MemoryMax=512M\n", "MemorySwapMax=0\n", "TasksMax=128\n"} {
+		if !strings.Contains(drop, want) {
+			t.Errorf("drop-in lacks %q:\n%s", want, drop)
+		}
+	}
+	if d := (Limits{CPU: 200}).SliceDropIn("x"); strings.Contains(d, "Memory") || strings.Contains(d, "Tasks") {
+		t.Errorf("unset limits written:\n%s", d)
+	}
+	for _, bad := range []Limits{{CPU: 5}, {MemoryMB: 32}, {Processes: 2}, {PHPWorkers: 300}, {CPU: -1}} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v passed", bad)
+		}
+	}
+	nf, err := RenderNginx(Config{ServerName: "box1", Sites: []Site{a}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pool := string(nf["/etc/php/8.4/fpm/pool.d/own-aaaaaa1.conf"]); !strings.Contains(pool, "pm.max_children = 4\n") {
+		t.Errorf("pool:\n%s", pool)
+	}
+	b.Limits = Limits{PHPWorkers: 3}
+	if b.Validate() == nil {
+		t.Error("a static site took PHP requests at once")
+	}
+}

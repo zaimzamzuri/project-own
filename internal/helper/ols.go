@@ -101,6 +101,7 @@ func applyOLS(ctx context.Context, c ols.Config, log *logBuf) error {
 	if !olsInstalled() {
 		return errors.New("OpenLiteSpeed isn't installed yet; install it from Packages first")
 	}
+	c.CGroups = cgroupsReady()
 	files, err := ols.Render(c)
 	if err != nil {
 		return err
@@ -195,6 +196,7 @@ func applyOLS(ctx context.Context, c ols.Config, log *logBuf) error {
 	log.Printf("Web server settings applied for %s", count(len(c.Sites), "site", "sites"))
 	reconcileCron(ctx, c.Sites, log)
 	reconcileTasks(ctx, c.Sites, "", log)
+	reconcileLimits(ctx, c.Sites, log)
 	return nil
 }
 

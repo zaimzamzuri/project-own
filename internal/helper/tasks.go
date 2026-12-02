@@ -48,7 +48,7 @@ After=network.target mariadb.service postgresql.service valkey-server.service re
 Type=oneshot
 User=%[2]s
 Group=%[2]s
-UMask=0027
+%[8]sUMask=0027
 WorkingDirectory=%[3]s
 Environment=HOME=%[4]s
 Environment=LANG=C.UTF-8
@@ -73,7 +73,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-`, s.Domain, s.SysUser, s.DocRoot(), s.Root(), path, env, taskScript(s.ID, t.ID))
+`, s.Domain, s.SysUser, s.DocRoot(), s.Root(), path, env, taskScript(s.ID, t.ID), siteSlice(s))
 	timer = fmt.Sprintf(`# Written by Project OWN: when this task of %[1]s runs.
 [Unit]
 Description=Project OWN: when a scheduled task of %[1]s runs

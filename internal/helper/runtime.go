@@ -118,7 +118,7 @@ StartLimitBurst=10
 Type=simple
 User=%[2]s
 Group=%[2]s
-UMask=0027
+%[10]sUMask=0027
 WorkingDirectory=%[3]s
 Environment=PORT=%[4]d
 Environment=HOST=127.0.0.1
@@ -150,7 +150,7 @@ CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target
-`, s.Domain, s.SysUser, s.DocRoot(), s.ProxyPort, s.Root(), runtimePATH(s), envPath(s.ID), startPath(s.ID), unitEnv(s))
+`, s.Domain, s.SysUser, s.DocRoot(), s.ProxyPort, s.Root(), runtimePATH(s), envPath(s.ID), startPath(s.ID), unitEnv(s), siteSlice(s))
 }
 
 func unitEnv(s ols.Site) string {

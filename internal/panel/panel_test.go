@@ -49,7 +49,8 @@ type fakeHelper struct {
 
 	args map[string]json.RawMessage // the last arguments of each action
 
-	tweak func(*helper.SystemInfo) // changes what system.info says
+	tweak    func(*helper.SystemInfo) // changes what system.info says
+	useCalls int                      // limits.usage calls: each adds 30 s of CPU and a stopped process
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -91,10 +92,28 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		res = map[string]string{"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA"}
 	case "mail.usage":
 		res = map[string]helper.MailboxUsage{"alice@shop.example.com": {UsedMB: 12, LimitMB: 1024}}
+	case "limits.usage":
+		var a struct {
+			Sites []struct {
+				ID string `json:"id"`
+			} `json:"sites"`
+		}
+		f.mu.Lock()
+		json.Unmarshal(f.args[action], &a)
+		f.useCalls++
+		n := uint64(f.useCalls)
+		f.mu.Unlock()
+		var list []helper.SiteUse
+		for _, x := range a.Sites {
+			list = append(list, helper.SiteUse{ID: x.ID, Counted: true, CPUUsec: n * 30e6, MemoryBytes: 200 << 20, Processes: 4, OOMKills: int(n)})
+		}
+		res = map[string]any{"ready": true, "phpCounted": true, "sites": list}
 	case "backup.list":
 		res = []helper.Snapshot{}
 	case "site.trash":
 		res = map[string]string{"trash": "/srv/own/trash/x"}
+	case "net.publicip":
+		res = "203.0.113.9"
 	case "firewall.status":
 		res = map[string]any{"active": true, "sshPorts": []int{22}}
 	case "tailscale.status", "tailscale.up":
@@ -1931,7 +1950,7 @@ func TestMCP(t *testing.T) {
 	// a browser session can't drive it, even with its CSRF token
 	owner.must("POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}, 403)
 
-	if n := names(full); !n["backup_site"] || !n["site_logs"] || !n["run_doctor"] {
+	if n := names(full); !n["backup_site"] || !n["site_logs"] || !n["run_doctor"] || !n["site_usage"] {
 		t.Errorf("full token's tools: %v", n)
 	}
 	if n := names(ro); n["backup_site"] || n["deploy_site"] || !n["site_logs"] || !n["check_email"] {
@@ -1993,7 +2012,7 @@ func TestMCP(t *testing.T) {
 	lo := dev.must("POST", "/api/login", map[string]string{"username": "dev", "password": "dev password 1234"}, 200)
 	dev.csrf = lo["csrf"].(string)
 	devTok := dev.must("POST", "/api/tokens", map[string]any{"name": "dev assistant"}, 200)["token"].(string)
-	if n := names(devTok); n["run_doctor"] || n["recent_activity"] || !n["list_sites"] {
+	if n := names(devTok); n["run_doctor"] || n["site_usage"] || n["recent_activity"] || !n["list_sites"] {
 		t.Errorf("member's tools: %v", n)
 	}
 	if text, isErr := call(devTok, "get_site", map[string]any{"site": "a.example.com"}); !isErr || strings.Contains(text, siteID) {

@@ -91,7 +91,7 @@ func (s *Server) checkKitApp(ka kitApp) error {
 
 // recoverApp sets an app up again with its old ID (and site, for a web
 // app), restores its newest backup and starts it.
-func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
+func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp, at time.Time) error {
 	app, err := appOf(ka.Name, ka.Custom)
 	if err != nil {
 		return err
@@ -147,6 +147,7 @@ func (s *Server) recoverApp(ctx context.Context, j *Job, ka kitApp) error {
 		st.Plans = append(st.Plans, defaultAppPlan(app, rec.ID))
 		return nil
 	})
+	args["at"] = at
 	if _, err := s.call(ctx, j, "appbackup.recover", args); err != nil {
 		j.logf("Removing what was set up, so it can be tried again")
 		s.removeAppNow(ctx, j, rec.ID, true)

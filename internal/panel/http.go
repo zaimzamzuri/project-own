@@ -119,6 +119,24 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// onlyFrom keeps the panel to the addresses chosen on the Firewall page
+// even when the firewall doesn't (it's off, or another firewall is in
+// charge): anyone else gets a plain refusal, before any page or sign-in.
+// The root-only CLI socket always answers.
+func (s *Server) onlyFrom(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if cli, _ := r.Context().Value(keyCLI).(bool); !cli && r.RemoteAddr != "" && r.RemoteAddr != "@" {
+			var from []string
+			s.store.View(func(st *store.State) { from = st.Settings.PanelFrom })
+			if !panelReachable(clientIP(r), from) {
+				http.Error(w, "This panel only answers the addresses its owner chose.", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func clientIP(r *http.Request) string {
 	if r.RemoteAddr == "" || r.RemoteAddr == "@" { // the root-only CLI socket
 		return "this server"
@@ -167,6 +185,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/login", open(s.login))
 	m.HandleFunc("POST /api/login/link", open(s.linkLogin))
 	m.HandleFunc("POST /api/desktop/link", s.h(s.desktopLink))
+	m.HandleFunc("POST /api/cli/reset-link", s.h(s.resetLinkFor))
+	m.HandleFunc("POST /api/reset/check", open(s.resetCheck))
+	m.HandleFunc("POST /api/reset", open(s.resetUse))
 	m.HandleFunc("POST /api/logout", open(s.logout))
 	m.HandleFunc("GET /api/me", s.h(s.me))
 	m.HandleFunc("POST /api/me/password", s.h(s.changePassword))
@@ -242,6 +263,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/firewall", s.h(s.getFirewall))
 	m.HandleFunc("PUT /api/firewall", s.h(s.setFirewall))
 	m.HandleFunc("POST /api/firewall/confirm", s.h(s.confirmFirewall))
+	m.HandleFunc("POST /api/firewall/outside", s.h(s.outsideCheck))
 	m.HandleFunc("GET /api/apps", s.h(s.listApps))
 	m.HandleFunc("POST /api/apps", s.h(s.installApp))
 	m.HandleFunc("DELETE /api/apps/{id}", s.h(s.removeApp))
@@ -253,6 +275,9 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/phpapps", s.h(s.listPHPApps))
 	m.HandleFunc("POST /api/sites/{id}/phpapp", s.h(s.installPHPApp))
 	m.HandleFunc("GET /api/sites/{id}/optimize", s.h(s.getOptimize))
+	m.HandleFunc("GET /api/sites/{id}/limits", s.h(s.getLimits))
+	m.HandleFunc("PUT /api/sites/{id}/limits", s.h(s.setLimits))
+	m.HandleFunc("GET /api/usage", s.h(s.usageList))
 	m.HandleFunc("POST /api/balancers/probe", s.h(s.probeBackends))
 	m.HandleFunc("GET /api/sites/{id}/balancer", s.h(s.getBalancer))
 	m.HandleFunc("PUT /api/sites/{id}/balancer", s.h(s.setBalancer))

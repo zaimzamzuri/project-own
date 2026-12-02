@@ -291,7 +291,7 @@ After=network.target mariadb.service valkey-server.service redis-server.service
 Type=oneshot
 User=%[2]s
 Group=%[2]s
-UMask=0027
+%[6]sUMask=0027
 WorkingDirectory=%[3]s
 Environment=HOME=%[4]s
 Environment=LANG=C.UTF-8
@@ -316,7 +316,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-`, s.Domain, s.SysUser, s.DocRoot(), s.Root(), strings.Join(args, " "))
+`, s.Domain, s.SysUser, s.DocRoot(), s.Root(), strings.Join(args, " "), siteSlice(s))
 	timer = fmt.Sprintf(`# Written by Project OWN: when %[1]s's background jobs run.
 [Unit]
 Description=Project OWN: background jobs of %[1]s

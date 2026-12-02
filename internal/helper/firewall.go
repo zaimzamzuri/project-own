@@ -31,7 +31,7 @@ const (
 type FirewallRules struct {
 	Ports      []string `json:"ports"`      // "80/tcp", "443/udp", "25565/tcp"
 	PanelPort  int      `json:"panelPort"`  // 8443
-	PanelFrom  []string `json:"panelFrom"`  // empty: anyone; else IPs, CIDRs or "tailscale"
+	PanelFrom  []string `json:"panelFrom"`  // empty: anyone; else IPs, CIDRs, "tailscale" or "ssh" (nobody: through an SSH tunnel only)
 	AutoRevert bool     `json:"autoRevert"` // undo in 90 s unless confirmed
 }
 
@@ -157,7 +157,7 @@ func RenderFirewall(r FirewallRules, ssh []int) ([]byte, error) {
 	}
 	var v4, v6 []string
 	for _, f := range r.PanelFrom {
-		if f == "tailscale" { // covered by the tailscale0 rule
+		if f == "tailscale" || f == "ssh" { // the tailscale0 rule; an SSH tunnel arrives on lo
 			continue
 		}
 		if ip := net.ParseIP(f); ip != nil {

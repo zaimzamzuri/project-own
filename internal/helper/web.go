@@ -299,6 +299,7 @@ func applyFPMWeb(ctx context.Context, web string, c ols.Config, log *logBuf) err
 	log.Printf("Web server settings applied for %s", count(len(c.Sites), "site", "sites"))
 	reconcileCron(ctx, c.Sites, log)
 	reconcileTasks(ctx, c.Sites, "", log)
+	reconcileLimits(ctx, c.Sites, log)
 	return nil
 }
 
