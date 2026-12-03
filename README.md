@@ -1,32 +1,44 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
+  <img src=".github/readme/hero-light.svg" width="830" alt="Project OWN · Open Web Node. Own your whole stack, in one line. A free control panel for your own server: websites, apps, email and game servers. In a terminal on my-server, an example run: the one-line install types itself, curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash. The installer checks the server (Debian GNU/Linux 13, memory 961 MB), installs the basics with automatic security updates on, installs Project OWN with its panel and helper running, says Project OWN is installed, and prints a one-time link to finish setting up, which works for 24 hours, once. Then the panel comes up in the browser at my-server:8443, Welcome to Project OWN, and its setup wizard ticks off four steps: create the owner (a password of 12 or more), turn on two-factor (any authenticator app), pick a starting set (memory shown first) and confirm the firewall (with a 90-second undo).">
+</picture>
+
 <div align="center">
 
-<img src="site/own-mark.svg" width="76" height="76" alt="">
+[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328)
 
-# Project OWN · Open Web Node
-
-**Own your whole stack, in one line.**
-
-[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE)
-![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328)
-
-[Website](https://zaimzamzuri.github.io/project-own) · [Install](#install) · [What it does](#what-it-does) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+**[Website](https://zaimzamzuri.github.io/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.github.io/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
-> **OWN stands for Open Web Node:** your own server, a node on the open web, run with free and open-source software that nobody can take away from you or put behind a paywall.
-
-Project OWN is a free, open-source, lightweight control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites, apps, email and game servers. After that, a step-by-step web panel walks you through the rest, in plain words.
+**Project OWN (Open Web Node)** is a free, open-source, lightweight control panel for your own server. Own your whole stack, in one line: one command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites, apps, email and game servers. After that, a step-by-step web panel walks you through the rest, in plain words.
 
 ```sh
 curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
 ```
 
+The installer prints a one-time link. Open it in your browser, and the setup wizard asks four things: the owner's account, two-factor sign-in, a starting set of software, and the firewall. Every option, and how to check a release yourself, is under [Install](#install).
+
 > [!WARNING]
 > **Status: early beta.** It works end to end on test servers, but it hasn't had an outside security review. Try it on a spare machine before you trust it with real sites.
 
+<img src="site/img/dashboard.webp" width="830" alt="The Project OWN dashboard on a demo server called my-server, running Debian GNU/Linux 13: memory, disk, sites and health as tiles; what needs attention, each with what to do (a security check-up warning, mail DNS records for blog.example.com, sites that don't point at the server yet); and the version, 0.30.1, with Check for updates">
+
+<sub>The dashboard of a demo server called my-server, with example.com sites. The panel follows your device's light or dark mode.</sub>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/own-dark.svg">
+  <img src=".github/readme/own-light.svg" width="830" alt="OWN, in three giant letters. O, Open: free and open source, every feature, forever; AGPL-3.0, so it stays open and nobody can put it behind a paywall. W, Web: sites, apps, email and game servers, on the open web, with free certificates and the firewall closed by default. N, Node: your own server, a cheap VPS, a home PC or an office box; yours, not rented software you could lose.">
+</picture>
+
+> **OWN stands for Open Web Node:** your own server, a node on the open web, run with free and open-source software that nobody can take away from you or put behind a paywall.
+
 **Mission:** help people host anything, as easily, efficiently and freely as possible.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg">
+  <img src=".github/readme/numbers-light.svg" width="830" alt="In numbers: 37 MB, the panel and its helper, together. 1 GB of memory is all it needs. 5 Linux systems tested before each release. 14 apps in the catalogue, one click each. 126 game servers through LinuxGSM. $0 for every feature, forever.">
+</picture>
 
 ## At a glance
 
@@ -38,7 +50,58 @@ curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
 - **Leaves behind:** Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.
 - **Licence:** AGPL-3.0: it stays open, and so do changed versions run as a service.
 
+## A look around
+
+Real screens from a demo server called my-server, with example.com sites. Select one to see it full size.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="site/img/site.webp" width="380" alt="The Limits card on shop.example.com's page: 56% of a core over the last minute, 252 MB of memory and 8 processes now, held to 1 core, 1 GB of memory, 256 processes and 6 PHP requests at once">
+<p><b>Every site in a room of its own.</b><br>Its own Linux user, PHP version, database, certificate and limits, so one site can't slow the others.</p>
+</td>
+<td width="50%" valign="top">
+<img src="site/img/apps.webp" width="380" alt="The Apps page: Uptime Kuma, Vaultwarden, Forgejo and Roundcube webmail running, each at its own address, and the catalogue below">
+<p><b>Apps in one click.</b><br>Photos, files, passwords, Git and more, each at its own address with HTTPS, checked for room first.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="site/img/email.webp" width="380" alt="The Email page: blog.example.com with two mailboxes and a forward, its DNS records, and the spam filter and webmail switched on">
+<p><b>Email at your own domain.</b><br>Mailboxes and forwards, signed so mail arrives, with a spam filter that learns and webmail.</p>
+</td>
+<td width="50%" valign="top">
+<img src="site/img/doctor.webp" width="380" alt="The Doctor page: mail DNS records missing, a security warning and sites waiting for DNS, each with its fix, then checks that passed">
+<p><b>It tells you what's wrong, and how to fix it.</b><br>Doctor checks the server and gives the fix for each problem, with alerts when something goes wrong.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="site/img/security.webp" width="380" alt="The Firewall page: SSH, the panel and web open; a check from the internet; extra ports to open; and who can reach the panel">
+<p><b>Closed by default.</b><br>A firewall that undoes a lock-out, and guards against password guessers and malware.</p>
+</td>
+<td width="50%" valign="top">
+<img src="site/img/remote.webp" width="380" alt="The Remote access page with Tailscale and Cloudflare Tunnel">
+<p><b>A server at home, with no router settings.</b><br>Reach it with Tailscale, or put its sites online with Cloudflare Tunnel, with no port forwarding.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="site/img/desktop.webp" width="380" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log">
+<p><b>Project OWN Desktop.</b><br>The same server on your Windows PC, or a spare laptop turned into a host as it is.</p>
+</td>
+<td width="50%" valign="top">
+<p><b>And everything else.</b><br>Load balancers, deploys from Git, staging copies, backups you can bring back, game servers, moving in from cPanel, AI assistants and the API: every part is in <a href="#what-it-does">What it does</a>, below.</p>
+</td>
+</tr>
+</table>
+
 Every section below opens with a click. Nothing has been shortened; it's only folded away.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/part-01-dark.svg">
+  <img src=".github/readme/part-01-light.svg" width="830" alt="Part 01, What it does: every feature, on the record.">
+</picture>
 
 ## What it does
 
@@ -375,6 +438,11 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 </details>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/part-02-dark.svg">
+  <img src=".github/readme/part-02-light.svg" width="830" alt="Part 02, Using it: one line, then the panel takes it from there.">
+</picture>
+
 ## Using it
 
 <details>
@@ -426,7 +494,7 @@ The installer:
 3. starts the panel
 4. prints a one-time link (it works for 24 hours, once)
 
-Open the link in your browser to finish setting up. It's safe to run the installer again; it picks up where it stopped, or upgrades.
+Open the link in your browser to finish setting up. On a cloud with a firewall of its own (Oracle, AWS, Google, Azure and others), it says where to open the panel's port there too. It's safe to run the installer again; it picks up where it stopped, or upgrades.
 
 | Option | What it does |
 |---|---|
@@ -456,7 +524,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's SHA-256 fingerprint is `585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c` (`openssl pkey -pubin -in release-key.pem -outform DER | sha256sum`).
 
-</details> On a cloud with a firewall of its own (Oracle, AWS, Google, Azure and others), it says where to open the panel's port there too.
+</details>
 
 **Build from source** (Go 1.26 or later):
 
@@ -569,6 +637,11 @@ sudo rm -r /var/lib/own   # the panel's own state; only once you're sure
 ```
 
 </details>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/part-03-dark.svg">
+  <img src=".github/readme/part-03-light.svg" width="830" alt="Part 03, Under the hood: two small programs. Plain Linux underneath.">
+</picture>
 
 ## Under the hood
 
@@ -739,6 +812,11 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 </details>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/part-04-dark.svg">
+  <img src=".github/readme/part-04-light.svg" width="830" alt="Part 04, The project: your server. Your stack. Your call.">
+</picture>
 
 ## The project
 

@@ -9,9 +9,9 @@ name: Live tests on ARM
 on:
   push:
     branches: [main]
-    # The website (and its generator), Project OWN Desktop and docs don't
-    # change what's installed on a server.
-    paths-ignore: ['site/**', 'tools/site/**', 'desktop/**', '**.md']
+    # The website (and its generator), Project OWN Desktop, docs and the
+    # README's pictures don't change what's installed on a server.
+    paths-ignore: ['site/**', 'tools/site/**', 'desktop/**', '**.md', '.github/readme/**']
   schedule:
     # Weekly, to catch changes in the packages and images Project OWN installs.
     - cron: '23 2 * * 1'
