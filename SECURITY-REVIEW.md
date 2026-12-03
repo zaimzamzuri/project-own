@@ -54,7 +54,7 @@ Out of scope: the software Project OWN installs (OpenLiteSpeed, Nginx, Apache, P
 Use a throwaway VM: the installer takes over the web server, the firewall and SSH's settings.
 
 ```
-curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
+curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
 ```
 
 Or from source, with Go 1.26 or newer:

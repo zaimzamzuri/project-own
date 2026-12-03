@@ -9,7 +9,7 @@ used as an open proxy or for web traffic.
 Install it on a Linux server with one line (it sets up a service, makes a
 key and prints the relay code):
 
-  curl -fsSL https://zaimzamzuri.github.io/riftline/relay | sudo bash
+  curl -fsSL https://zaimzamzuri.my/riftline/relay | sudo bash
 
 On Project OWN (Open Web Node) it's the "Riftline relay" app instead. Or run
 it by hand:

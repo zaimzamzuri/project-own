@@ -19,7 +19,7 @@ import (
 	"github.com/projectownhq/own/internal/apps"
 )
 
-const communityIndex = "https://zaimzamzuri.github.io/own-community-apps/index.json"
+const communityIndex = "https://zaimzamzuri.my/own-community-apps/index.json"
 
 // communityApp is one template in the community catalogue.
 type communityApp struct {

@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install · Project OWN (Open Web Node) docs</title>
 <meta name="description" content="What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.">
-<link rel="canonical" href="https://zaimzamzuri.github.io/project-own/docs/install.html">
-<meta property="og:url" content="https://zaimzamzuri.github.io/project-own/docs/install.html">
+<link rel="canonical" href="https://zaimzamzuri.my/project-own/docs/install.html">
+<meta property="og:url" content="https://zaimzamzuri.my/project-own/docs/install.html">
 <meta property="og:site_name" content="Project OWN">
 <meta name="twitter:title" content="Install · Project OWN (Open Web Node) docs">
 <meta name="twitter:description" content="What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.">
-<meta name="twitter:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta name="twitter:image" content="https://zaimzamzuri.my/project-own/img/social.png">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
   "headline": "Install · Project OWN (Open Web Node) docs",
   "description": "What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.",
-  "url": "https://zaimzamzuri.github.io/project-own/docs/install.html",
+  "url": "https://zaimzamzuri.my/project-own/docs/install.html",
   "author": {
     "@type": "Person",
     "name": "zaimzamzuri",
@@ -26,7 +26,7 @@
   "isPartOf": {
     "@type": "WebSite",
     "name": "Project OWN (Open Web Node)",
-    "url": "https://zaimzamzuri.github.io/project-own/"
+    "url": "https://zaimzamzuri.my/project-own/"
   }
 }
 </script>
@@ -36,7 +36,7 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="Install · Project OWN (Open Web Node) docs">
 <meta property="og:description" content="What Project OWN (Open Web Node) needs, the one-line installer and its options, cloud firewalls, the setup link, and the first sign-in with two-factor.">
-<meta property="og:image" content="https://zaimzamzuri.github.io/project-own/img/social.png">
+<meta property="og:image" content="https://zaimzamzuri.my/project-own/img/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../own-mark.svg" type="image/svg+xml">
 <link rel="preload" href="../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
@@ -131,7 +131,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
 
       <h2 id="one-line">Install with one line</h2>
       <p>Sign in to the server over SSH (or open a terminal on it) and run:</p>
-      <div class="cmd"><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash</code></div>
+      <div class="cmd"><code>curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash</code></div>
       <ul>
       <li>No <code>curl</code> on a minimal system? Run <code>apt install curl</code> first.</li>
       <li>No <code>sudo</code> either? Sign in as root and run the same line without <code>sudo</code>.</li>
@@ -152,14 +152,14 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
 
       <h2 id="check-a-release">Check a release yourself</h2>
       <p>Every release from v0.21.1 on has a SHA-256 list, <code>SHA256SUMS</code>, and its signature, <code>SHA256SUMS.sig</code>, made by the release workflow with Project OWN's release key (Ed25519). The installer and the program check both by themselves; to check by hand, in the folder with the downloads:</p>
-      <div class="code" data-lang="shell"><pre><code>curl -fsSLO https://zaimzamzuri.github.io/project-own/release-key.pem
+      <div class="code" data-lang="shell"><pre><code>curl -fsSLO https://zaimzamzuri.my/project-own/release-key.pem
 openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
       <p>The key's SHA-256 fingerprint is <code>585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c</code> (<code>openssl pkey -pubin -in release-key.pem -outform DER | sha256sum</code>). It's also in the repository, as <code>install/release-key.pem</code>. Project OWN Desktop's <code>OwnDesktop.exe.sha256</code> has its own signature, <code>OwnDesktop.exe.sha256.sig</code>.</p>
 
       <h2 id="options">Options</h2>
       <p>Add options after <code>bash -s --</code>, for example:</p>
-      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal</code></pre></div>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash -s -- --minimal</code></pre></div>
       <div class="tw"><table>
       <thead><tr><th>Option</th><th>What it does</th></tr></thead>
       <tbody>
@@ -177,7 +177,7 @@ sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
 
       <h3 id="offline">A server without internet access</h3>
       <p>On a computer that has internet access, save the installer and let it download and check the program:</p>
-      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.github.io/project-own/install -o install.sh
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.my/project-own/install -o install.sh
 bash install.sh --download-only=own-download</code></pre></div>
       <p>It downloads the program for the processor of the computer it runs on (amd64 or arm64), so use a computer of the same kind as the server. Copy <code>install.sh</code> and <code>own-download/own</code> to the server, then install from the copy:</p>
       <div class="code" data-lang="shell"><pre><code>sudo bash install.sh --binary=./own</code></pre></div>
@@ -185,7 +185,7 @@ bash install.sh --download-only=own-download</code></pre></div>
 
       <h3 id="proxy">Behind a proxy</h3>
       <p>Where a server can only reach the internet through an HTTP proxy, as on many office and government networks, give it to the installer:</p>
-      <div class="code" data-lang="shell"><pre><code>curl -fsSL -x http://proxy.example.com:3128 https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --proxy=http://proxy.example.com:3128</code></pre></div>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL -x http://proxy.example.com:3128 https://zaimzamzuri.my/project-own/install | sudo bash -s -- --proxy=http://proxy.example.com:3128</code></pre></div>
       <p>The proxy is used for everything that goes out: the system's packages (apt), the program and its updates, the software Project OWN installs, offsite copies of backups, alerts, and the images Docker pulls. It's kept in <code>/etc/own/proxy</code>, so running the installer again keeps it. To change it, run the installer again with another <code>--proxy</code>; to stop using one, with <code>--proxy=off</code>. Visitors still reach your sites directly: a proxy only carries what the server asks for.</p>
 
       <h3 id="from-source">Build it yourself</h3>
@@ -267,7 +267,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <h2 id="desktop">On your own PC</h2>
       <p>To build sites on your own computer first, Project OWN runs there too, with no passwords to remember and no certificate warning.</p>
       <ul>
-      <li><b>On Windows:</b> Project OWN Desktop (<code>OwnDesktop.exe</code>, in each <a href="https://github.com/zaimzamzuri/project-own/releases/latest">release</a>) runs the same panel in WSL, Windows' built-in Linux. Its <b>Set up</b> button does everything, in about 10 minutes, and <b>Open panel</b> signs you in. Sites open at addresses such as <code>http://shop.localhost</code>. (It isn't <a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit</a>: that's a separate, native Windows program for everyday development, with no WSL.)</li>
+      <li><b>On Windows:</b> Project OWN Desktop (<code>OwnDesktop.exe</code>, in each <a href="https://github.com/zaimzamzuri/project-own/releases/latest">release</a>) runs the same panel in WSL, Windows' built-in Linux. Its <b>Set up</b> button does everything, in about 10 minutes, and <b>Open panel</b> signs you in. Sites open at addresses such as <code>http://shop.localhost</code>. (It isn't <a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit</a>: that's a separate, native Windows program for everyday development, with no WSL.)</li>
       <li><b>Host sites from that PC:</b> an old Windows laptop or a spare PC can be your server as it is. In Project OWN Desktop, tick <b>Keep this PC awake while it runs</b> and <b>Start with Windows</b>; add your sites with their domains; and put them online with Cloudflare Tunnel (see <a href="security.html#tunnel">Remote access</a>), with no router settings. The panel stays on the PC only.</li>
       <li><b>On a Linux desktop:</b> install with <code>--desktop</code>. The panel answers only this machine, at <code>http://localhost:8443</code>, and this prints a sign-in link that works once, for two minutes:</li>
       </ul>
@@ -303,7 +303,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
 
 <footer>
   <div class="wrap">
-    <nav class="own-more" aria-label="More free tools by zaimzamzuri"><b>More free tools by zaimzamzuri</b><div><a href="https://zaimzamzuri.github.io/own-devkit/">OWN DevKit<span>A portable dev stack for Windows</span></a><a href="https://zaimzamzuri.github.io/riftline/">Riftline<span>Lower your game ping, free</span></a><a href="https://zaimzamzuri.github.io/oled-saver/">OLED Saver<span>Burn-in protection for just your OLED</span></a><a href="https://zaimzamzuri.github.io/dns-picker/">DNS Picker<span>The fastest DNS for your Windows PC</span></a><a href="https://zaimzamzuri.github.io/">All projects<span>Everything, in one place</span></a></div></nav>
+    <nav class="own-more" aria-label="More free tools by zaimzamzuri"><b>More free tools by zaimzamzuri</b><div><a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit<span>A portable dev stack for Windows</span></a><a href="https://zaimzamzuri.my/riftline/">Riftline<span>Lower your game ping, free</span></a><a href="https://zaimzamzuri.my/oled-saver/">OLED Saver<span>Burn-in protection for just your OLED</span></a><a href="https://zaimzamzuri.my/dns-picker/">DNS Picker<span>The fastest DNS for your Windows PC</span></a><a href="https://zaimzamzuri.my/">All projects<span>Everything, in one place</span></a></div></nav>
 <style>:has(> .own-more){flex-wrap:wrap}.own-more{flex:1 0 100%;width:100%;margin:6px 0 18px;font-size:14px}.own-more b{display:block;margin-bottom:10px}.own-more div{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.own-more a{display:block;text-decoration:none;color:inherit;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px;padding:10px 12px}.own-more a:hover{border-color:color-mix(in srgb,currentColor 40%,transparent)}.own-more span{display:block;opacity:.7;font-size:12.5px;margin-top:2px}</style>
     <span>Project OWN · Open Web Node · free software under the GNU AGPL-3.0</span>
     <span>No tracking, no cookies. Fonts: Geist and JetBrains Mono (SIL OFL), served from here.</span>

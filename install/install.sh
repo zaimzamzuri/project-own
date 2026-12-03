@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Project OWN installer.
 #
-#   curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
-#   curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal
+#   curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
+#   curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash -s -- --minimal
 #
 # It checks this server, installs only what the panel itself needs, sets up
 # the panel and its helper as services, and prints a one-time setup link.
@@ -145,7 +145,7 @@ fi
 
 # ---------------------------------------------------------------- checks
 step "Checking this server"
-[ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash"
+[ "$(id -u)" -eq 0 ] || fail "run it as root, for example: curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash"
 [ -r /etc/os-release ] || fail "this doesn't look like Debian or Ubuntu"
 # Read os-release in a subshell: it defines VERSION, NAME and others that
 # would otherwise overwrite this script's own settings.

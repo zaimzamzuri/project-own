@@ -70,7 +70,7 @@ namespace OwnDesktop
     {
         public const string Distro = "ProjectOWN";
         public const int PanelPort = 8443;
-        public const string InstallUrl = "https://zaimzamzuri.github.io/project-own/install";
+        public const string InstallUrl = "https://zaimzamzuri.my/project-own/install";
 
         static ProcessStartInfo Info(string args)
         {

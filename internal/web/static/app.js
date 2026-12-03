@@ -1971,7 +1971,7 @@ function protectionNote(pr) {
   const how = h('details', { class: 'small' }, h('summary', {}, 'How to protect them'),
     h('p', {}, 'Use storage that keeps old versions with Object Lock, in Compliance mode, for as many days as you\'d need to notice trouble (30 is a good start). Then this server\'s key can hide files but not delete them, and a site can be brought back as it was before.'),
     h('p', {}, 'Backblaze B2: make the bucket with Object Lock on, then set its default retention (Compliance, 30 days) and the lifecycle rule "Keep prior versions for this number of days: 31". AWS S3 and Wasabi: Object Lock on the bucket with a default retention in Compliance mode, and a rule that expires old versions after the lock ends. Cloudflare R2 doesn\'t keep versions, so it can\'t do this.'),
-    h('p', {}, 'See ', h('a', { href: 'https://zaimzamzuri.github.io/project-own/docs/backups.html#locked', target: '_blank', rel: 'noopener' }, 'Backups that can\'t be deleted'), '.'));
+    h('p', {}, 'See ', h('a', { href: 'https://zaimzamzuri.my/project-own/docs/backups.html#locked', target: '_blank', rel: 'noopener' }, 'Backups that can\'t be deleted'), '.'));
   if (!pr) return h('div', { class: 'small muted' }, 'Couldn\'t tell whether these copies can be deleted from this server.', how);
   if (!pr.checked) return h('div', { class: 'notice small' }, pr.problem || 'Couldn\'t read the bucket\'s settings.', how);
   if (pr.protected) return h('div', { class: 'notice good small' }, h('b', {}, 'Protected. '), `Each copy is locked for ${pr.days} days (Compliance mode), so even a hacked server can't delete it in that time.`,

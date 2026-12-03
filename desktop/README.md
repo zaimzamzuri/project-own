@@ -31,7 +31,7 @@ An old Windows laptop or a spare PC can be your server, as it is:
 
 1. Tick **Start with Windows** and **Keep this PC awake while it runs**, and keep it plugged in. Keep awake asks Windows not to sleep while Project OWN runs (the screen still turns off); it changes no settings and needs no admin rights.
 2. In the panel, add each site with its own domain.
-3. On the panel's **Remote access** page, install **Cloudflare Tunnel** and connect it (your domain's DNS at Cloudflare, with a free account; see [Remote access](https://zaimzamzuri.github.io/project-own/docs/security.html#tunnel)). Visitors reach your sites through Cloudflare, which gives them a certificate; the PC opens the connection itself, so nothing is opened on your router and no fixed IP address is needed.
+3. On the panel's **Remote access** page, install **Cloudflare Tunnel** and connect it (your domain's DNS at Cloudflare, with a free account; see [Remote access](https://zaimzamzuri.my/project-own/docs/security.html#tunnel)). Visitors reach your sites through Cloudflare, which gives them a certificate; the PC opens the connection itself, so nothing is opened on your router and no fixed IP address is needed.
 
 The panel stays on the PC only, in desktop mode: nobody on the internet can reach it. **Host sites from this PC…** in the window says the same. Good to know: closing a laptop's lid still puts it to sleep unless Windows' power options say *Do nothing*, and Windows Update restarts the PC now and then; Project OWN comes back when you sign in.
 

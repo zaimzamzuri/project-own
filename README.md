@@ -1,20 +1,20 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
-  <img src=".github/readme/hero-light.svg" width="830" alt="Project OWN · Open Web Node. Own your whole stack, in one line. A free control panel for your own server: websites, apps, email and game servers. In a terminal on my-server, an example run: the one-line install types itself, curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash. The installer checks the server (Debian GNU/Linux 13, memory 961 MB), installs the basics with automatic security updates on, installs Project OWN with its panel and helper running, says Project OWN is installed, and prints a one-time link to finish setting up, which works for 24 hours, once. Then the panel comes up in the browser at my-server:8443, Welcome to Project OWN, and its setup wizard ticks off four steps: create the owner (a password of 12 or more), turn on two-factor (any authenticator app), pick a starting set (memory shown first) and confirm the firewall (with a 90-second undo).">
+  <img src=".github/readme/hero-light.svg" width="830" alt="Project OWN · Open Web Node. Own your whole stack, in one line. A free control panel for your own server: websites, apps, email and game servers. In a terminal on my-server, an example run: the one-line install types itself, curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash. The installer checks the server (Debian GNU/Linux 13, memory 961 MB), installs the basics with automatic security updates on, installs Project OWN with its panel and helper running, says Project OWN is installed, and prints a one-time link to finish setting up, which works for 24 hours, once. Then the panel comes up in the browser at my-server:8443, Welcome to Project OWN, and its setup wizard ticks off four steps: create the owner (a password of 12 or more), turn on two-factor (any authenticator app), pick a starting set (memory shown first) and confirm the firewall (with a 90-second undo).">
 </picture>
 
 <div align="center">
 
 [![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328)
 
-**[Website](https://zaimzamzuri.github.io/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.github.io/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+**[Website](https://zaimzamzuri.my/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.my/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
 **Project OWN (Open Web Node)** is a free, open-source, lightweight control panel for your own server. Own your whole stack, in one line: one command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites, apps, email and game servers. After that, a step-by-step web panel walks you through the rest, in plain words.
 
 ```sh
-curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
+curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
 ```
 
 The installer prints a one-time link. Open it in your browser, and the setup wizard asks four things: the owner's account, two-factor sign-in, a starting set of software, and the firewall. Every option, and how to check a release yourself, is under [Install](#install).
@@ -341,7 +341,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 - You pick the game mode, difficulty, memory, server name, version and who may join (only invited players, by default). You accept Minecraft's EULA when installing.
 - **A console in the panel** takes commands such as `whitelist add`, `allowlist add` and `op`.
 - Backed up daily by default; a Java server keeps running during its backup with saving paused, so nobody is disconnected.
-- **Riftline relay**: lower, steadier ping in online games. [Riftline](https://github.com/zaimzamzuri/riftline), a free Windows app (`irm https://zaimzamzuri.github.io/riftline/win | iex`), sends a game's traffic through your server on a better path than your internet provider's. Install the relay with no settings and no licence; the panel opens UDP port 29870 and shows a **relay code** (`rift1:` with the server's address, port and key) to paste into Riftline, and shows it again from the Apps page when a friend needs it. It carries game packets only: a key is required, private addresses and ports below 1024 are refused, and each session is rate-limited. It runs as `nobody` with no privileges, in about 14 MB of memory, so it fits the smallest server. More, and running it without Project OWN: [riftline](riftline).
+- **Riftline relay**: lower, steadier ping in online games. [Riftline](https://github.com/zaimzamzuri/riftline), a free Windows app (`irm https://zaimzamzuri.my/riftline/win | iex`), sends a game's traffic through your server on a better path than your internet provider's. Install the relay with no settings and no licence; the panel opens UDP port 29870 and shows a **relay code** (`rift1:` with the server's address, port and key) to paste into Riftline, and shows it again from the Apps page when a friend needs it. It carries game packets only: a key is required, private addresses and ports below 1024 are refused, and each session is rate-limited. It runs as `nobody` with no privileges, in about 14 MB of memory, so it fits the smallest server. More, and running it without Project OWN: [riftline](riftline).
 
 </details>
 
@@ -425,7 +425,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 <br>
 
-- **Project OWN itself, on your PC.** Project OWN Desktop runs this server, with its panel, inside WSL, to build and test with exactly what your server runs. It isn't [OWN DevKit](https://zaimzamzuri.github.io/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
+- **Project OWN itself, on your PC.** Project OWN Desktop runs this server, with its panel, inside WSL, to build and test with exactly what your server runs. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
 - **A small Windows app** ([OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release) that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
 - **Set up** does everything: turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd, and runs Project OWN's installer with `--desktop`. About 10 minutes.
 - **No passwords to remember, no certificate warning.** The panel only answers this PC, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
@@ -482,7 +482,7 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 <br>
 
 ```sh
-curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash
+curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
 ```
 
 No curl on a minimal system? Run `apt install curl` first. If there's no sudo either, run the same line as root without `sudo`.
@@ -507,7 +507,7 @@ Open the link in your browser to finish setting up. On a cloud with a firewall o
 | `--proxy=URL` | Reach the internet through an HTTP proxy, such as `http://proxy.example.com:3128`: for apt, downloads, updates, offsite copies, alerts and Docker (`--proxy=off` to stop) |
 | `--desktop` | For your own PC (what Project OWN Desktop uses in WSL): the panel answers only this machine, and you sign in with `sudo own desktop-link` |
 
-Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.github.io/project-own/install | sudo bash -s -- --minimal`.
+Pass options after `bash -s --`, for example `curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash -s -- --minimal`.
 
 The installer downloads the program from this repository's [releases](https://github.com/zaimzamzuri/project-own/releases), checks the release's signature, and checks the program against the release's signed SHA-256 list before installing it.
 
@@ -517,7 +517,7 @@ The installer downloads the program from this repository's [releases](https://gi
 Every release from v0.21.1 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
 
 ```sh
-curl -fsSLO https://zaimzamzuri.github.io/project-own/release-key.pem
+curl -fsSLO https://zaimzamzuri.my/project-own/release-key.pem
 openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -825,7 +825,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out ([website](https://zaimzamzuri.github.io/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.my/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
 - An outside security review
 
 </details>
