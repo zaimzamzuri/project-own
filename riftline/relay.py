@@ -17,7 +17,7 @@ it by hand:
   python3 relay.py --new-key > relay.key
   python3 relay.py --key-file relay.key
 
-Standard library only. Python 3.7 or newer. MIT License.
+Standard library only. Python 3.7 or newer. GNU AGPL-3.0.
 https://github.com/zaimzamzuri/riftline
 """
 
