@@ -120,7 +120,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <thead><tr><th>You want to</th><th>Use</th></tr></thead>
       <tbody>
       <tr><td>Run your own Node.js, Python, Ruby, Bun, Deno, Go or Java app, or a bot</td><td>An <a href="#app-sites">app site</a>, from <b>Sites</b> → <b>Add a site</b></td></tr>
-      <tr><td>Install WordPress, Joomla, MediaWiki, Nextcloud, Drupal or Matomo as PHP</td><td>A <a href="#php-apps">one-click PHP app</a>, on a PHP site's page</td></tr>
+      <tr><td>Install WordPress, Joomla, MediaWiki, Nextcloud, Drupal, Matomo or Venturi as PHP</td><td>A <a href="#php-apps">one-click PHP app</a>, on a PHP site's page</td></tr>
       <tr><td>Install a ready-made app such as Immich, Vaultwarden or a Minecraft server</td><td>The <a href="#catalogue">app catalogue</a>, on the <b>Apps</b> page</td></tr>
       <tr><td>Run a Docker app of your own, from a compose file or an image</td><td><a href="#own-apps">Your own app</a>, on the <b>Apps</b> page</td></tr>
       <tr><td>Put a site in front of a program you already run</td><td>A <a href="sites.html#forward">forward</a></td></tr>
@@ -277,7 +277,7 @@ bin/rails db:prepare</code></pre></div>
       <ol class="steps">
       <li>Add a <a href="sites.html#add">PHP site</a> and leave its folder empty.</li>
       <li>On its page, in <b>Install an app</b>, click <b>Install</b> under the app you want.</li>
-      <li>Enter the <b>Site title</b> (and, where asked, the <b>Admin email</b>) and click <b>Install</b>.</li>
+      <li>Enter the <b>Site title</b> (for Venturi, the <b>Store name</b>) and, where asked, the <b>Admin email</b> (for Venturi, the <b>Owner email</b>), and click <b>Install</b>.</li>
       <li>Save the sign-in shown: it isn't shown again. Then <a href="sites.html#https">get the site a free certificate</a>, so you sign in over HTTPS.</li>
       </ol>
       <div class="tw"><table>
@@ -285,6 +285,7 @@ bin/rails db:prepare</code></pre></div>
       <tbody>
       <tr><td><b>WordPress</b>, <b>Joomla</b>, <b>MediaWiki</b>, <b>Nextcloud</b></td><td>Installed completely, with an admin account (user <code>admin</code>) and its password, shown once.</td></tr>
       <tr><td><b>Drupal</b>, <b>Matomo</b></td><td>Unpacked with the database ready. Finish in the browser: the database details are shown once, for its installer.</td></tr>
+      <tr><td><b>Venturi</b></td><td>Sales funnels and checkout, installed completely: an owner account that signs in at <code>/studio/login</code> with the email you gave, and its password, shown once. Its code, settings and orders sit beside the public folder, out of the web server's reach, and its emails, ad events and webhooks go out every minute from a timer. A <a href="sites.html#staging">staging copy</a> gets its own address, with its pages published again.</td></tr>
       </tbody>
       </table></div>
       <p>Installers get their passwords on standard input, never on a command line, where other users on the server could see them. Afterwards the card says which app the site runs; update it from the app's own admin pages. Its <a href="sites.html#optimize">Optimize</a> tune-ups start switched on.</p>

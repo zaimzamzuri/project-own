@@ -271,6 +271,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <tr><td><b>Nextcloud</b></td><td>Background jobs on a timer, 512 MB for PHP, missing database indices added.</td></tr>
       <tr><td><b>Matomo</b></td><td>Reports built every hour on a timer, not when you open a dashboard.</td></tr>
       <tr><td><b>MediaWiki</b></td><td>Its job queue on a timer, not during page views.</td></tr>
+      <tr><td><b>Venturi</b></td><td>Its emails, ad events, webhooks and reminders sent every minute from a timer, not only while someone has Studio or the checkout open.</td></tr>
       <tr><td><b>Any PHP site</b></td><td>Keep PHP ready between visits (10 minutes instead of 1), for faster first visits at the cost of memory.</td></tr>
       </tbody>
       </table></div>
@@ -285,7 +286,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <li>Each task shows when it last ran, whether that went well (or its exit code), when it runs next, and its last output. <b>Run now</b> runs it at once; <b>Turn off</b> keeps it without running it.</li>
       <li>A run that's still going isn't started again, and one is stopped after 55 minutes.</li>
       <li>Tasks go with the site: into the bin and back, and away when it's deleted. Only their schedules go in the activity log, as a command can hold a secret.</li>
-      <li>WordPress, Nextcloud, Matomo and MediaWiki's own background jobs are on the site's <a href="#optimize">Optimize</a> card instead.</li>
+      <li>WordPress, Nextcloud, Matomo, MediaWiki and Venturi's own background jobs are on the site's <a href="#optimize">Optimize</a> card instead.</li>
       </ul>
 
       <h2 id="limits">Limits</h2>
@@ -316,6 +317,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <ul>
       <li><b>What the copy gets:</b> the site's files (all but its logs, temporary files and keys), a copy of each of its databases on the same engine, its PHP version or app settings, and its Git settings (deployed only by hand, so you can pick another branch). Its <code>.env</code> or <code>wp-config.php</code> points at the copy's databases and address; the database passwords stay the same. Backups of the copy are off: the live site keeps its own.</li>
       <li><b>WordPress:</b> the copy's address is changed inside its database too (with WP-CLI, which knows WordPress's stored settings), and the copy asks search engines not to index it. A push changes the address back, and the live site keeps its own search engine setting.</li>
+      <li><b>Venturi:</b> its <code>config.php</code> points at the copy's database, and its address is set to the copy's with Venturi's own command, which publishes its pages again. A push gives the live shop its own address back. The copy keeps the live shop's payment keys and ad accounts: switch payments to test keys, and Meta and TikTok off, in the copy's Studio before trying a checkout there.</li>
       <li><b>A push replaces</b> the live site's files, databases or both with the copy's: anything changed on the live site since the copy was made (new orders, comments, uploads) is replaced too. A safety snapshot of the live site is taken first, in its Backups, and if the push fails halfway the site is put back from it by itself. Pushing needs Backups (restic).</li>
       <li><b>Safe between sites:</b> the files are read as the live site's own user and written as the copy's (and the other way on a push), so neither can reach anything of the other's or the server's through the copy. Each site keeps its own SFTP and deploy keys.</li>
       <li>PHP, static and app sites can have a copy. A forward to an app you run yourself, a load balancer, a worker and the catalogue's apps can't.</li>

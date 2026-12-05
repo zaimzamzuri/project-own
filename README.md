@@ -188,7 +188,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 </details>
 
 <details>
-<summary><b>Optimize</b>: tune-ups for PHP, WordPress, Nextcloud, Matomo and MediaWiki, each explained and undoable</summary>
+<summary><b>Optimize</b>: tune-ups for PHP, WordPress, Nextcloud, Matomo, MediaWiki and Venturi, each explained and undoable</summary>
 
 <br>
 
@@ -203,6 +203,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   - **Nextcloud:** background jobs on a timer, 512 MB for PHP, missing database indices added.
   - **Matomo:** reports built every hour on a timer, not when you open a dashboard.
   - **MediaWiki:** its job queue on a timer, not during page views.
+  - **Venturi:** its emails, ad events, webhooks and reminders sent every minute from a timer, not only while someone has Studio or the checkout open.
   - **Any PHP site:** keep PHP ready between visits (10 minutes instead of 1), for faster first visits at the cost of memory.
 - **Apply recommended** turns on everything recommended in one go. One-click installs start with it already on.
 - **Background jobs** run from a systemd timer as the site's own user, in the same sandbox as app sites. Timers follow their site into the bin and back, and come back from a recovery kit.
@@ -224,7 +225,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   - Settings (environment variables) are kept in a root-only file, and the app's log is one click away. Start, stop and restart from the site's page.
   - Node.js 22 (the server's own package) comes from NodeSource's repository, with its key pinned.
 - **Bots and workers**: an app with no website, such as a Discord or Telegram bot or a queue worker. It runs, restarts and deploys from Git like any app, keeps its token in its settings, and has no domain, DNS check or certificate.
-- **One-click PHP apps**, like Softaculous but open. **WordPress, Joomla, MediaWiki and Nextcloud** install completely into an empty PHP site: the official release, checked against a pinned SHA-256, a database and an admin account made for you, the password shown once. **Drupal and Matomo** are unpacked with their database ready, to finish in the browser. Installers get their passwords on standard input, never on a command line, where other users on the server could see them.
+- **One-click PHP apps**, like Softaculous but open. **WordPress, Joomla, MediaWiki, Nextcloud and Venturi** (sales funnels and checkout) install completely into an empty PHP site: the official release, checked against a pinned SHA-256, a database and an admin account made for you, the password shown once. **Drupal and Matomo** are unpacked with their database ready, to finish in the browser. Venturi keeps its code, settings and orders beside the public folder, out of the web server's reach, and a staging copy of it gets its own address. Installers get their passwords on standard input, never on a command line, where other users on the server could see them.
 - **Your own app.** A site can also forward to any program you run yourself on a local port, WebSockets included.
 
 </details>
@@ -751,7 +752,7 @@ Live tests on a real server, on fresh installs of each of the five systems (Debi
 | `sftp`, `deploy` | SFTP sign-ins; Git deploys, webhooks and rollback |
 | `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Riftline relay, with real traffic through it |
 | `lgsm`, `custom` | A LinuxGSM game (Luanti) with its ports read and opened; your own compose files and a community app, served through their sites, and compose files that ask for too much refused |
-| `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki and Nextcloud installed for real, Drupal and Matomo ready to finish, with no password in the process list |
+| `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki, Nextcloud and Venturi installed for real (Venturi's owner signed in, its jobs timer run, a staging copy and a push back each keeping their own address), Drupal and Matomo ready to finish, with no password in the process list |
 | `optimize` | OPcache, upload limits and session clean-up in a real site; a tuned WordPress whose page cache hits and whose background-jobs timer runs; XML-RPC refused and back; timers following their site into the bin and back |
 | `balancer` | Backends tested (a dead one explained, another app and its sessions noticed), a balancer built, 30 visits shared between two real backends, the proof and its failover drill, a backend killed while visitors still get in, Doctor's advice, backends changed |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |

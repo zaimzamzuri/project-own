@@ -2,6 +2,20 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.31.0 (2026-12-05)
+
+**Added**
+- **Venturi, one click away**: sales funnels and checkout (sales pages, order bumps and one-click upsells, cash on delivery and local payment methods, sales sent to Meta and TikTok ads), as a one-click PHP app. Its release zip is checked against a pinned SHA-256 like every app's, and Venturi's own command-line installer sets it up with its values on standard input. Its code, settings and orders go beside the public folder, out of the web server's reach; only its `public/` is served. Its owner signs in at `/studio/login` with the email given (the install form asks for the **Store name** and **Owner email**), with the password shown once.
+- **Venturi's background jobs every minute**: emails, ad events, webhooks and reminders for unpaid orders, from a timer as the site's user, on from the start and on the site's Optimize card. Timers that run every minute start within 5 seconds of it (others still spread their start over 30 seconds or 5 minutes).
+- **Staging copies of Venturi**: the copy's `config.php` points at its own database, and Venturi's own command gives the copy its address and publishes its pages again; a push gives the live shop its own address back. The copy notes that it keeps the live shop's payment keys and ad accounts.
+
+**Fixed**
+- A staging copy or a push on OpenLiteSpeed: the copied `.htaccess` rules (WordPress's pretty links, Venturi's pages) work as soon as it's done. Before, pages that need them answered "not found" for up to 15 seconds, until the .htaccess watcher's next look.
+
+**Tests**
+- `test-phpapps.sh` installs Venturi for real: where its files go and who owns them, what isn't served, its owner signing in with the password shown, its timer running as the site's user every minute, its Optimize card, a staging copy at its own address and a push back that restores the live shop's. Run with `e2e.sh` and `test-staging.sh` on Debian 13 and Ubuntu 24.04: all pass.
+- Unit tests: placing an app's files (Venturi beside the public folder, refused if the site's folder already has one of its names, a download that isn't Venturi), Venturi's timer and Optimize items, its catalogue entry.
+
 ## v0.30.1 (2026-12-03)
 
 **Fixed**
