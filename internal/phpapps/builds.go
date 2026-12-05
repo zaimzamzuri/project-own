@@ -10,5 +10,5 @@ var builds = map[string]Build{
 	"nextcloud": {Version: "35.0.3", URL: "https://download.nextcloud.com/server/releases/nextcloud-35.0.3.tar.bz2", SHA256: "58401440ce81b7f8d445a8c2a8027572b616ef83592f96b121fd15ec8a1aed35"},
 	"drupal":    {Version: "11.4.14", URL: "https://ftp.drupal.org/files/projects/drupal-11.4.14.tar.gz", SHA256: "2cd724ca1e93acf05993398533ecd274f0b6b167824638874f3dc1c12732c773"},
 	"matomo":    {Version: "6.0.0", URL: "https://builds.matomo.org/matomo-6.0.0.zip", SHA256: "f3ce55a493a2526acfa53211d99ac5539eeec0ec52188f7940ebc5377dadf19a"},
-	"venturi":   {Version: "0.8.0", URL: "https://github.com/zaimzamzuri/venturi/releases/download/v0.8.0/venturi-0.8.0.zip", SHA256: "1d38b71131a91fcac33b07b82aef06a732cbbaf6881d0a2914ef49bf42d2f4fc"},
+	"venturi":   {Version: "0.8.1", URL: "https://github.com/zaimzamzuri/venturi/releases/download/v0.8.1/venturi-0.8.1.zip", SHA256: "bc9613e02fae75c547dcc44397d00c439c5c19084e6ec2feb0b19f3ebeeaeed8"},
 }

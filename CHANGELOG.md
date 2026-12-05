@@ -2,6 +2,18 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.31.1 (2026-12-05)
+
+**Changed**
+- **Venturi 0.8.1** for new installs. Its Today page now says when receipts and other emails don't go out, and why. A new server usually has no mail program, so PHP's `mail()` can't send: give Venturi an email service's SMTP in its *Settings > Email*. A shop installed before this updates by replacing its files (keep `config.php`, `storage/` and `public/media/`).
+
+**Tests**
+- On a real server, an Oracle Cloud VM (Ubuntu 24.04, 2 shared vCPUs, 1 GB RAM):
+  - The one-line installer updated an early development build of Project OWN in place to v0.31.0, its signature and checksum checked.
+  - The Venturi app installed in 19 seconds: only `public/` served, its files the site's own user's, `config.php` readable by the site and the web server only, its jobs running every minute as the site's user.
+  - In a browser: the owner signed in with the password the panel showed, set the shop up and published an order form; a buyer ordered with cash on delivery; the order was in Studio.
+  - That server had no mail program, which is how Venturi 0.8.1's notice was found.
+
 ## v0.31.0 (2026-12-05)
 
 **Added**

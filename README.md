@@ -787,6 +787,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
+| v0.31.0 to v0.31.1 | 2026-12-05 | Venturi (sales funnels and checkout) as a one-click PHP app, its jobs every minute, staging copies with their own address; OpenLiteSpeed reads a staging copy's `.htaccess` at once; Venturi 0.8.1, which says when emails don't go out |
 | v0.27.0 to v0.30.1 | 2026-12-02 to 2026-12-03 | Site limits, panel access through an SSH tunnel only, `own reset-password`, locked offsite copies, installs through a proxy; syslog and previews; a copy of the backups on your own PC; an update that doesn't work is undone by itself, limits for catalogue apps; Debian on arm64 tested on every change |
 | v0.21.0 to v0.26.0 | 2026-12-01 to 2026-12-02 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB; staging copies; alerts and scheduled tasks |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |
