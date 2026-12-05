@@ -90,7 +90,7 @@ ln -s /etc/shadow $MD/cur/link-to-shadow # must not come over
 printf 'hello@acme.example.test: info@acme.example.test\n*: :fail: No such address\n' > $A/va/acme.example.test
 chmod 600 $A/homedir/public_html/wp-config.php # as cPanel would leave it
 tar -czf $D/cpmove-acme.tar.gz -C $D cpmove-acme
-check "the backup grant holds only the password's hash" "grep -q 'IDENTIFIED BY PASSWORD' $A/mysql.sql && ! grep -q '$DBPW' $A/mysql.sql"
+check "the backup grant holds only the password's hash" "grep -q 'IDENTIFIED BY PASSWORD' $A/mysql.sql && ! grep -qF -- '$DBPW' $A/mysql.sql"
 
 echo "-- archives that aren't safe or aren't cPanel's"
 echo escape > $D/escape.txt
@@ -131,7 +131,7 @@ check "it found 2 email accounts (sales needs a new password) and a forward" "ec
 # shellcheck disable=SC2034 # read inside the check below
 SIX='$6$'
 check "mail password hashes aren't sent to the browser either" "! echo '$PLAN' | grep -qF \"\$SIX\""
-check "password hashes aren't sent to the browser" "! echo '$PLAN' | grep -q '$HASH'"
+check "password hashes aren't sent to the browser" "! echo '$PLAN' | grep -qF -- '$HASH'"
 RJ=$(post POST "/api/import/cpanel/$ID/run" '{"domains":["acme.example.test","shop.example.test"],"databases":["acme_wp"],"mail":true}' | jq -r .job)
 if job "$RJ"; then ok "imported"; else bad "import"; fi
 check "the main site reads its database through wp-config.php: files, data and password came over" "[ \"\$(via acme.example.test /check.php)\" = '$MARK' ]"

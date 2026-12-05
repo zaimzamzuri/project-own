@@ -36,7 +36,7 @@ SPW=$(echo "$ON" | jq -r .password)
 PORT=$(echo "$ON" | jq -r .port)
 check "SFTP turned on, with a one-time password" "[ \${#SPW} -ge 20 ] && echo '$ON' | jq -e '.enabled' >/dev/null"
 check "sshd accepted the settings" "sshd -t"
-check "the password isn't in the activity log" "! grep -q '$SPW' /var/lib/own/audit.log"
+check "the password isn't in the activity log" "! grep -qF -- '$SPW' /var/lib/own/audit.log"
 
 rm -f /tmp/sftp-key /tmp/sftp-key.pub; ssh-keygen -q -t ed25519 -N '' -C test@laptop -f /tmp/sftp-key
 post POST "/api/sites/$SID/sftp" "{\"key\":\"$(cat /tmp/sftp-key.pub)\"}" >/dev/null

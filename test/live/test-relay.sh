@@ -49,7 +49,7 @@ check "the firewall opens that port" "nft list table inet own_filter | grep -Eq 
 check "the relay code has the address the panel was opened at, the port and the key" "echo '$CODE' | grep -Eq '^rift1:127\.0\.0\.1:29870:[A-Za-z0-9_-]{16,64}$'"
 check "the code can be shown again, the same" "[ \"\$(c $P/api/apps/$ID/relay-code | jq -r .code)\" = '$CODE' ]"
 check "the panel lists it, running, as a relay" "c $P/api/apps | jq -e --arg id $ID '.installed[] | select(.id==\$id) | .status.running and .relay and .public == \"29870/udp\"' >/dev/null"
-check "the key isn't in the panel's state" "[ -n '$KEY' ] && ! grep -q '$KEY' /var/lib/own/state.json"
+check "the key isn't in the panel's state" "[ -n '$KEY' ] && ! grep -qF -- '$KEY' /var/lib/own/state.json"
 CT=$(docker ps -q --filter "label=com.docker.compose.project=own-$ID" | head -1)
 check "it runs as nobody, with no privileges" \
   "docker inspect -f '{{.Config.User}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' $CT | grep -Eq '^65534:65534 \[(ALL|all)\] \[no-new-privileges(:true)?\]$'"

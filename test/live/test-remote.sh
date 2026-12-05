@@ -63,7 +63,7 @@ FAKE=$(printf '{"a":"0123456789abcdef0123456789abcdef","t":"6ff42ae2-765d-4adf-8
 U=$(post PUT /api/remote/tunnel "{\"token\":\"sudo cloudflared service install $FAKE\"}")
 check "a well-formed token is saved (pasted with its install command)" "echo '$U' | jq -e '.tunnel.configured and .tunnel.tunnelId==\"6ff42ae2-765d-4adf-8112-31c55c1551ef\"' >/dev/null"
 check "the token file is readable only by root" "[ \"\$(stat -c '%a %U' /etc/own/cloudflared.env)\" = '600 root' ]"
-check "the token isn't in the unit file" "! grep -q '$FAKE' /etc/systemd/system/own-tunnel.service"
+check "the token isn't in the unit file" "! grep -qF -- '$FAKE' /etc/systemd/system/own-tunnel.service"
 check "the tunnel runs as a throwaway user" "grep -q '^DynamicUser=yes' /etc/systemd/system/own-tunnel.service"
 check "the token isn't in the activity log" "! grep -q '${FAKE:0:24}' /var/lib/own/audit.log"
 check "a made-up tunnel doesn't claim to be connected" "c $P/api/remote | jq -e '.tunnel.connected==false' >/dev/null"

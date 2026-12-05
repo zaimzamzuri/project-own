@@ -15,6 +15,7 @@ What changed in each release, newest first. The development history at the end r
 **Tests**
 - `test-phpapps.sh` installs Venturi for real: where its files go and who owns them, what isn't served, its owner signing in with the password shown, its timer running as the site's user every minute, its Optimize card, a staging copy at its own address and a push back that restores the live shop's. Run with `e2e.sh` and `test-staging.sh` on Debian 13 and Ubuntu 24.04: all pass.
 - Unit tests: placing an app's files (Venturi beside the public folder, refused if the site's folder already has one of its names, a download that isn't Venturi), Venturi's timer and Optimize items, its catalogue entry.
+- The live tests look for generated tokens and passwords as plain text. A Vaultwarden admin token that began with `-` was read as an option to `grep`, so a check failed on one run in about 64; checks that something is *not* in a file could pass for the same reason without looking.
 
 ## v0.30.1 (2026-12-03)
 

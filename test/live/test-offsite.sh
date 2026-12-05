@@ -56,7 +56,7 @@ chown "own_$SITE":"$(stat -c %G /srv/own/sites/$DOM/public)" "/srv/own/sites/$DO
 check "its page reads the row with the site's own database password" "[ \"\$(via $DOM /check.php)\" = '$MARK' ]"
 if job "$(post POST "/api/sites/$SITE/backups" '{}' | jq -r .job)"; then ok "backed up"; else bad "backup"; fi
 check "the backup kept the database user's password hash, not the password" \
-  "restic -r /var/backups/own/$SITE -p /etc/own/backup-keys/$SITE.key dump latest /var/lib/own/dumps/$SITE/$DB.user.json 2>/dev/null | grep -q '\"hash\":\"\\*' && ! restic -r /var/backups/own/$SITE -p /etc/own/backup-keys/$SITE.key dump latest /var/lib/own/dumps/$SITE/$DB.user.json 2>/dev/null | grep -q '$DBPW'"
+  "restic -r /var/backups/own/$SITE -p /etc/own/backup-keys/$SITE.key dump latest /var/lib/own/dumps/$SITE/$DB.user.json 2>/dev/null | grep -q '\"hash\":\"\\*' && ! restic -r /var/backups/own/$SITE -p /etc/own/backup-keys/$SITE.key dump latest /var/lib/own/dumps/$SITE/$DB.user.json 2>/dev/null | grep -qF -- '$DBPW'"
 
 echo "-- offsite copies over SFTP, to another account"
 if ! command -v sshd >/dev/null && [ ! -x /usr/sbin/sshd ]; then

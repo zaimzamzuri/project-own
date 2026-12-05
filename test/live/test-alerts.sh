@@ -46,12 +46,12 @@ check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
 echo "-- where alerts go"
 R=$(post POST /api/alerts/channels "{\"kind\":\"ntfy\",\"target\":\"https://ntfy.sh/$TOPIC\"}")
 check "an ntfy topic added" "echo '$R' | jq -e '.channels | length == 1' >/dev/null"
-check "its address isn't shown back (it's the topic's only secret)" "! echo '$R' | grep -q '$TOPIC'"
+check "its address isn't shown back (it's the topic's only secret)" "! echo '$R' | grep -qF -- '$TOPIC'"
 check "a Discord address that isn't Discord's is refused" "[ \"\$(c -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H \"X-CSRF-Token: $CSRF\" $P/api/alerts/channels -d '{\"kind\":\"discord\",\"target\":\"https://example.com/api/webhooks/1/x\"}')\" = 400 ]"
 T=$(post POST /api/alerts/test '{}')
 check "a test is sent" "echo '$T' | jq -e '.sent == 1 and .failed == 0' >/dev/null"
 check "and reaches the topic" "waitfor 'a test alert'"
-check "the address is in no log" "! grep -q '$TOPIC' /var/lib/own/audit.log && ! journalctl -u own-panel --since '-10 min' --no-pager | grep -q '$TOPIC'"
+check "the address is in no log" "! grep -qF -- '$TOPIC' /var/lib/own/audit.log && ! journalctl -u own-panel --since '-10 min' --no-pager | grep -qF -- '$TOPIC'"
 
 echo "-- a site that goes down, and comes back"
 R=$(post POST /api/sites '{"domain":"alerts.own.test","kind":"php","phpVersion":"8.4"}')

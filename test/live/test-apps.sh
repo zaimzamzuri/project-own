@@ -66,13 +66,13 @@ VJ=$(echo "$R" | jq -r .job); VAULT=$(echo "$R" | jq -r .appId)
 if job "$VJ"; then ok "installed Vaultwarden"; else bad "install Vaultwarden"; fi
 TOKEN=$(c "$P/api/jobs/$VJ" | jq -r '.result.login[0].value')
 check "the admin token was shown once" "[ \${#TOKEN} -ge 20 ]"
-check "the token is in a root-only file, not the panel's state" "! grep -q '$TOKEN' /var/lib/own/state.json && [ \"\$(stat -c '%a %U' /srv/own/apps/$VAULT/compose.yaml)\" = '600 root' ]"
-check "the token isn't in the activity log" "! grep -q '$TOKEN' /var/lib/own/audit.log"
+check "the token is in a root-only file, not the panel's state" "! grep -qF -- '$TOKEN' /var/lib/own/state.json && [ \"\$(stat -c '%a %U' /srv/own/apps/$VAULT/compose.yaml)\" = '600 root' ]"
+check "the token isn't in the activity log" "! grep -qF -- '$TOKEN' /var/lib/own/audit.log"
 check "Vaultwarden answers through its site" "curl -s -H 'Host: vault.example.test' http://127.0.0.1/alive | grep -q '20'"
-check "its passwords are saved apart, for updates (root only)" "[ \"\$(stat -c '%a %U' /srv/own/apps/$VAULT/secrets.json)\" = '600 root' ] && grep -q '$TOKEN' /srv/own/apps/$VAULT/secrets.json"
+check "its passwords are saved apart, for updates (root only)" "[ \"\$(stat -c '%a %U' /srv/own/apps/$VAULT/secrets.json)\" = '600 root' ] && grep -qF -- '$TOKEN' /srv/own/apps/$VAULT/secrets.json"
 UJ=$(post POST "/api/apps/$VAULT/update" '{}' | jq -r .job)
 if job "$UJ"; then ok "updated Vaultwarden in place"; else bad "update Vaultwarden"; fi
-check "the update kept the admin token" "grep -q '$TOKEN' /srv/own/apps/$VAULT/compose.yaml"
+check "the update kept the admin token" "grep -qF -- '$TOKEN' /srv/own/apps/$VAULT/compose.yaml"
 check "the previous settings were kept" "[ -s /srv/own/apps/$VAULT/compose.yaml.previous ]"
 check "Vaultwarden still answers after the update" "curl -s -H 'Host: vault.example.test' http://127.0.0.1/alive | grep -q '20'"
 
