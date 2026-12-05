@@ -30,8 +30,14 @@ type App struct {
 	// apps whose own installer runs on first visit.
 	Finish string `json:"finish"`
 	MinPHP string `json:"minPhp"`
-	Format string `json:"-"` // tar.gz, tar.bz2, zip
-	Strip  int    `json:"-"` // leading folders to drop when unpacking
+	// SignIn is "email" for an app whose admin signs in with the email
+	// address given, rather than the user name admin.
+	SignIn string `json:"signIn,omitempty"`
+	// TitleLabel is what the app calls the title ("Store name"); "Site
+	// title" when empty.
+	TitleLabel string `json:"titleLabel,omitempty"`
+	Format     string `json:"-"` // tar.gz, tar.bz2, zip
+	Strip      int    `json:"-"` // leading folders to drop when unpacking
 }
 
 var apps = []App{
@@ -47,6 +53,9 @@ var apps = []App{
 		Description: "Files, calendar and contacts in sync across your devices, here in the site itself (not Docker)."},
 	{Name: "matomo", Title: "Matomo", Category: "Analytics", Homepage: "https://matomo.org", Finish: "browser", MinPHP: "8.2", Format: "zip", Strip: 1,
 		Description: "Website analytics you own, like Google Analytics but on your server. Finish its setup in the browser; its database is ready."},
+	{Name: "venturi", Title: "Venturi", Category: "Shops and checkout", Homepage: "https://zaimzamzuri.my/venturi/", Finish: "here", MinPHP: "8.3", Format: "zip", Strip: 1,
+		SignIn: "email", TitleLabel: "Store name",
+		Description: "Sales funnels and checkout: sales pages that open fast, order bumps and one-click upsells, cash on delivery and local payment methods, and every sale counted for your Meta and TikTok ads."},
 }
 
 // All lists the apps by title, with their pinned versions.

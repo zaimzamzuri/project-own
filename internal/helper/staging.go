@@ -18,7 +18,9 @@ package helper
 // so the copied settings files only need the database's name and the
 // site's address changed, and both are changed as the second site's user.
 // A WordPress copy has its address changed inside its database with
-// WP-CLI, and a staging copy asks search engines to stay away.
+// WP-CLI, and a staging copy asks search engines to stay away. A Venturi
+// copy has its address changed with Venturi's own command, which publishes
+// its pages again with it.
 
 import (
 	"bufio"
@@ -37,6 +39,7 @@ import (
 	"time"
 
 	"github.com/projectownhq/own/internal/ols"
+	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/sysx"
 	"github.com/projectownhq/own/internal/validate"
 )
@@ -63,11 +66,13 @@ type stagingArgs struct {
 type StagingResult struct {
 	Safety    string   `json:"safetySnapshot,omitempty"`
 	WordPress bool     `json:"wordpress,omitempty"`
+	Venturi   bool     `json:"venturi,omitempty"`
 	Notes     []string `json:"notes,omitempty"`
 }
 
 // keptConfigFiles are the files a copy changes the database names and the
-// site's address in: where PHP apps keep their settings.
+// site's address in: where PHP apps keep their settings. So is config.php
+// in the site's folder itself, beside public/, where Venturi keeps its.
 var keptConfigFiles = []string{".env", ".env.local", ".env.production", "wp-config.php"}
 
 func init() {
@@ -157,6 +162,11 @@ func stagingCopy(ctx context.Context, a stagingArgs, log *logBuf) (*StagingResul
 }
 
 func stagingSteps(ctx context.Context, a stagingArgs, res *StagingResult, wpBefore string, log *logBuf) error {
+	// the address Venturi had on this side, if it ran here: kept
+	vtBefore := ""
+	if isVenturi(a.To) {
+		vtBefore = venturiAddress(ctx, a.To)
+	}
 	if a.Files {
 		log.Printf("Copying %s's files to %s", a.From.Domain, a.To.Domain)
 		if err := copySiteFiles(ctx, a.From, a.To, log); err != nil {
@@ -164,6 +174,12 @@ func stagingSteps(ctx context.Context, a stagingArgs, res *StagingResult, wpBefo
 		}
 		if err := renameInSite(ctx, a.From, a.To, a.DBs); err != nil {
 			return fmt.Errorf("the files are copied, but their settings couldn't be changed: %w", err)
+		}
+		// OpenLiteSpeed reads .htaccess files only when it starts: a graceful
+		// restart puts the copied rules (WordPress's links, Venturi's pages)
+		// to work as soon as this is done, not at the watcher's next look.
+		if activeWeb() == pkgs.OpenLiteSpeed && olsInstalled() {
+			sysx.Run(ctx, 2*time.Minute, nil, olsCtl, "restart")
 		}
 	}
 	for _, d := range a.DBs {
@@ -186,6 +202,55 @@ func stagingSteps(ctx context.Context, a stagingArgs, res *StagingResult, wpBefo
 		case wpBefore != "":
 			wpRun(ctx, a.To, "option", "update", "blog_public", wpBefore)
 		}
+	}
+	if isVenturi(a.To) && (a.Files || len(a.DBs) > 0) {
+		res.Venturi = true
+		if err := venturiPoint(ctx, a.To, vtBefore, len(a.DBs) > 0, log); err != nil {
+			return err
+		}
+		if !a.Push && len(a.DBs) > 0 {
+			res.Notes = append(res.Notes, "Venturi on the copy has the live shop's payment keys and ad accounts: switch payments to test keys, and Meta and TikTok off, in its Studio before trying a checkout there.")
+		}
+	}
+	return nil
+}
+
+// isVenturi says whether a site runs Venturi, installed: its code and
+// config.php beside the public folder.
+func isVenturi(s ols.Site) bool {
+	return s.Kind == "php" && fileExists(filepath.Join(s.Root(), "venturi")) && fileExists(filepath.Join(s.Root(), "app", "boot.php")) &&
+		fileExists(filepath.Join(s.Root(), "config.php")) && fileExists(filepath.Join(s.DocRoot(), "index.php"))
+}
+
+var venturiURL = regexp.MustCompile(`^https?://[a-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?$`)
+
+// venturiAddress is the address a Venturi site has stored, or "".
+func venturiAddress(ctx context.Context, s ols.Site) string {
+	r, err := asSiteInput(ctx, s, 2*time.Minute, s.Root(), "", phpCLI(s.PHPVersion), "venturi", "address")
+	if out := strings.TrimSpace(r.Output); err == nil && venturiURL.MatchString(out) {
+		return out
+	}
+	return ""
+}
+
+// venturiPoint points a copied Venturi at its site: with a copied database,
+// the address it had here before (or https:// and the site's domain), which
+// publishes every page again; with only files copied, the database is still
+// its own, so its pages are published again with its own address.
+func venturiPoint(ctx context.Context, s ols.Site, before string, db bool, log *logBuf) error {
+	args := []string{"venturi", "publish"}
+	if db {
+		url := before
+		if url == "" {
+			url = "https://" + s.Domain
+		}
+		log.Printf("Changing Venturi's address to %s and publishing its pages again", url)
+		args = []string{"venturi", "address", url}
+	} else {
+		log.Printf("Publishing Venturi's pages again with %s's address", s.Domain)
+	}
+	if r, err := asSiteInput(ctx, s, 10*time.Minute, s.Root(), "", phpCLI(s.PHPVersion), args...); err != nil {
+		return fmt.Errorf("couldn't point Venturi at %s: %s", s.Domain, sysx.Tail(r.Output, 2))
 	}
 	return nil
 }
@@ -302,6 +367,7 @@ func renameInSite(ctx context.Context, from, to ols.Site, dbs []stagingDB) error
 		}
 		names = append(names, "-name", n)
 	}
+	names = append(names, "-o", "-path", "./config.php")
 	links := `cd "$0" || exit 1; from=$1 to=$2
 find . -xdev \( -path ./logs -o -path ./tmp \) -prune -o -type l \( -lname "$from" -o -lname "$from/*" \) -print0 | while IFS= read -r -d '' l; do
   t=$(readlink -- "$l"); ln -sfn -- "$to${t#"$from"}" "$l" || exit 1

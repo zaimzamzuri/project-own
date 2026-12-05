@@ -140,7 +140,7 @@ func (t Task) Validate() error {
 }
 
 // CronApps are the PHP apps whose background jobs Project OWN can run.
-var CronApps = []string{"wordpress", "nextcloud", "matomo", "mediawiki"}
+var CronApps = []string{"wordpress", "nextcloud", "matomo", "mediawiki", "venturi"}
 
 // Root is the site's directory; DocRoot is what the web serves.
 func (s Site) Root() string    { return filepath.Join(SitesRoot, s.Domain) }

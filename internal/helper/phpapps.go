@@ -171,19 +171,13 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			return nil, fmt.Errorf("couldn't unpack %s: %s", app.Title, sysx.Tail(r.Output, 3))
 		}
 	}
-	os.Remove(filepath.Join(s.DocRoot(), "index.html"))
-	entries, err := os.ReadDir(tmp)
+	placed, err := placePHPApp(app, s.Domain, s.Root(), s.DocRoot(), tmp)
 	if err != nil {
 		return nil, err
 	}
-	for _, e := range entries {
-		if err := os.Rename(filepath.Join(tmp, e.Name()), filepath.Join(s.DocRoot(), e.Name())); err != nil {
-			return nil, err
-		}
-	}
 	// The site's user owns the files; the web server reads them through its
 	// group, as with every site (see prepareSite).
-	if r, err := sysx.Run(ctx, 5*time.Minute, nil, "chown", "-R", s.SysUser+":"+ols.WebGroup, s.DocRoot()); err != nil {
+	if r, err := sysx.Run(ctx, 5*time.Minute, nil, "chown", append([]string{"-R", "-h", s.SysUser + ":" + ols.WebGroup, "--"}, placed...)...); err != nil {
 		return nil, fmt.Errorf("couldn't give the files to the site: %s", sysx.Tail(r.Output, 2))
 	}
 
@@ -262,6 +256,20 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 		tuneNewApp(ctx, s, []string{"nc-cron"}, log)
 		out["cron"] = "nextcloud"
 		out["phpMemoryMb"] = "512"
+	case "venturi":
+		// Venturi's own command-line installer, with the values on standard
+		// input through the wrapper like every app's. It writes config.php
+		// beside public/, and its owner signs in with the email address.
+		log.Printf("Setting Venturi up")
+		if err := runPHPWrapped(ctx, s, php, s.Root(), filepath.Join(s.Root(), "venturi"), []string{"install", "--url=" + url,
+			"--db-host=localhost", "--db-name=" + a.DBName, "--db-user=" + a.DBUser, "--db-pass=" + a.DBPass,
+			"--name=Owner", "--email=" + a.Email, "--password=" + a.Password, "--store=" + a.Title}, log); err != nil {
+			return nil, err
+		}
+		out["user"] = strings.ToLower(a.Email)
+		out["admin"] = url + "/studio/login"
+		// emails, ad events, webhooks and reminders go out every minute
+		out["cron"] = "venturi"
 	default:
 		// Finished in the browser: the files and the database are ready.
 		out["finish"] = "browser"
@@ -269,6 +277,58 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 	}
 	log.Printf("%s is installed on %s", app.Title, s.Domain)
 	return out, nil
+}
+
+// placePHPApp moves an unpacked app from tmp into a site (its folder root, and
+// root's public folder docroot), and returns the paths it placed (for
+// chown). Most apps go into the public folder whole. Venturi keeps its code,
+// settings and data beside the public folder, out of the web server's
+// reach: its public/ goes into the site's public folder, the rest into the
+// site's folder, which mustn't have any of those names already.
+func placePHPApp(app phpapps.App, domain, root, docroot, tmp string) ([]string, error) {
+	type move struct{ from, to string }
+	var moves []move
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return nil, err
+	}
+	if app.Name != "venturi" {
+		for _, e := range entries {
+			moves = append(moves, move{filepath.Join(tmp, e.Name()), filepath.Join(docroot, e.Name())})
+		}
+	} else {
+		pub, err := os.ReadDir(filepath.Join(tmp, "public"))
+		if err != nil || !fileExists(filepath.Join(tmp, "venturi")) {
+			return nil, errors.New("the Venturi download doesn't look like Venturi")
+		}
+		for _, e := range entries {
+			n := e.Name()
+			if n == "public" {
+				continue
+			}
+			if siteOwn[n] || strings.HasPrefix(n, ".own-") {
+				return nil, fmt.Errorf("the Venturi download has %s, a name the site keeps for itself", n)
+			}
+			if _, err := os.Lstat(filepath.Join(root, n)); err == nil {
+				return nil, fmt.Errorf("%s's folder already has %s: install Venturi on a new site", domain, n)
+			}
+			moves = append(moves, move{filepath.Join(tmp, n), filepath.Join(root, n)})
+		}
+		for _, e := range pub {
+			moves = append(moves, move{filepath.Join(tmp, "public", e.Name()), filepath.Join(docroot, e.Name())})
+		}
+	}
+	os.Remove(filepath.Join(docroot, "index.html"))
+	placed := []string{docroot}
+	for _, m := range moves {
+		if err := os.Rename(m.from, m.to); err != nil {
+			return nil, err
+		}
+		if filepath.Dir(m.to) == root {
+			placed = append(placed, m.to)
+		}
+	}
+	return placed, nil
 }
 
 // runPHPWrapped runs a PHP script as the site's user with its arguments on

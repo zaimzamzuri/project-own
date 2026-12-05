@@ -71,8 +71,12 @@ var Items = []Item{
 	{ID: "mw-cron", Title: "Background jobs on a timer", Kind: "switch", Recommended: true, Apps: []string{"mediawiki"},
 		Why: "Runs MediaWiki's job queue (updating links and search after edits) every 5 minutes from the server, instead of during page views."},
 
+	// Venturi
+	{ID: "vt-cron", Title: "Background jobs every minute", Kind: "switch", Recommended: true, Apps: []string{"venturi"},
+		Why: "Sends Venturi's emails, ad events for Meta and TikTok, webhooks and reminders for unpaid orders every minute from the server, as Venturi asks, instead of only now and then while someone has Studio or the checkout open."},
+
 	// Any PHP site
-	{ID: "php-warm", Title: "Keep PHP ready between visits", Kind: "switch", Web: true, Apps: []string{"php", "wordpress", "nextcloud", "matomo", "mediawiki", "joomla", "drupal"},
+	{ID: "php-warm", Title: "Keep PHP ready between visits", Kind: "switch", Web: true, Apps: []string{"php", "wordpress", "nextcloud", "matomo", "mediawiki", "joomla", "drupal", "venturi"},
 		Why:      "Keeps the site's PHP, and its compiled code, for 10 minutes after the last visit instead of 1, so the next visitor doesn't wait for PHP to start and compile again.",
 		TradeOff: "It holds on to its memory (often 50 to 150 MB) for longer. Best on servers with 2 GB or more."},
 }
@@ -103,5 +107,5 @@ func For(app string) []Item {
 
 // CronOf is the background-jobs switch's app, if the item is one.
 func CronOf(id string) string {
-	return map[string]string{"wp-cron": "wordpress", "nc-cron": "nextcloud", "mt-cron": "matomo", "mw-cron": "mediawiki"}[id]
+	return map[string]string{"wp-cron": "wordpress", "nc-cron": "nextcloud", "mt-cron": "matomo", "mw-cron": "mediawiki", "vt-cron": "venturi"}[id]
 }

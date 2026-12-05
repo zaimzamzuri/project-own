@@ -23,6 +23,12 @@ func TestBuilds(t *testing.T) {
 		if a.Finish != "here" && a.Finish != "browser" {
 			t.Errorf("%s: finish %q", a.Name, a.Finish)
 		}
+		if a.SignIn != "" && (a.SignIn != "email" || a.Finish != "here") {
+			t.Errorf("%s: sign in %q", a.Name, a.SignIn)
+		}
+	}
+	if v, b, err := Get("venturi"); err != nil || v.Format != "zip" || v.Strip != 1 || !strings.Contains(b.URL, "/venturi-"+b.Version+".zip") {
+		t.Errorf("venturi: %+v %+v %v", v, b, err)
 	}
 	if _, _, err := Get("nope"); err == nil {
 		t.Error("an app that doesn't exist")

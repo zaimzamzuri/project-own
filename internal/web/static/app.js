@@ -1092,8 +1092,10 @@ function phpAppCard(site, err) {
                 h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { done(); render(); } }, 'Done'))], { canClose: () => false });
             } catch (x) { e2.show(x); }
           } },
-          field('Site title', title),
-          a.finish === 'here' ? field('Admin email', email, 'For the admin account it makes (user admin, with a password shown once).') : null,
+          field(a.titleLabel || 'Site title', title),
+          a.finish === 'here' ? field(a.signIn === 'email' ? 'Owner email' : 'Admin email', email, a.signIn === 'email'
+            ? 'For the owner account it makes: you sign in with this email, and a password shown once.'
+            : 'For the admin account it makes (user admin, with a password shown once).') : null,
           e2, h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Install')))]);
       } }, 'Install')))));
   }).catch((e) => body.replaceWith(h('p', { class: 'small muted' }, e.message)));
@@ -1102,7 +1104,7 @@ function phpAppCard(site, err) {
 
 // optimizeCard is a PHP site's tune-ups: each says what it does and what it
 // costs, and each switch turns off again here.
-const APP_NAMES = { wordpress: 'WordPress', nextcloud: 'Nextcloud', matomo: 'Matomo', mediawiki: 'MediaWiki', joomla: 'Joomla', drupal: 'Drupal', php: 'this PHP site' };
+const APP_NAMES = { wordpress: 'WordPress', nextcloud: 'Nextcloud', matomo: 'Matomo', mediawiki: 'MediaWiki', joomla: 'Joomla', drupal: 'Drupal', venturi: 'Venturi', php: 'this PHP site' };
 function optimizeCard(site, err) {
   const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Optimize'));
   const body = h('div', {}, h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Checking the site...'));

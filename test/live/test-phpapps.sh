@@ -3,9 +3,12 @@
 # checked release. WordPress, Joomla, MediaWiki and Nextcloud install fully
 # (database, admin account) and answer as themselves, and WordPress takes the
 # admin password it gave; Drupal and Matomo are ready to finish in the
-# browser. No password appears in the server's process list while they
-# install, and a site's folder must be empty first. Run after e2e.sh (it
-# needs PHP 8.4 and MariaDB). Internet access.
+# browser. Venturi keeps its code and settings beside the public folder, its
+# owner signs in with the email given, its jobs run every minute, and a
+# staging copy and a push back each get their own address. No password
+# appears in the server's process list while they install, and a site's
+# folder must be empty first. Run after e2e.sh (it needs PHP 8.4 and
+# MariaDB). Internet access.
 set -u
 pass=0; fail=0
 ok()   { echo "PASS $*"; pass=$((pass+1)); }
@@ -34,7 +37,7 @@ for _ in 1 2; do
   sleep $(( 31 - $(date +%s) % 30 ))
 done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
-check "six PHP apps to choose from" "[ \"\$(c $P/api/phpapps | jq '.apps | length')\" -ge 6 ]"
+check "seven PHP apps to choose from" "[ \"\$(c $P/api/phpapps | jq '.apps | length')\" -ge 7 ]"
 
 # Watch the process list while apps install: no admin or database password may show.
 : > /tmp/own-ps-watch
@@ -109,6 +112,25 @@ if install matomo stats.own.test; then
   check "Matomo's installer answers" "page stats.own.test / | grep -qi 'matomo'"
 fi
 
+echo "-- Venturi (code and settings beside the public folder)"
+VT=/srv/own/sites/shop.own.test
+VTPHP=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
+vtc(){ runuser -u "$(stat -c %U "$1")" -- "$VTPHP" "$1/venturi" "${@:2}" 2>&1; }
+vtcode(){ curl -sk -o /dev/null -w '%{http_code}' --max-time 30 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+# shellcheck disable=SC2154 # SITE_venturi is set by install(), through eval
+if install venturi shop.own.test; then
+  VTPW=$(echo "$RES" | jq -r '.login[] | select(.label=="password") | .value')
+  check "its owner signs in with the email given, at Studio" "echo '$RES' | jq -e '.login[0].label == \"email\" and .login[0].value == \"admin@example.com\" and .admin == \"https://shop.own.test/studio/login\"' >/dev/null"
+  check "its code and settings are beside the public folder" "[ -f $VT/venturi ] && [ -f $VT/app/boot.php ] && [ -s $VT/config.php ] && [ -f $VT/public/index.php ] && [ ! -e $VT/public/app ] && [ ! -e $VT/public/index.html ]"
+  VTUSER=$(stat -c %U $VT/config.php)
+  check "its files belong to the site, and config.php is readable by it and the web server only" "[ \"$VTUSER\" != root ] && [ -z \"\$(find $VT/app $VT/storage $VT/public $VT/venturi ! -user $VTUSER | head -1)\" ] && [ \"\$(stat -c %a $VT/config.php)\" = 640 ]"
+  check "its Studio sign-in page answers" "page shop.own.test /studio/login | grep -q 'name=\"email\"'"
+  check "its settings, code and data aren't served" "[ \"\$(vtcode shop.own.test /config.php)\" = 404 ] && [ \"\$(vtcode shop.own.test /app/boot.php)\" = 404 ] && [ \"\$(vtcode shop.own.test /storage/)\" != 200 ]"
+  check "its address is the site's own" "[ \"\$(vtc $VT address)\" = https://shop.own.test ]"
+  check "its background jobs run every minute, as the site's user" "systemctl is-active -q own-cron-$SITE_venturi.timer && grep -q 'OnCalendar=\*:\*' /etc/systemd/system/own-cron-$SITE_venturi.timer && systemctl start own-cron-$SITE_venturi.service && [ \"\$(systemctl show -p Result --value own-cron-$SITE_venturi.service)\" = success ] && [ \"\$(systemctl show -p User --value own-cron-$SITE_venturi.service)\" = \"$VTUSER\" ]"
+  check "its Optimize card knows it, background jobs on" "c $P/api/sites/$SITE_venturi/optimize | jq -e '.app == \"venturi\" and ([.items[] | select(.id==\"vt-cron\")][0].on == true)' >/dev/null"
+fi
+
 rm -f /tmp/own-ps-watch; sleep 0.5; kill $WATCH 2>/dev/null
 leak=0
 for s in $SECRETS; do
@@ -121,6 +143,37 @@ check "no password showed in the process list while they installed ($(wc -l < /t
 rm -f /tmp/own-ps-watch.log
 if [ -n "${WPPW:-}" ]; then
   check "WordPress takes the admin password it gave" "runuser -u $WPUSER -- /usr/local/lsws/lsphp84/bin/php \$(ls /opt/own/tools/wp-cli-*.phar | head -1) user check-password admin '$WPPW' --path=/srv/own/sites/wp.own.test/public"
+fi
+# shellcheck disable=SC2154 # SITE_venturi is set by install(), through eval
+if [ -n "${VTPW:-}" ]; then
+  VJ=/tmp/jar-venturi; rm -f $VJ
+  T=$(curl -sk -c $VJ -b $VJ --resolve shop.own.test:443:127.0.0.1 https://shop.own.test/studio/login | grep -o 'name="_csrf" value="[^"]*"' | head -1 | sed 's/.*value="//;s/"$//')
+  L=$(curl -sk -c $VJ -b $VJ -o /dev/null -w '%{redirect_url}' --resolve shop.own.test:443:127.0.0.1 --data-urlencode "_csrf=$T" --data-urlencode email=admin@example.com --data-urlencode "password=$VTPW" https://shop.own.test/studio/login)
+  check "Venturi takes the owner password it gave, and Studio opens on the store" "[ \"$L\" = https://shop.own.test/studio ] && curl -sk -b $VJ --resolve shop.own.test:443:127.0.0.1 https://shop.own.test/studio | grep -q 'Test venturi'"
+  rm -f $VJ
+
+  echo "-- a staging copy of Venturi, and pushed back"
+  R=$(post POST /api/sites/$SITE_venturi/staging '{"domain":"staging.shop.own.test"}')
+  VSID=$(echo "$R" | jq -r .siteId)
+  VS=/srv/own/sites/staging.shop.own.test
+  VJOB=$(echo "$R" | jq -r .job)
+  if job "$VJOB"; then
+    ok "made staging.shop.own.test"
+    LDB=$(grep -o "define('DB_NAME', '[^']*'" $VT/config.php | cut -d"'" -f4)
+    SDB=$(grep -o "define('DB_NAME', '[^']*'" $VS/config.php | cut -d"'" -f4)
+    check "the copy's config.php points at its own database ($SDB)" "[ -n \"$SDB\" ] && [ \"$SDB\" != \"$LDB\" ] && grep -q \"define('DB_USER', '$SDB')\" $VS/config.php"
+    check "the copy answers at its own address, the live shop at its own" "[ \"\$(vtc $VS address)\" = https://staging.shop.own.test ] && [ \"\$(vtc $VT address)\" = https://shop.own.test ]"
+    check "the copy's Studio answers" "page staging.shop.own.test /studio/login | grep -q 'name=\"email\"'"
+    check "the copy warns about the live shop's payment keys" "c $P/api/jobs/$VJOB | jq -r '.result.notes // [] | join(\" \")' | grep -q 'payment keys'"
+    vtc $VS address https://elsewhere.example >/dev/null
+    R=$(post POST /api/sites/$VSID/staging/push '{"files":true,"database":true}')
+    if job "$(echo "$R" | jq -r .job)"; then ok "pushed it back"; else bad "push it back"; fi
+    check "the live shop has its own address again, and its own database" "[ \"\$(vtc $VT address)\" = https://shop.own.test ] && grep -q \"define('DB_NAME', '$LDB')\" $VT/config.php"
+    check "and its Studio answers" "page shop.own.test /studio/login | grep -q 'name=\"email\"'"
+    eval "SITE_stagingvt=$VSID"
+  else
+    bad "make staging.shop.own.test"
+  fi
 fi
 
 echo "-- an app needs an empty site"

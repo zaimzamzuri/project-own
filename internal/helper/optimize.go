@@ -276,6 +276,9 @@ func cronJob(s ols.Site, wpcli string) (args []string, every string, err error) 
 		return []string{php, filepath.Join(root, "console"), "core:archive", "--url=https://" + s.Domain + "/"}, "hourly", nil
 	case "mediawiki":
 		return []string{php, filepath.Join(root, "maintenance", "run.php"), "runJobs", "--maxtime=240"}, "*:0/5", nil
+	case "venturi":
+		// every minute, as Venturi asks: a run stops after about 50 seconds
+		return []string{php, filepath.Join(s.Root(), "venturi"), "worker"}, "*:*", nil
 	}
 	return nil, "", fmt.Errorf("no background jobs for %q", s.Cron)
 }
@@ -327,8 +330,21 @@ RandomizedDelaySec=%[3]d
 
 [Install]
 WantedBy=timers.target
-`, s.Domain, every, map[bool]int{true: 300, false: 30}[every == "hourly"])
+`, s.Domain, every, cronDelay(every))
 	return service, timer
+}
+
+// cronDelay spreads timers' starts, so sites' jobs don't all start at once:
+// up to 5 minutes for hourly jobs, 30 seconds for every 5 minutes, and 5
+// seconds for every minute.
+func cronDelay(every string) int {
+	switch every {
+	case "hourly":
+		return 300
+	case "*:*":
+		return 5
+	}
+	return 30
 }
 
 // reconcileCron makes the background-jobs timers match the sites: one for
@@ -398,7 +414,8 @@ func reconcileCron(ctx context.Context, sites []ols.Site, log *logBuf) {
 // ---- a site's Optimize card
 
 // phpAppOf says which PHP app a site runs, from its files: wordpress,
-// nextcloud, matomo, mediawiki, joomla, drupal, or php for anything else.
+// nextcloud, matomo, mediawiki, joomla, drupal, venturi, or php for
+// anything else.
 func phpAppOf(s ols.Site) string {
 	root := s.DocRoot()
 	has := func(p ...string) bool {
@@ -406,6 +423,8 @@ func phpAppOf(s ols.Site) string {
 		return err == nil
 	}
 	switch {
+	case isVenturi(s):
+		return "venturi"
 	case has("wp-config.php") && has("wp-includes", "version.php"):
 		return "wordpress"
 	case has("occ") && has("lib", "versioncheck.php"):
@@ -557,6 +576,10 @@ func optimizeStatus(ctx context.Context, s ols.Site) (any, error) {
 	case "mediawiki":
 		_, gerr := siteRun(ctx, s, 30*time.Second, "/bin/grep", "-q", mwJobsMark, "LocalSettings.php")
 		states["mw-cron"] = ItemState{On: gerr == nil && s.Cron == "mediawiki"}
+	case "venturi":
+		// the timer is all: without it, Venturi runs waiting jobs now and
+		// then when Studio or the checkout is open
+		states["vt-cron"] = ItemState{On: s.Cron == "venturi"}
 	}
 	return map[string]any{"app": app, "states": states}, nil
 }
@@ -661,6 +684,8 @@ func optimizeApply(ctx context.Context, s ols.Site, id string, on bool, log *log
 		return err
 	case "mw-cron":
 		return mwJobs(ctx, s, on)
+	case "vt-cron":
+		return nil // nothing to change inside Venturi: the timer is the site's setting
 	}
 	return fmt.Errorf("%s can't be changed here", it.Title)
 }

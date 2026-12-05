@@ -101,7 +101,14 @@ func (s *Server) installPHPApp(r *http.Request, p *principal) (any, error) {
 			res["database"] = map[string]string{"name": name, "user": name, "password": dbPass, "host": "localhost"}
 			j.logf("%s is ready to finish in the browser at %s", app.Title, out["url"])
 		} else {
-			res["login"] = []map[string]string{{"label": "user", "value": "admin"}, {"label": "password", "value": password}}
+			label, user := "user", "admin"
+			if out["user"] != "" {
+				user = out["user"]
+			}
+			if app.SignIn == "email" {
+				label = "email"
+			}
+			res["login"] = []map[string]string{{"label": label, "value": user}, {"label": "password", "value": password}}
 			j.logf("%s is installed. Sign in at %s", app.Title, out["admin"])
 		}
 		return res, nil

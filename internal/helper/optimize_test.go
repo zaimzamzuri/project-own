@@ -50,6 +50,21 @@ func TestCronUnits(t *testing.T) {
 	if every != "hourly" || !strings.Contains(strings.Join(args, " "), "core:archive --url=https://blog.example.com/") {
 		t.Errorf("matomo: %v %q", args, every)
 	}
+	// Venturi's worker, beside the public folder, every minute
+	s.Cron = "venturi"
+	args, every, _ = cronJob(s, "")
+	if every != "*:*" || strings.Join(args, " ") != "/usr/local/lsws/lsphp84/bin/php /srv/own/sites/blog.example.com/venturi worker" {
+		t.Errorf("venturi: %v %q", args, every)
+	}
+	if _, timer = cronUnits(s, args, every); !strings.Contains(timer, "OnCalendar=*:*\n") || !strings.Contains(timer, "RandomizedDelaySec=5\n") {
+		t.Errorf("venturi's timer:\n%s", timer)
+	}
+	if cronDelay("hourly") != 300 || cronDelay("*:0/5") != 30 {
+		t.Error("cronDelay")
+	}
+	if optimize.CronOf("vt-cron") != "venturi" || len(optimize.For("venturi")) != 2 {
+		t.Error("Venturi's Optimize items: background jobs and keeping PHP ready")
+	}
 	for _, app := range ols.CronApps {
 		s.Cron = app
 		if _, _, err := cronJob(s, "/x.phar"); err != nil {
