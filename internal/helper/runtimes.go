@@ -226,8 +226,8 @@ func runtimesHere() []RuntimeHere {
 }
 
 // updateRuntime puts a newer build in a line's place and restarts the apps
-// that run on it. If one that ran doesn't come back, the build from before
-// does, for all of them.
+// that run on it. If one that ran doesn't come back, or one that answered
+// doesn't any more, the build from before does, for all of them.
 func updateRuntime(ctx context.Context, b runtimes.Build, sites []ols.Site, log *logBuf) (any, error) {
 	runtimeMu.Lock()
 	defer runtimeMu.Unlock()
@@ -239,10 +239,14 @@ func updateRuntime(ctx context.Context, b runtimes.Build, sites []ols.Site, log 
 		log.Printf("%s %s is the newest there is", b.Runtime, have)
 		return map[string]string{"version": have}, nil
 	}
-	var up []ols.Site // an app someone stopped stays stopped
+	type app struct {
+		ols.Site
+		answered bool
+	}
+	var up []app // one that someone stopped stays stopped
 	for _, s := range sites {
 		if appStatusOf(ctx, s.ID).State == "active" {
-			up = append(up, s)
+			up = append(up, app{s, !s.Worker && portAnswers(s.ProxyPort)})
 		}
 	}
 	back, done, err := putRuntime(ctx, b, log)
@@ -251,17 +255,25 @@ func updateRuntime(ctx context.Context, b runtimes.Build, sites []ols.Site, log 
 	}
 	for i, s := range up {
 		log.Printf("Restarting %s", s.Domain)
-		if err := restartApp(ctx, s, log); err != nil {
+		looks := 20
+		if s.answered {
+			looks = 120 // it has to answer again, however long it takes to start
+		}
+		answers, err := restartAppFor(ctx, s.Site, looks, log)
+		if err == nil && s.answered && !answers {
+			err = errors.New("it doesn't answer any more")
+		}
+		if err != nil {
 			log.Printf("%s doesn't run on %s %s, so %s comes back", s.Domain, b.Runtime, b.Version, have)
 			if berr := back(); berr != nil {
 				return nil, fmt.Errorf("%s: %w; and %s %s couldn't be put back: %v", s.Domain, err, b.Runtime, have, berr)
 			}
 			for _, t := range up[:i+1] {
-				if rerr := restartApp(ctx, t, log); rerr != nil {
+				if rerr := restartApp(ctx, t.Site, log); rerr != nil {
 					log.Printf("%s: %v", t.Domain, rerr)
 				}
 			}
-			return nil, fmt.Errorf("%s didn't start on %s %s (%w), so %s is back, and your sites run on it", s.Domain, b.Runtime, b.Version, err, have)
+			return nil, fmt.Errorf("%s doesn't run on %s %s (%w), so %s is back, and your sites run on it", s.Domain, b.Runtime, b.Version, err, have)
 		}
 	}
 	done()

@@ -22,6 +22,7 @@ What changed in each release, newest first. The development history at the end r
 **Fixed**
 - **The spam filter on Ubuntu 22.04 on ARM servers** let some mail from outside through without checking it: its Rspamd (2.7) crashed on it. No mail was lost. The cause is the compiler inside its Lua engine (LuaJIT), which makes wrong code on ARM in the version Ubuntu 22.04 has. It's switched off there now, and your server applies that by itself after the update.
 - **Installing Nextcloud while the server was installing its automatic security updates** failed with a message about `tar`. It waits for them now.
+- **A site's app that kept stopping could be called running.** An app that stops is started again every 3 seconds. If Project OWN looked just then, after a deploy, the broken version stayed in place instead of the one that worked coming back. It watches for longer now, and isn't fooled by that moment.
 
 ## v0.32.0 (2026-12-23)
 

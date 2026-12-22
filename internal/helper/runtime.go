@@ -392,37 +392,79 @@ func runtimeApply(ctx context.Context, s ols.Site, start string, log *logBuf) er
 
 // restartApp starts the app again and says whether it stayed up.
 func restartApp(ctx context.Context, s ols.Site, log *logBuf) error {
+	_, err := restartAppFor(ctx, s, 20, log)
+	return err
+}
+
+// restartAppFor starts the app again and watches how it does, looking once a
+// second, up to looks times: whether it answers, or an error if it doesn't
+// stay up.
+func restartAppFor(ctx context.Context, s ols.Site, looks int, log *logBuf) (answers bool, err error) {
 	if !appHasUnit(s.ID) {
-		return nil
+		return false, nil
 	}
 	sysx.Run(ctx, 30*time.Second, nil, "systemctl", "reset-failed", unitName(s.ID))
 	if r, err := sysx.Run(ctx, 2*time.Minute, nil, "systemctl", "restart", unitName(s.ID)); err != nil {
-		return fmt.Errorf("the app didn't start: %s", sysx.Tail(r.Output, 2))
+		return false, fmt.Errorf("the app didn't start: %s", sysx.Tail(r.Output, 2))
 	}
-	// Give it a moment: an app that crashes on start shows it quickly.
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+	answers, err = watchApp(looks, s.Worker, func() error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(time.Second):
-		}
-		st := appStatusOf(ctx, s.ID)
-		if st.State == "active" && portAnswers(s.ProxyPort) {
-			log.Printf("The app is running on port %d", s.ProxyPort)
 			return nil
 		}
-		if st.Restarts > 0 || st.State == "failed" {
-			break
+	}, func() AppState { return appStatusOf(ctx, s.ID) }, func() bool { return portAnswers(s.ProxyPort) })
+	switch {
+	case err != nil:
+		return false, err
+	case answers && s.Worker:
+		log.Printf("The app is running")
+	case answers:
+		log.Printf("The app is running on port %d", s.ProxyPort)
+	default:
+		log.Printf("The app is running, but isn't answering on port %d yet. It should listen on the port in $PORT", s.ProxyPort)
+	}
+	return answers, nil
+}
+
+// steadyLooks is how many looks in a row an app has to be up at to be called
+// running when nothing answers for it.
+const steadyLooks = 5
+
+// watchApp says how an app does once it's started: whether it answers (a
+// worker, which has no website, does by staying up), or an error if it doesn't
+// stay up. systemd starts an app that stopped again 3 seconds later, and each
+// time it's "active" for a moment, so that alone says nothing: it only counts
+// while the app hasn't stopped since the look before.
+func watchApp(looks int, worker bool, pause func() error, status func() AppState, answers func() bool) (bool, error) {
+	var st AppState
+	steady := 0
+	for ; looks > 0; looks-- {
+		if err := pause(); err != nil {
+			return false, err
+		}
+		restarts := st.Restarts
+		st = status()
+		if st.State == "active" && st.Restarts == restarts {
+			steady++
+		} else {
+			steady = 0
+		}
+		if worker && steady >= steadyLooks || !worker && st.State == "active" && answers() {
+			return true, nil
+		}
+		if st.State == "failed" || st.Restarts > 1 { // stopping once can be chance
+			return false, errAppStops
 		}
 	}
-	st := appStatusOf(ctx, s.ID)
-	if st.State == "active" {
-		log.Printf("The app is running, but isn't answering on port %d yet. It should listen on the port in $PORT", s.ProxyPort)
-		return nil
+	if steady < steadyLooks {
+		return false, errAppStops
 	}
-	return errors.New("the app stopped right after starting; its log says why")
+	return false, nil
 }
+
+var errAppStops = errors.New("the app stopped right after starting; its log says why")
 
 func portAnswers(port int) bool {
 	c, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), time.Second)
