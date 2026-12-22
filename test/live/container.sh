@@ -57,11 +57,12 @@ up)
   systemctl --root=$D enable systemd-networkd >/dev/null 2>&1
   printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > $D/etc/resolv.conf
   # Docker inside needs the kernel keyring and bpf calls nspawn filters out,
-  # and Tailscale needs /dev/net/tun
+  # and to make device files when an image has some of its own (n8n's has a
+  # /dev/console); Tailscale needs /dev/net/tun
   systemd-run --quiet --unit=own-debian-container \
     systemd-nspawn --boot --directory=$D --machine=$M --resolv-conf=off --network-veth --capability=all \
       --system-call-filter='add_key keyctl bpf' --bind=/dev/net/tun \
-      --property=Delegate=yes --property='DeviceAllow=/dev/net/tun rwm'
+      --property=Delegate=yes --property='DeviceAllow=/dev/net/tun rwm' --property='DeviceAllow=char-* m'
   st=""
   for _ in $(seq 1 90); do
     st=$(inside systemctl is-system-running 2>/dev/null)
