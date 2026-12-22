@@ -67,14 +67,16 @@ R=$(post POST /api/sites/$WP/phpapp '{"app":"wordpress","title":"Tuned","email":
 check "installed WordPress" "job $(echo "$R" | jq -r .job)"
 WU=$(stat -c %U /srv/own/sites/tuned.own.test/public/wp-config.php)
 wpc(){ runuser -u "$WU" -- $PHP "$(ls /opt/own/tools/wp-cli-*.phar | head -1)" --path=/srv/own/sites/tuned.own.test/public "$@" 2>/dev/null; }
+# a constant that's on: wp-cli 2 says 1, wp-cli 3 says true
+wpon(){ case "$(wpc config get "$1")" in 1|true) return 0 ;; esac; return 1; }
 check "LiteSpeed Cache is active" "wpc plugin is-active litespeed-cache"
 head1 tuned.own.test / >/dev/null; sleep 1
 H=$(head1 tuned.own.test /)
 check "the second visit comes from the page cache ($(echo "$H" | grep -i '^x-litespeed-cache' | tr -d '\r'))" "echo \"\$H\" | grep -qi '^x-litespeed-cache: hit'"
-check "WordPress doesn't run its jobs during visits" "[ \"\$(wpc config get DISABLE_WP_CRON)\" = 1 ]"
+check "WordPress doesn't run its jobs during visits" "wpon DISABLE_WP_CRON"
 check "a timer runs them instead" "systemctl is-active -q own-cron-$WP.timer && systemctl start own-cron-$WP.service && [ \"\$(systemctl show -p Result --value own-cron-$WP.service)\" = success ]"
 check "the timer runs as the site's user" "[ \"\$(systemctl show -p User --value own-cron-$WP.service)\" = \"$WU\" ]"
-check "no code editing in wp-admin, 10 revisions, no pingbacks" "[ \"\$(wpc config get DISALLOW_FILE_EDIT)\" = 1 ] && [ \"\$(wpc config get WP_POST_REVISIONS)\" = 10 ] && [ \"\$(wpc option get default_ping_status)\" = closed ]"
+check "no code editing in wp-admin, 10 revisions, no pingbacks" "wpon DISALLOW_FILE_EDIT && [ \"\$(wpc config get WP_POST_REVISIONS)\" = 10 ] && [ \"\$(wpc option get default_ping_status)\" = closed ]"
 # shellcheck disable=SC2034 # read by the check below, through eval
 JS=$(head1 tuned.own.test /wp-includes/js/jquery/jquery.min.js)
 check "browsers keep its scripts for a week" "echo \"\$JS\" | grep -qi '^cache-control: max-age=604800\|^expires:'"
@@ -91,7 +93,7 @@ check "PHP kept warm for 10 minutes" "grep -q 'extMaxIdleTime          600' /usr
 opt $WP '{"item":"wp-cron","on":false}'
 check "background jobs off: WordPress runs them again, and the timer is gone" "! wpc config has DISABLE_WP_CRON && ! systemctl is-active -q own-cron-$WP.timer && [ ! -e /etc/systemd/system/own-cron-$WP.timer ]"
 opt $WP '{"recommended":true}'
-check "Apply recommended turns them back on" "[ \"\$(wpc config get DISABLE_WP_CRON)\" = 1 ] && systemctl is-active -q own-cron-$WP.timer"
+check "Apply recommended turns them back on" "wpon DISABLE_WP_CRON && systemctl is-active -q own-cron-$WP.timer"
 BK=$(c "$P/api/sites/$WP/backups" | jq '.backups | length')
 opt $WP '{"item":"wp-cleanup"}'
 check "the clean-up backed the site up first" "[ \"\$(c $P/api/sites/$WP/backups | jq '.backups | length')\" -gt \"$BK\" ]"
