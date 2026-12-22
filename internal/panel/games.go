@@ -151,13 +151,14 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 	host := requestHost(r)
 	j := s.startJob("Install "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
 		defer release()
+		s.freshAppList(ctx, j)
 		rec := &store.App{ID: appID, Name: app.Name, Version: app.Version, Port: port, Public: public, MemoryMB: memoryMB, Options: opts, CreatedAt: time.Now().UTC()}
 		s.store.Update(func(st *store.State) error {
 			st.Apps = append(st.Apps, rec)
 			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
 			return nil
 		})
-		_, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port,
+		resp, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port,
 			"secrets": secrets, "memoryMb": memoryMB, "options": opts})
 		if err != nil {
 			j.logf("Removing what was set up, so nothing is left half-installed")
@@ -165,6 +166,7 @@ func (s *Server) installGame(r *http.Request, p *principal, app *apps.App, eula 
 			s.audited(r, p, "app.install", app.Name+" on port "+public, err)
 			return nil, err
 		}
+		s.appIs(appID, resp)
 		var ports []string
 		if g.Discover {
 			if ports, err = s.discoverPorts(ctx, j, rec); err != nil {

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/projectownhq/own/internal/apps"
@@ -47,6 +48,16 @@ type appArgs struct {
 type AppStatus struct {
 	Running  bool     `json:"running"`
 	Services []string `json:"services"` // "name: state"
+	// Version is the version that's really here, for a catalogue app: a
+	// restore may have brought an older one back.
+	Version string `json:"version,omitempty"`
+}
+
+// AppUpdated is what an app's update did.
+type AppUpdated struct {
+	From    string `json:"from,omitempty"`
+	Version string `json:"version"`
+	Safety  string `json:"safetySnapshot,omitempty"`
 }
 
 func (a appArgs) check() (*apps.App, error) {
@@ -139,14 +150,15 @@ func init() {
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return nil, appInstall(ctx, a, log)
+		v, err := appInstall(ctx, a, log)
+		return map[string]string{"version": v}, err
 	})
 	register("app.update", func(ctx context.Context, raw json.RawMessage, log *logBuf) (any, error) {
 		var a appArgs
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return nil, appUpdate(ctx, a, log)
+		return appUpdate(ctx, a, log)
 	})
 	register("app.command", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -187,7 +199,8 @@ func init() {
 	})
 	register("app.status", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		}
 		if err := decode(raw, &a); err != nil {
 			return nil, err
@@ -195,7 +208,11 @@ func init() {
 		if err := validate.ID(a.ID); err != nil {
 			return nil, err
 		}
-		return appStatus(ctx, a.ID), nil
+		st := appStatus(ctx, a.ID)
+		if raw, err := os.ReadFile(filepath.Join(appDir(a.ID), "compose.yaml")); err == nil {
+			st.Version = apps.VersionIn(a.Name, raw)
+		}
+		return st, nil
 	})
 	register("app.logs", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a struct {
@@ -261,35 +278,35 @@ func serverTZ() string {
 	return "UTC"
 }
 
-func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
+func appInstall(ctx context.Context, a appArgs, log *logBuf) (string, error) {
 	app, err := a.check()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !haveDocker() {
 		if err := installPackages(ctx, []string{"docker"}, log); err != nil {
-			return fmt.Errorf("couldn't install Docker: %w", err)
+			return "", fmt.Errorf("couldn't install Docker: %w", err)
 		}
 	}
 	dir := appDir(a.ID)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return err
+		return "", err
 	}
 	// The secrets are saved apart from the compose file, so an update can
 	// write a new compose file with the same passwords.
 	secrets, _ := json.Marshal(a.Secrets)
 	if err := writeFileAtomic(filepath.Join(dir, "secrets.json"), secrets, 0o600); err != nil {
-		return err
+		return "", err
 	}
 	if app.Custom() {
 		checked, err := customCompose(ctx, a)
 		if err != nil {
-			return err
+			return "", err
 		}
 		app = apps.CustomApp(*a.Custom, checked)
 	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
-		return err
+		return "", err
 	}
 	for sub, uid := range app.Folders {
 		p := filepath.Join(dir, sub)
@@ -298,9 +315,9 @@ func appInstall(ctx context.Context, a appArgs, log *logBuf) error {
 	}
 	log.Printf("Downloading %s %s (this can take a few minutes the first time)", app.Title, app.Version)
 	if err := pullApp(ctx, a.ID, app, log); err != nil {
-		return err
+		return "", err
 	}
-	return startApp(ctx, a, app, log)
+	return app.Version, startApp(ctx, a, app, log)
 }
 
 // customCompose has Docker Compose expand your own app's compose file
@@ -360,24 +377,33 @@ func pullApp(ctx context.Context, id string, app *apps.App, log *logBuf) error {
 	return nil
 }
 
-// appUpdate moves an installed app to the catalogue's version, keeping its
-// data and secrets. If the download fails, nothing has changed and the old
-// compose file is put back.
-func appUpdate(ctx context.Context, a appArgs, log *logBuf) error {
+// appUpdate moves an installed app to the version the app list has for it,
+// keeping its data and secrets. The new version is downloaded while the old
+// one runs on; if that fails, nothing has changed. Then a safety snapshot is
+// taken, if there's room for one, and the new version starts. If it doesn't,
+// the old one comes back with the data it had.
+func appUpdate(ctx context.Context, a appArgs, log *logBuf) (*AppUpdated, error) {
 	app, err := a.check()
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer lockSite(a.ID)() // a backup of it waits, or this waits for one
 	dir := appDir(a.ID)
 	cur := filepath.Join(dir, "compose.yaml")
 	old, err := os.ReadFile(cur)
 	if err != nil {
-		return errors.New("this app isn't installed on the server")
+		return nil, errors.New("this app isn't installed on the server")
 	}
+	if !app.Custom() {
+		if app, _, err = apps.NextFor(a.Name, old); err != nil {
+			return nil, err
+		}
+	}
+	res := &AppUpdated{From: apps.VersionIn(a.Name, old), Version: app.Version}
 	var saved map[string]string
 	raw, err := os.ReadFile(filepath.Join(dir, "secrets.json"))
 	if err != nil || json.Unmarshal(raw, &saved) != nil {
-		return errors.New("this app's saved passwords are missing, so it can't be updated safely")
+		return nil, errors.New("this app's saved passwords are missing, so it can't be updated safely")
 	}
 	// Saved secrets win; fresh ones only fill in any a newer version added.
 	if a.Secrets == nil {
@@ -388,39 +414,125 @@ func appUpdate(ctx context.Context, a appArgs, log *logBuf) error {
 	}
 	merged, _ := json.Marshal(a.Secrets)
 	if err := writeFileAtomic(filepath.Join(dir, "secrets.json"), merged, 0o600); err != nil {
-		return err
+		return nil, err
 	}
 	if err := writeFileAtomic(cur+".previous", old, 0o600); err != nil {
-		return err
+		return nil, err
 	}
 	oldImages := composeImages(ctx, a.ID)
-	putBack := func() { writeFileAtomic(cur, old, 0o600); placeApp(ctx, a.ID, a.SysUser) }
+	write := func(text []byte) error {
+		err := writeFileAtomic(cur, text, 0o600)
+		placeApp(ctx, a.ID, a.SysUser)
+		return err
+	}
 	if app.Custom() {
 		checked, err := customCompose(ctx, a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		app = apps.CustomApp(*a.Custom, checked)
 	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
-		putBack()
-		return err
+		write(old)
+		return nil, err
 	}
 	log.Printf("Downloading %s %s", app.Title, app.Version)
 	if err := pullApp(ctx, a.ID, app, log); err != nil {
-		putBack()
+		write(old)
+		return nil, err
+	}
+	newImages := composeImages(ctx, a.ID)
+	if why := noSnapshot(ctx, a.ID, app); why != "" {
+		log.Printf("Going on without a safety snapshot: %s", why)
+	} else {
+		fresh, err := os.ReadFile(cur)
+		if err != nil {
+			return nil, err
+		}
+		log.Printf("Taking a safety snapshot first, so this can be undone")
+		// it's of the app as it is; the new version starts it again
+		write(old)
+		if res.Safety, err = appSnapshot(ctx, a, app, "safety", false, log); err != nil {
+			compose(context.WithoutCancel(ctx), a.ID, 5*time.Minute, "start")
+			return nil, fmt.Errorf("the safety snapshot failed, so nothing was changed: %w", err)
+		}
+		if err := write(fresh); err != nil {
+			// a full disk, say: the old file is still in its place
+			compose(context.WithoutCancel(ctx), a.ID, 5*time.Minute, "start")
+			return nil, err
+		}
+	}
+	if err := startApp(ctx, a, app, log); err != nil {
+		if res.Safety == "" {
+			return nil, err
+		}
+		// also when the job ran out of time, or was stopped
+		ctx := context.WithoutCancel(ctx)
+		log.Printf("%s %s doesn't run (%v). Putting back what was there, with its data", app.Title, app.Version, err)
+		if err2 := appPutBack(ctx, a, app, res.Safety, log); err2 != nil {
+			return nil, fmt.Errorf("the update failed (%v), and so did putting it back (%v): safety snapshot %s has it as it was, in the app's backups", err, err2, res.Safety[:8])
+		}
+		removeImages(ctx, newImages, set(oldImages))
+		return nil, fmt.Errorf("the new version doesn't run here, so %s is as it was before: %w", app.Title, err)
+	}
+	// The old version's images are no longer used.
+	removeImages(ctx, oldImages, set(newImages))
+	return res, nil
+}
+
+func set(list []string) map[string]bool {
+	out := map[string]bool{}
+	for _, x := range list {
+		out[x] = true
+	}
+	return out
+}
+
+// appPutBack puts an app back as a snapshot has it and starts it.
+func appPutBack(ctx context.Context, a appArgs, app *apps.App, snapshot string, log *logBuf) error {
+	old, err := appSwapIn(ctx, a, app, snapshot, log)
+	if err != nil {
 		return err
 	}
 	if err := startApp(ctx, a, app, log); err != nil {
 		return err
 	}
-	// The old version's images are no longer used.
-	keep := map[string]bool{}
-	for _, img := range composeImages(ctx, a.ID) {
-		keep[img] = true
+	return os.RemoveAll(old)
+}
+
+// firstSnapshotMax is the most a first safety snapshot copies: the app is
+// stopped meanwhile. Later ones only copy what changed.
+const firstSnapshotMax = 10 << 30
+
+// noSnapshot says why an app's update can't start with a safety snapshot,
+// or "" if it can.
+func noSnapshot(ctx context.Context, id string, app *apps.App) string {
+	if !fileExists("/usr/bin/restic") {
+		return "that needs Backups (restic), from Packages"
 	}
-	removeImages(ctx, oldImages, keep)
-	return nil
+	args := []string{"-s", "-B1", "--one-file-system"}
+	for _, ex := range app.Backup.Exclude {
+		args = append(args, "--exclude="+filepath.Join(appDir(id), ex))
+	}
+	r, _ := sysx.Run(ctx, 10*time.Minute, nil, "du", append(args, "--", appDir(id))...) // files may go while it looks
+	lines := strings.Split(strings.TrimSpace(r.Output), "\n")
+	size, _ := strconv.ParseInt(strings.SplitN(lines[len(lines)-1], "\t", 2)[0], 10, 64)
+	os.MkdirAll(backupRoot, 0o700)
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(backupRoot, &st); err != nil {
+		return ""
+	}
+	free := int64(st.Bavail) * int64(st.Bsize)
+	had := fileExists(filepath.Join(repoPath(id), "config"))
+	switch {
+	case free < 1<<30:
+		return "the disk is almost full"
+	case !had && size > free-(1<<30):
+		return fmt.Sprintf("there's no room for one (its data is %s, and %s is free)", humanBytes(size), humanBytes(free))
+	case !had && size > firstSnapshotMax:
+		return fmt.Sprintf("its data is %s, and it would be stopped while all of it is copied. Back it up once, and later updates only copy what changed", humanBytes(size))
+	}
+	return ""
 }
 
 // composeImages lists the images an app's compose file uses.
@@ -463,13 +575,21 @@ func startApp(ctx context.Context, a appArgs, app *apps.App, log *logBuf) error 
 	url := "http://127.0.0.1:" + strconv.Itoa(a.Port) + "/"
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	deadline := time.Now().Add(10 * time.Minute)
-	for time.Now().Before(deadline) {
+	before := appRestarts(ctx, a.ID)
+	for try := 1; time.Now().Before(deadline); try++ {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if resp, err := client.Do(req); err == nil {
 			resp.Body.Close()
 			if resp.StatusCode < 500 {
 				log.Printf("%s is running", app.Title)
 				return nil
+			}
+		}
+		if try%5 == 0 {
+			for c, n := range appRestarts(ctx, a.ID) {
+				if n-before[c] >= tooManyRestarts {
+					return fmt.Errorf("%s keeps stopping as it starts; its logs may say why", app.Title)
+				}
 			}
 		}
 		select {
@@ -519,6 +639,32 @@ func waitHealthy(ctx context.Context, id string, app *apps.App, log *logBuf) err
 		}
 	}
 	return fmt.Errorf("%s started but wasn't ready within %d minutes; its logs may say why", app.Title, minutes)
+}
+
+// tooManyRestarts is how often a container may stop while its app starts.
+// Docker waits twice as long before each, so this many take about two
+// minutes: enough for one that waits for its database that way.
+const tooManyRestarts = 10
+
+// appRestarts counts, for each of an app's containers, how often Docker has
+// started it again after it stopped by itself.
+func appRestarts(ctx context.Context, id string) map[string]int {
+	out := map[string]int{}
+	r, err := compose(ctx, id, 30*time.Second, "ps", "--all", "--quiet")
+	ids := strings.Fields(r.Output)
+	if err != nil || len(ids) == 0 {
+		return out
+	}
+	r, err = sysx.Run(ctx, 30*time.Second, nil, "docker", append([]string{"inspect", "--format", "{{.Id}} {{.RestartCount}}"}, ids...)...)
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(r.Output, "\n") {
+		if c, n, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			out[c], _ = strconv.Atoi(n)
+		}
+	}
+	return out
 }
 
 // gameCommandRe is what a console command may contain: printable text on

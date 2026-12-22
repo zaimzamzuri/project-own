@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/projectownhq/own/internal/applist"
 	"github.com/projectownhq/own/internal/auth"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/panel"
@@ -67,6 +68,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	helper.RunningVersion = Version
+	applist.Program = Version // the app list has versions only a newer Project OWN can use
 	var err error
 	switch os.Args[1] {
 	case "version", "--version", "-v":
@@ -318,10 +320,13 @@ func status() error {
 	fmt.Printf("  Memory: %d MB free of %d MB    Disk: %d MB free of %d MB\n", si.MemAvailMB, si.MemTotalMB, si.DiskFreeMB, si.DiskTotalMB)
 	bad := 0
 	for _, c := range checks {
-		if c.Level != "ok" {
-			bad++
-			fmt.Printf("  [%s] %s\n", strings.ToUpper(c.Level), c.Title)
+		if c.Level == "ok" {
+			continue
 		}
+		if c.Level != "info" {
+			bad++
+		}
+		fmt.Printf("  [%s] %s\n", strings.ToUpper(c.Level), c.Title)
 	}
 	if bad == 0 {
 		fmt.Println("  Nothing needs attention.")

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,6 +54,11 @@ type fakeHelper struct {
 	useCalls  int                      // limits.usage calls: each adds 30 s of CPU and a stopped process
 	local     []string                 // backup stores on the server (backup.local)
 	published []helper.Published       // ports Docker publishes (docker.published)
+	langs     []helper.RuntimeHere     // language versions on the server (runtimes.list)
+	fail      map[string]error         // actions that go wrong
+
+	appHas  string                          // the version app.status finds in an app's compose file
+	phpHere map[string]helper.PHPAppVersion // phpapp.versions, by site ID
 }
 
 func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.Response, error) {
@@ -62,7 +68,11 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.args = map[string]json.RawMessage{}
 	}
 	f.args[action], _ = json.Marshal(args)
+	bad := f.fail[action]
 	f.mu.Unlock()
+	if bad != nil {
+		return helper.Response{}, bad
+	}
 	var res any
 	switch action {
 	case "system.info":
@@ -182,11 +192,42 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.optimized = append(f.optimized, fmt.Sprintf("%s:%v", a.Item, a.On))
 		f.mu.Unlock()
 	case "app.status":
-		res = helper.AppStatus{Running: true, Services: []string{"web: running"}}
+		f.mu.Lock()
+		res = helper.AppStatus{Running: true, Services: []string{"web: running"}, Version: f.appHas}
+		f.mu.Unlock()
+	case "app.install", "app.update", "appbackup.recover":
+		var a struct{ Name string }
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		out := helper.AppUpdated{Version: "custom"}
+		if app, err := apps.Get(a.Name); err == nil {
+			out.Version = app.Version
+		}
+		f.mu.Lock()
+		if action == "app.update" {
+			out.From, out.Safety, f.appHas = f.appHas, "0123456789abcdef", ""
+		}
+		f.mu.Unlock()
+		res = out
+	case "phpapp.versions":
+		var a struct{ Sites []struct{ ID string } }
+		b, _ := json.Marshal(args)
+		json.Unmarshal(b, &a)
+		out := map[string]helper.PHPAppVersion{}
+		f.mu.Lock()
+		for _, x := range a.Sites {
+			if v, ok := f.phpHere[x.ID]; ok {
+				out[x.ID] = v
+			}
+		}
+		f.mu.Unlock()
+		res = out
+	case "phpapp.update":
+		res = helper.PHPAppUpdated{App: "Venturi", From: "0.11.2", Version: "0.12.0", Safety: "0123456789abcdef"}
 	case "app.logs":
 		res = map[string]string{"logs": "started"}
 	case "phpapp.install":
-		res = map[string]string{"url": "https://blog.example.com/", "admin": "https://blog.example.com/wp-admin/", "user": "admin"}
+		res = map[string]string{"url": "https://blog.example.com/", "admin": "https://blog.example.com/wp-admin/", "user": "admin", "version": "7.1.2"}
 	case "app.ports":
 		res = map[string][]string{"ports": {"2456/udp", "2457/udp", "bad"}}
 	case "app.secret":
@@ -212,6 +253,12 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 		f.mu.Unlock()
 	case "runtime.status":
 		res = helper.AppState{Installed: true, State: "failed", Restarts: 5}
+	case "runtimes.list":
+		f.mu.Lock()
+		res = append([]helper.RuntimeHere{}, f.langs...)
+		f.mu.Unlock()
+	case "runtimes.update":
+		res = map[string]string{"version": "22.99.0"}
 	case "runtime.env.get":
 		res = map[string]string{"API_KEY": "secret-value-1"}
 	case "appbackup.run":
@@ -264,6 +311,19 @@ func (f *fakeHelper) Call(ctx context.Context, action string, args any) (helper.
 	}
 	b, _ := json.Marshal(res)
 	return helper.Response{OK: true, Result: b, Log: action + " ok\n"}, nil
+}
+
+// times is how often an action was asked for.
+func (f *fakeHelper) times(action string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.calls {
+		if c == action {
+			n++
+		}
+	}
+	return n
 }
 
 func (f *fakeHelper) saw(action string) bool {
@@ -334,12 +394,18 @@ func (c *client) must(method, path string, body any, want int) map[string]any {
 
 func waitJob(t *testing.T, c *client, id string) map[string]any {
 	t.Helper()
+	j := jobEnd(t, c, id)
+	if j["status"] != "done" {
+		t.Fatalf("job failed: %v", j)
+	}
+	return j
+}
+
+// jobEnd waits for a job to end, well or not.
+func jobEnd(t *testing.T, c *client, id string) map[string]any {
+	t.Helper()
 	for i := 0; i < 200; i++ {
-		j := c.must("GET", "/api/jobs/"+id, nil, 200)
-		if j["status"] != "running" {
-			if j["status"] != "done" {
-				t.Fatalf("job failed: %v", j)
-			}
+		if j := c.must("GET", "/api/jobs/"+id, nil, 200); j["status"] != "running" {
 			return j
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -783,10 +849,23 @@ func TestUpdates(t *testing.T) {
 	if u["current"] != "test" || u["latest"] != nil {
 		t.Fatalf("update view before any check = %v", u)
 	}
-	if fh.saw("self.check") {
+	if fh.saw("self.check") || fh.saw("applist.refresh") {
 		t.Fatal("GitHub was asked without anyone clicking")
 	}
+	if l := u["appList"].(map[string]any); l["from"] != "program" || l["made"] == nil || l["error"] != nil {
+		t.Errorf("the app list, before any check = %v", l)
+	}
+	// The app list not being there doesn't stop the check.
+	fh.fail = map[string]error{"applist.refresh": errors.New("HTTP 404")}
 	u = owner.must("POST", "/api/update/check", nil, 200)
+	if l := u["appList"].(map[string]any); l["error"] != "HTTP 404" {
+		t.Errorf("the app list, when it couldn't be had = %v", l)
+	}
+	fh.fail = nil
+	u = owner.must("POST", "/api/update/check", nil, 200)
+	if l := u["appList"].(map[string]any); l["error"] != nil {
+		t.Errorf("the app list, after a good check = %v", l)
+	}
 	if u["newer"] != true || u["latest"].(map[string]any)["tag"] != "v9.9.9" {
 		t.Fatalf("after check = %v", u)
 	}
@@ -1097,6 +1176,7 @@ func TestApps(t *testing.T) {
 	if app.Version == "" || list["installed"].([]any)[0].(map[string]any)["updateAvailable"] != false {
 		t.Fatalf("version %q, installed %v", app.Version, list["installed"])
 	}
+	newest := app.Version
 	s.store.Update(func(st *store.State) error { st.Apps[0].Version = "0.0.1"; return nil })
 	list = owner.must("GET", "/api/apps", nil, 200)
 	if inst := list["installed"].([]any)[0].(map[string]any); inst["updateAvailable"] != true || inst["version"] != "0.0.1" {
@@ -1105,10 +1185,32 @@ func TestApps(t *testing.T) {
 	if !hasCheck(s.runDoctor(context.Background()), "apps-update") {
 		t.Error("Doctor doesn't mention the app update")
 	}
+	// what's really here counts, not what was saved: a restore brings an
+	// older version back
+	s.store.Update(func(st *store.State) error { st.Apps[0].Version = newest; return nil })
+	fh.mu.Lock()
+	fh.appHas = "1.0.0"
+	fh.mu.Unlock()
+	list = owner.must("GET", "/api/apps", nil, 200)
+	if inst := list["installed"].([]any)[0].(map[string]any); inst["updateAvailable"] != true || inst["version"] != "1.0.0" || inst["latest"] != newest {
+		t.Fatalf("after a restore of an older version: %v", inst)
+	}
+	// an update asks for the newest list, and wants Backups for its snapshot
+	s.updates.listTry = time.Time{}
+	asked, installs := fh.times("applist.refresh"), fh.times("pkg.install")
 	up := owner.must("POST", "/api/apps/"+app.ID+"/update", nil, 200)
-	waitJob(t, owner, up["job"].(string))
+	ran := waitJob(t, owner, up["job"].(string))
+	if l := ran["log"].(string); !strings.Contains(l, "Installing Backups (restic) first") || !strings.Contains(l, "now runs "+newest) || !strings.Contains(l, "safety snapshot from before") {
+		t.Errorf("the update's log:\n%s", l)
+	}
+	if fh.times("applist.refresh") != asked+1 || fh.times("pkg.install") != installs+1 {
+		t.Error("the update didn't ask for the newest app list, or for Backups")
+	}
+	if a := mustJSON(fh.lastArgs(t, "app.status")); !strings.Contains(a, `"name":"vaultwarden"`) {
+		t.Errorf("app.status = %s", a)
+	}
 	s.store.View(func(st *store.State) {
-		if st.Apps[0].Version != app.Version {
+		if st.Apps[0].Version != newest {
 			t.Errorf("after the update it runs %q", st.Apps[0].Version)
 		}
 	})
@@ -1672,6 +1774,10 @@ func TestPHPApps(t *testing.T) {
 	})
 	if !strings.HasPrefix(site.PHPApp, "WordPress ") || dbs != 1 {
 		t.Errorf("site = %+v, %d databases", site, dbs)
+	}
+	// the version is the one that was installed, not the one the panel knew
+	if site.PHPApp != "WordPress 7.1.2" || res["version"] != "7.1.2" {
+		t.Errorf("it's saved as %q, and shown as %v", site.PHPApp, res["version"])
 	}
 	owner.must("POST", "/api/sites/"+id+"/phpapp", map[string]any{"app": "joomla"}, 409)
 	// apps that finish in the browser get their database's details instead
@@ -2391,4 +2497,151 @@ func TestBalancerBuilder(t *testing.T) {
 	if !kept {
 		t.Error("the recovery kit lost the backends")
 	}
+}
+
+// An app that doesn't update itself, such as Venturi, is updated from its
+// site's page.
+func TestPHPAppUpdate(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	ids := map[string]string{}
+	for _, d := range []string{"shop.example.com", "plain.example.com"} {
+		out := owner.must("POST", "/api/sites", map[string]any{"domain": d, "kind": "php", "phpVersion": "8.4"}, 200)
+		waitJob(t, owner, out["job"].(string))
+		ids[d] = out["siteId"].(string)
+	}
+	shop, plain := ids["shop.example.com"], ids["plain.example.com"]
+	app := func(id string) map[string]any {
+		a, _ := owner.must("GET", "/api/sites/"+id+"/phpapp", nil, 200)["app"].(map[string]any)
+		return a
+	}
+	if a := app(shop); a != nil {
+		t.Fatalf("a site with no app that's updated here = %v", a)
+	}
+	set := func(v helper.PHPAppVersion) {
+		fh.mu.Lock()
+		fh.phpHere = map[string]helper.PHPAppVersion{shop: v}
+		fh.mu.Unlock()
+	}
+	find := func() *Check {
+		for _, c := range s.phpAppChecks(context.Background()) {
+			if c.ID != "phpapp-"+shop {
+				t.Errorf("Doctor also says %+v", c)
+			}
+			return &c
+		}
+		return nil
+	}
+	v := helper.PHPAppVersion{App: "venturi", Title: "Venturi", Version: "0.12.0", Newest: "0.12.0"}
+	set(v)
+	if a := app(shop); a == nil || a["version"] != "0.12.0" || a["newer"] != false || find() != nil {
+		t.Errorf("up to date: %v, and Doctor says %v", a, find())
+	}
+	// a shop that was copied in, or updated by hand, gets its name right
+	named := ""
+	s.store.View(func(st *store.State) { named = st.SiteByID(shop).PHPApp })
+	if named != "Venturi 0.12.0" || app(plain) != nil {
+		t.Errorf("it's saved as %q, and the other site has %v", named, app(plain))
+	}
+	v.Version, v.Newer = "0.11.4", true
+	set(v)
+	if c := find(); c == nil || c.Level != "warn" || c.Title != "shop.example.com: Venturi 0.12.0 is out" || alertWorthy(*c, true) {
+		t.Errorf("Doctor, with a newer one out: %+v", c)
+	}
+	v.Version, v.Unsafe, v.Why = "0.11.2", true, "Venturi 0.12.0 needs PHP 8.2 or newer"
+	set(v)
+	if c := find(); c == nil || c.Level != "bad" || !strings.Contains(c.Title, "Venturi 0.11.2, which has a known security problem") || c.Fix != v.Why+"." || !alertWorthy(*c, false) {
+		t.Errorf("Doctor, with one that isn't safe: %+v", c)
+	}
+
+	up := owner.must("POST", "/api/sites/"+shop+"/phpapp/update", nil, 200)
+	j := waitJob(t, owner, up["job"].(string))
+	if res := j["result"].(map[string]any); res["version"] != "0.12.0" || res["from"] != "0.11.2" || !strings.Contains(j["log"].(string), "Installing Backups (restic) first") {
+		t.Errorf("the update = %v", j)
+	}
+	var a struct {
+		Site      struct{ ID string }
+		Databases []string
+	}
+	json.Unmarshal(fh.args["phpapp.update"], &a)
+	if a.Site.ID != shop {
+		t.Errorf("the helper was asked to update %+v", a)
+	}
+	// without Backups there's no safety snapshot, so nothing is touched
+	n := fh.times("phpapp.update")
+	fh.mu.Lock()
+	fh.fail = map[string]error{"pkg.install": errors.New("no route to the mirror")}
+	fh.mu.Unlock()
+	up = owner.must("POST", "/api/sites/"+shop+"/phpapp/update", nil, 200)
+	if j := jobEnd(t, owner, up["job"].(string)); j["status"] == "done" || fh.times("phpapp.update") != n {
+		t.Errorf("without Backups: %v", j)
+	}
+
+	out := owner.must("POST", "/api/sites", map[string]any{"domain": "old.example.com", "kind": "static"}, 200)
+	waitJob(t, owner, out["job"].(string))
+	owner.must("POST", "/api/sites/"+out["siteId"].(string)+"/phpapp/update", nil, 400)
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member", "sites": map[string]string{shop: "view"}}, 200)
+	w := newClient(t, ts.URL)
+	w.csrf = w.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)["csrf"].(string)
+	w.must("GET", "/api/sites/"+shop+"/phpapp", nil, 403)
+	w.must("POST", "/api/sites/"+shop+"/phpapp/update", nil, 403)
+}
+
+func TestRuntimesHere(t *testing.T) {
+	s, fh, ts, owner := setup(t)
+	var ids []string
+	for _, d := range []string{"api.example.com", "old.example.com"} {
+		line := map[string]string{"api.example.com": "22", "old.example.com": "24"}[d]
+		out := owner.must("POST", "/api/sites", map[string]any{"domain": d, "kind": "node", "runtime": "node@" + line}, 200)
+		waitJob(t, owner, out["job"].(string))
+		ids = append(ids, out["siteId"].(string))
+	}
+	owner.must("POST", "/api/sites", map[string]any{"domain": "plain.example.com", "kind": "static"}, 200)
+	fh.mu.Lock()
+	fh.langs = []helper.RuntimeHere{{Runtime: "node", Line: "22", Version: "22.1.0", Newer: "22.99.0"}, {Runtime: "node", Line: "24", Version: "24.1.0"}, {Runtime: "bun", Line: "1", Version: "1.0.0", Newer: "1.9.0"}}
+	fh.mu.Unlock()
+	l := owner.must("GET", "/api/runtimes/here", nil, 200)["runtimes"].([]any)
+	first := l[0].(map[string]any)
+	if len(l) != 3 || first["title"] != "Node.js" || first["newer"] != "22.99.0" || len(first["sites"].([]any)) != 1 || first["sites"].([]any)[0] != "api.example.com" {
+		t.Fatalf("language versions here = %v", l)
+	}
+	// Doctor only speaks of those a site runs on.
+	c := s.runtimeChecks(context.Background())
+	if len(c) != 1 || !strings.Contains(c[0].Title, "Node.js 22.1.0 (now 22.99.0)") || strings.Contains(c[0].Title, "Bun") {
+		t.Errorf("Doctor: %+v", c)
+	}
+
+	// The list is asked for once, then not again for a while.
+	for range 2 {
+		out := owner.must("POST", "/api/runtimes/update", map[string]string{"runtime": "node", "line": "22"}, 200)
+		waitJob(t, owner, out["job"].(string))
+	}
+	if n := fh.times("applist.refresh"); n != 1 {
+		t.Errorf("the app list was asked for %d times", n)
+	}
+	var a struct {
+		Runtime, Line string
+		Sites         []struct{ ID string }
+	}
+	json.Unmarshal(fh.args["runtimes.update"], &a)
+	if a.Runtime != "node" || a.Line != "22" || len(a.Sites) != 1 || a.Sites[0].ID != ids[0] {
+		t.Errorf("the helper was asked to update %+v", a)
+	}
+
+	// A server that can't have the list goes on with what it knows, and says so.
+	s.updates.listTry = time.Time{}
+	fh.mu.Lock()
+	fh.fail = map[string]error{"applist.refresh": errors.New("couldn't get the newest app list: no route")}
+	fh.mu.Unlock()
+	out := owner.must("POST", "/api/runtimes/update", map[string]string{"runtime": "node", "line": "22"}, 200)
+	if j := waitJob(t, owner, out["job"].(string)); !strings.Contains(j["log"].(string), "Going on with the versions this server knows") {
+		t.Errorf("log = %v", j["log"])
+	}
+
+	owner.must("POST", "/api/runtimes/update", map[string]string{"runtime": "node", "line": "1"}, 400)
+	owner.must("POST", "/api/runtimes/update", map[string]string{"runtime": "../x", "line": "22"}, 400)
+	owner.must("POST", "/api/users", map[string]any{"username": "viewer", "password": "viewer password 123", "role": "member"}, 200)
+	v := newClient(t, ts.URL)
+	v.csrf = v.must("POST", "/api/login", map[string]string{"username": "viewer", "password": "viewer password 123"}, 200)["csrf"].(string)
+	v.must("GET", "/api/runtimes/here", nil, 403)
+	v.must("POST", "/api/runtimes/update", map[string]string{"runtime": "node", "line": "22"}, 403)
 }

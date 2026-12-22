@@ -1,22 +1,21 @@
 // Package phpapps is the one-click PHP apps: popular PHP software installed
 // straight into a PHP site, the way Softaculous does on cPanel, but open
 // and checked. Each app is its official release, pinned to the SHA-256 of
-// the file (builds.go, made by tools/phpapps-gen). Most install completely
-// from the command line, with a database and an admin account made for
-// you; a few are set up with their database and finished in the browser.
+// the file by the app list (package applist), which can bring newer
+// versions between Project OWN's own releases. Most install completely from
+// the command line, with a database and an admin account made for you; a
+// few are set up with their database and finished in the browser.
 package phpapps
 
 import (
 	"fmt"
 	"sort"
+
+	"github.com/projectownhq/own/internal/applist"
 )
 
 // Build is an app's pinned release.
-type Build struct {
-	Version string
-	URL     string
-	SHA256  string
-}
+type Build = applist.PHPBuild
 
 // App is one PHP app.
 type App struct {
@@ -29,6 +28,8 @@ type App struct {
 	// Finish is "here" for apps installed completely, or "browser" for
 	// apps whose own installer runs on first visit.
 	Finish string `json:"finish"`
+	// MinPHP is the oldest PHP it runs on: the one here, or a newer one that
+	// the app list says its version needs.
 	MinPHP string `json:"minPhp"`
 	// SignIn is "email" for an app whose admin signs in with the email
 	// address given, rather than the user name admin.
@@ -58,13 +59,22 @@ var apps = []App{
 		Description: "Sales funnels and checkout: sales pages that open fast, order bumps and one-click upsells, cash on delivery and local payment methods, and every sale counted for your Meta and TikTok ads."},
 }
 
-// All lists the apps by title, with their pinned versions.
+// at is the app at the version the list has.
+func (a App) at(b Build) App {
+	a.Version = b.Version
+	if b.MinPHP != "" && applist.Newer(a.MinPHP, b.MinPHP) {
+		a.MinPHP = b.MinPHP
+	}
+	return a
+}
+
+// All lists the apps by title, each at the version it installs now.
 func All() []App {
+	l := applist.Current()
 	out := make([]App, 0, len(apps))
 	for _, a := range apps {
-		if b, ok := builds[a.Name]; ok {
-			a.Version = b.Version
-			out = append(out, a)
+		if b, ok := l.PHPBuild(a.Name); ok {
+			out = append(out, a.at(b))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Title < out[j].Title })
@@ -75,16 +85,18 @@ func All() []App {
 func Get(name string) (App, Build, error) {
 	for _, a := range apps {
 		if a.Name == name {
-			b, ok := builds[name]
+			b, ok := applist.Current().PHPBuild(name)
 			if !ok {
 				return App{}, Build{}, fmt.Errorf("%s has no release pinned", a.Title)
 			}
-			a.Version = b.Version
-			return a, b, nil
+			return a.at(b), b, nil
 		}
 	}
 	return App{}, Build{}, fmt.Errorf("there's no PHP app called %q", name)
 }
 
 // WPCLI is the pinned wp-cli, which installs WordPress.
-func WPCLI() Build { return builds["wp-cli"] }
+func WPCLI() Build {
+	b, _ := applist.Current().PHPBuild("wp-cli")
+	return b
+}

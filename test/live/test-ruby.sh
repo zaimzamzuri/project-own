@@ -65,8 +65,8 @@ for _ in 1 2; do
   sleep $(( 31 - $(date +%s) % 30 ))
 done
 check "signed in" "[ -n \"$CSRF\" ] && [ \"$CSRF\" != null ]"
-check "Ruby is offered: 4.0, 3.4 and 3.3, and the server's own" \
-  "c $P/api/runtimes | jq -e '.kinds[] | select(.kind.name==\"ruby\") | .kind.system and (.lines == [\"4.0\",\"3.4\",\"3.3\"])' >/dev/null"
+check "Ruby is offered, 3.4 among them, and the server's own" \
+  "c $P/api/runtimes | jq -e '.kinds[] | select(.kind.name==\"ruby\") | .kind.system and (.lines | index(\"3.4\") != null)' >/dev/null"
 
 APP='require "rack"
 run lambda { |env|

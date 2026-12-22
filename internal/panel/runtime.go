@@ -191,3 +191,111 @@ func (s *Server) appSiteChecks(ctx context.Context) []Check {
 func (s *Server) listRuntimes(r *http.Request, p *principal) (any, error) {
 	return map[string]any{"kinds": runtimes.Choices()}, nil
 }
+
+// runtimeHere is a language version on this server, and the sites whose app
+// runs on it.
+type runtimeHere struct {
+	helper.RuntimeHere
+	Title string   `json:"title"` // Node.js
+	Sites []string `json:"sites"`
+}
+
+func (s *Server) runtimesHere(ctx context.Context) ([]runtimeHere, error) {
+	resp, err := s.call(ctx, nil, "runtimes.list", nil)
+	if err != nil {
+		return nil, err
+	}
+	var here []helper.RuntimeHere
+	if err := json.Unmarshal(resp.Result, &here); err != nil {
+		return nil, err
+	}
+	out := []runtimeHere{}
+	for _, h := range here {
+		k, _ := runtimes.KindOf(h.Runtime)
+		x := runtimeHere{RuntimeHere: h, Title: k.Title, Sites: []string{}}
+		for _, site := range s.sitesOn(h.Runtime, h.Line) {
+			x.Sites = append(x.Sites, site.Domain)
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// sitesOn are the sites whose app runs on a language version.
+func (s *Server) sitesOn(name, line string) []*store.Site {
+	var out []*store.Site
+	for _, site := range s.liveSites() {
+		if toOLS(site).RunsApp() && site.Runtime == name+"@"+line {
+			out = append(out, site)
+		}
+	}
+	return out
+}
+
+func (s *Server) listRuntimesHere(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	here, err := s.runtimesHere(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"runtimes": here}, nil
+}
+
+// updateRuntime brings a language version up to date, for every site that
+// runs on it: their apps restart, and if one doesn't come back, so does the
+// version from before.
+func (s *Server) updateRuntime(r *http.Request, p *principal) (any, error) {
+	if !p.isAdmin() {
+		return nil, errNotAllowed
+	}
+	var a struct {
+		Runtime string `json:"runtime"`
+		Line    string `json:"line"`
+	}
+	if err := decodeBody(r, &a); err != nil {
+		return nil, err
+	}
+	k, ok := runtimes.KindOf(a.Runtime)
+	if _, known := runtimes.Get(a.Runtime, a.Line); !ok || !known {
+		return nil, errf(http.StatusBadRequest, "choose a language version that's on this server")
+	}
+	name := k.Title + " " + a.Line
+	j := s.startJob("Update "+name, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
+		s.freshAppList(ctx, j)
+		sites := []any{}
+		for _, site := range s.sitesOn(a.Runtime, a.Line) {
+			sites = append(sites, toOLS(site))
+		}
+		resp, err := s.call(ctx, j, "runtimes.update", map[string]any{"runtime": a.Runtime, "line": a.Line, "sites": sites})
+		var out map[string]string
+		if err == nil {
+			json.Unmarshal(resp.Result, &out)
+		}
+		s.audited(r, p, "runtime.update", strings.TrimSpace(name+" "+out["version"]), err)
+		return out, err
+	})
+	return map[string]string{"job": j.ID}, nil
+}
+
+// runtimeChecks is Doctor's note about language versions with a newer one.
+func (s *Server) runtimeChecks(ctx context.Context) []Check {
+	here, err := s.runtimesHere(ctx)
+	if err != nil {
+		return nil
+	}
+	var newer []string
+	for _, h := range here {
+		if h.Newer != "" && len(h.Sites) > 0 {
+			newer = append(newer, h.Title+" "+h.Version+" (now "+h.Newer+")")
+		}
+	}
+	if len(newer) == 0 {
+		return nil
+	}
+	return []Check{{ID: "runtimes-old", Level: "info", Title: "Newer language versions: " + strings.Join(newer, ", "),
+		Fix: "Update them under Packages. The sites' apps restart, and go back to the version they have if one doesn't start."}}
+}

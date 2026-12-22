@@ -20,7 +20,7 @@ import (
 // Check is one Doctor finding, in plain words, with the fix.
 type Check struct {
 	ID     string `json:"id"`
-	Level  string `json:"level"` // ok, warn, bad
+	Level  string `json:"level"` // ok, info (nothing's wrong, but worth knowing), warn, bad
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
 	Fix    string `json:"fix,omitempty"`
@@ -105,6 +105,12 @@ func (s *Server) runDoctor(ctx context.Context) []Check {
 		add(c)
 	}
 	for _, c := range s.appSiteChecks(ctx) {
+		add(c)
+	}
+	for _, c := range s.phpAppChecks(ctx) {
+		add(c)
+	}
+	for _, c := range s.runtimeChecks(ctx) {
 		add(c)
 	}
 	for _, c := range s.balancerChecks() {

@@ -1,7 +1,9 @@
 package panel
 
-// Updating Project OWN from the panel. GitHub is only contacted when someone
-// clicks "Check for updates", or daily if they turned that on.
+// Updating Project OWN from the panel, and the list of versions of the apps
+// and languages it installs. GitHub is only contacted when someone clicks
+// "Check for updates", or daily if they turned that on, and, for the list,
+// when someone installs or updates an app or a language.
 
 import (
 	"context"
@@ -14,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/projectownhq/own/internal/applist"
 	"github.com/projectownhq/own/internal/helper"
 	"github.com/projectownhq/own/internal/store"
 )
@@ -23,6 +26,58 @@ type updateCache struct {
 	latest  *helper.Release
 	checked time.Time // last successful check
 	lastTry time.Time // last daily attempt, so a failing check isn't retried every minute
+	listTry time.Time // last time the app list was asked for
+	listErr string    // why that didn't work, if it didn't
+}
+
+// appListEvery is how often, at most, the newest app list is asked for
+// before an install or an update.
+const appListEvery = 10 * time.Minute
+
+// fetchAppList has the helper get the newest signed app list.
+func (s *Server) fetchAppList(ctx context.Context) error {
+	_, err := s.call(ctx, nil, "applist.refresh", nil)
+	s.updates.mu.Lock()
+	defer s.updates.mu.Unlock()
+	s.updates.listTry, s.updates.listErr = time.Now(), ""
+	if err != nil {
+		s.updates.listErr = err.Error()
+	}
+	return err
+}
+
+// freshAppList gets the newest app list before something is installed or
+// updated, so people get today's versions without waiting for a new Project
+// OWN. A server that can't reach GitHub goes on with the versions it knows.
+func (s *Server) freshAppList(ctx context.Context, j *Job) {
+	s.updates.mu.Lock()
+	recent := time.Since(s.updates.listTry) < appListEvery
+	s.updates.mu.Unlock()
+	if recent {
+		return
+	}
+	if err := s.fetchAppList(ctx); err != nil && j != nil {
+		j.logf("Going on with the versions this server knows: %v", err)
+	}
+}
+
+// appListView says which versions this server goes by, for the panel.
+func (s *Server) appListView() map[string]any {
+	l, from := applist.InUse()
+	out := map[string]any{"made": l.Made, "from": from}
+	var problems []string
+	for _, err := range applist.OwnProblems() {
+		problems = append(problems, err.Error())
+	}
+	if problems != nil {
+		out["problems"] = problems
+	}
+	s.updates.mu.Lock()
+	defer s.updates.mu.Unlock()
+	if s.updates.listErr != "" {
+		out["error"] = s.updates.listErr
+	}
+	return out
 }
 
 // newerVersion reports whether release tag b is newer than version a
@@ -50,11 +105,12 @@ func splitVersion(v string) ([3]int, string) {
 }
 
 func (s *Server) updateView() map[string]any {
+	list := s.appListView()
 	s.updates.mu.Lock()
 	defer s.updates.mu.Unlock()
 	var auto bool
 	s.store.View(func(st *store.State) { auto = st.Settings.AutoUpdateCheck })
-	out := map[string]any{"current": s.cfg.Version, "autoCheck": auto}
+	out := map[string]any{"current": s.cfg.Version, "autoCheck": auto, "appList": list}
 	if rb := s.undoneUpdate(); rb != nil {
 		out["undone"] = rb
 	}
@@ -74,6 +130,7 @@ func (s *Server) getUpdate(r *http.Request, p *principal) (any, error) {
 }
 
 func (s *Server) checkUpdate(ctx context.Context) error {
+	s.fetchAppList(ctx) // the view says if it didn't work; the check goes on
 	resp, err := s.call(ctx, nil, "self.check", nil)
 	if err != nil {
 		return err

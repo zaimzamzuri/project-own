@@ -5,10 +5,12 @@
 # admin password it gave; Drupal and Matomo are ready to finish in the
 # browser. Venturi keeps its code and settings beside the public folder, its
 # owner signs in with the email given, its jobs run every minute, and a
-# staging copy and a push back each get their own address. No password
-# appears in the server's process list while they install, and a site's
-# folder must be empty first. Run after e2e.sh (it needs PHP 8.4 and
-# MariaDB). Internet access.
+# staging copy and a push back each get their own address. An older Venturi,
+# with a month of orders in it, is brought up to date by the panel's button
+# while visitors come, and new versions that don't work go back by themselves
+# with every order kept. No password appears in the server's process list while
+# they install, and a site's folder must be empty first. Run after e2e.sh (it
+# needs PHP 8.4 and MariaDB). Internet access.
 set -u
 pass=0; fail=0
 ok()   { echo "PASS $*"; pass=$((pass+1)); }
@@ -112,11 +114,82 @@ if install matomo stats.own.test; then
   check "Matomo's installer answers" "page stats.own.test / | grep -qi 'matomo'"
 fi
 
-echo "-- Venturi (code and settings beside the public folder)"
-VT=/srv/own/sites/shop.own.test
 VTPHP=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
 vtc(){ runuser -u "$(stat -c %U "$1")" -- "$VTPHP" "$1/venturi" "${@:2}" 2>&1; }
 vtcode(){ curl -sk -o /dev/null -w '%{http_code}' --max-time 30 --resolve "$1:443:127.0.0.1" "https://$1$2"; }
+
+echo "-- Venturi from an older version, updated by the button"
+VO=/srv/own/sites/old.own.test; VW=/tmp/own-vt; rm -rf $VW; mkdir -p $VW; chmod 755 $VW
+# the server owner's own app list, which goes over the published one: this version, from this address
+mine(){ jq -n --arg v "$1" --arg u "$2" --arg s "$3" '{php: {venturi: [{version: $v, url: $u, sha256: $s, minPhp: "8.3"}]}}' > /etc/own/app-list.json; }
+nomine(){ rm -f /etc/own/app-list.json; }
+runs(){ c "$P/api/sites/$SITE_oldvt/phpapp" | jq -e ".app | $1" >/dev/null; }
+# what an update must not change, in the orders up to the last one before it (the shop goes on
+# working meanwhile: its hourly job renews subscriptions)
+facts(){ mariadb -N -e "USE $ODB; SELECT COUNT(*), SUM(total_minor), SUM(paid_minor), MD5(GROUP_CONCAT(number, token, status, email, total_minor ORDER BY id)) FROM orders WHERE number <= $OLAST;
+  SELECT (SELECT COUNT(*) FROM customers), (SELECT COUNT(*) FROM products), (SELECT COUNT(*) FROM steps), (SELECT COUNT(*) FROM uploads)"; }
+same(){ [ "$(facts)" = "$OFACTS" ] && [ "$(sha256sum < $VO/config.php)" = "$OCONF" ] && [ "$(cd $VO/public/media && find . -type f -exec sha256sum {} + | sort | sha256sum)" = "$OPICS" ]; }
+clean(){ [ -z "$(find $VO /srv/own/sites -maxdepth 1 -name '.own-update*')" ] && [ -z "$(find $VO/app $VO/database $VO/packages $VO/public $VO/views $VO/venturi ! -user "$(stat -c %U $VO/config.php)" | head -1)" ]; }
+mine 0.9.0 https://github.com/zaimzamzuri/venturi/releases/download/v0.9.0/venturi-0.9.0.zip 47fccff6feb1db0a9df33df69ebe39a285c801aa071c71c5099505b1ab77c46d
+SITE_oldvt=""
+# shellcheck disable=SC2154 # SITE_venturi is set by install(), through eval
+if install venturi old.own.test; then SITE_oldvt=$SITE_venturi; fi
+nomine
+if [ -n "$SITE_oldvt" ]; then
+  # as an owner would have it by now: products, funnels, pictures and a month of orders
+  echo '<?php require $argv[1] . "/app/boot.php"; Venturi\Core::boot(); Venturi\Demo::build(0, 1);' > $VW/fill.php
+  runuser -u "$(stat -c %U $VO)" -- "$VTPHP" $VW/fill.php $VO; vtc $VO worker >/dev/null; vtc $VO publish >/dev/null
+  ODB=$(grep -o "define('DB_NAME', '[^']*'" $VO/config.php | cut -d"'" -f4)
+  OLAST=$(mariadb -N -e "SELECT MAX(number) FROM $ODB.orders"); OFACTS=$(facts); OCONF=$(sha256sum < $VO/config.php)
+  OPICS=$(cd $VO/public/media && find . -type f -exec sha256sum {} + | sort | sha256sum)
+  OPAGE=$(mariadb -N -e "SELECT s.slug FROM $ODB.steps s JOIN $ODB.flows f ON f.id = s.flow_id WHERE s.kind = 'sales' AND f.status = 'live' AND s.deleted_at IS NULL ORDER BY s.id LIMIT 1")
+  check "an older shop, with $(mariadb -N -e "SELECT COUNT(*) FROM $ODB.orders") orders, sells at /$OPAGE" "[ '${OLAST:-0}' -gt 100 ] && [ -n '$OPAGE' ] && [ \"\$(vtcode old.own.test /$OPAGE)\" = 200 ]"
+  VNEW=$(c "$P/api/sites/$SITE_oldvt/phpapp" | jq -r .app.newest)
+  check "the panel knows it runs 0.9.0, that $VNEW is out, and that it has a security problem" "runs '.version == \"0.9.0\" and .newer and .unsafe and .newest != \"0.9.0\"' && c $P/api/doctor | jq -e '.[] | select(.id==\"phpapp-$SITE_oldvt\") | .level == \"bad\"' >/dev/null"
+  # visitors come all the while: to a page, and to Studio's sign-in, which PHP answers
+  touch $VW/open
+  ( while [ -e $VW/open ]; do for u in /$OPAGE /studio/login; do echo "$(vtcode old.own.test $u) $u"; done; sleep 0.05; done ) > $VW/visits &
+  UJ=$(post POST /api/sites/$SITE_oldvt/phpapp/update '{}' | jq -r .job)
+  if job "$UJ"; then ok "updated it to $VNEW"; else bad "update it"; fi
+  sleep 3; rm -f $VW/open; wait $!
+  check "no visitor got an error meanwhile ($(wc -l < $VW/visits) visits)" "[ -s $VW/visits ] && ! grep -v '^200 ' $VW/visits | sort | uniq -c | head -5 | grep ."
+  check "the update said from what to what, with a safety snapshot first" "c $P/api/jobs/$UJ | jq -e '.result.from == \"0.9.0\" and .result.version == \"$VNEW\" and (.result.safetySnapshot | length) > 7' >/dev/null && c $P/api/sites/$SITE_oldvt/backups | jq -e '.backups | map(select(.kind == \"safety\")) | length == 1' >/dev/null"
+  check "it runs $VNEW, its database too" "vtc $VO status | grep -q '^Venturi $VNEW ' && vtc $VO status | grep -q 'Database is up to date' && [ \"\$(mariadb -N -e \"SELECT COUNT(*) FROM $ODB.migrations WHERE name LIKE '006%'\")\" = 1 ]"
+  check "with the same orders, money, buyers, products, pictures and settings" same
+  check "nothing left behind, and every file the site's own" clean
+  check "it still sells, and Studio still answers" "[ \"\$(vtcode old.own.test /$OPAGE)\" = 200 ] && page old.own.test /studio/login | grep -q 'name=\"email\"'"
+  check "the panel says it's up to date" "runs '.version == \"$VNEW\" and (.newer | not) and (.unsafe | not)' && ! c $P/api/doctor | jq -e '.[] | select(.id==\"phpapp-$SITE_oldvt\")' >/dev/null"
+
+  echo "-- new versions of Venturi that don't work"
+  cat > $VW/make.php <<'PHP'
+<?php // the newest release as another version, with one file of it changed
+[, $from, $to, $version, $file, $text] = $argv;
+copy($from, $to);
+$z = new ZipArchive;
+$z->open($to);
+$top = strtok($z->getNameIndex(0), '/');
+$z->addFromString("$top/app/boot.php", preg_replace("/VENTURI_VERSION = '[^']*'/", "VENTURI_VERSION = '$version'", $z->getFromName("$top/app/boot.php")));
+$z->addFromString("$top/$file", $text);
+$z->close();
+PHP
+  mkdir $VW/www; "$VTPHP" -S 127.0.0.1:8899 -t $VW/www >/dev/null 2>&1 & VWEB=$!
+  while IFS='|' read -r v file text what; do
+    "$VTPHP" $VW/make.php /var/cache/own/phpapps/venturi-$VNEW.zip $VW/www/venturi-$v.zip $v "$file" "$text"
+    mine $v http://127.0.0.1:8899/venturi-$v.zip "$(sha256sum < $VW/www/venturi-$v.zip | cut -d' ' -f1)"
+    UJ=$(post POST /api/sites/$SITE_oldvt/phpapp/update '{}' | jq -r .job)
+    if job "$UJ" > $VW/job; then bad "$what: the update was called done"; else ok "$what: the update says so ($(grep -m1 -o 'error: .*' $VW/job | cut -c8-200))"; fi
+    nomine
+    check "and the shop runs $VNEW again, with everything in it" "grep -q 'safety snapshot' <(c $P/api/jobs/$UJ | jq -r .log) && vtc $VO status | grep -q '^Venturi $VNEW ' && vtc $VO status | grep -q 'Database is up to date' && same && clean && [ \"\$(vtcode old.own.test /$OPAGE)\" = 200 ] && page old.own.test /studio/login | grep -q 'name=\"email\"'"
+  done <<'LIST'
+0.99.1|database/migrations/999_broken.sql|ALTER TABLE not_there ADD x INT;|a database change that fails
+0.99.2|public/index.php|<?php throw new Exception("broken on purpose");|pages that fail
+LIST
+  kill $VWEB
+fi
+rm -rf $VW
+
+echo "-- Venturi (code and settings beside the public folder)"
+VT=/srv/own/sites/shop.own.test
 # shellcheck disable=SC2154 # SITE_venturi is set by install(), through eval
 if install venturi shop.own.test; then
   VTPW=$(echo "$RES" | jq -r '.login[] | select(.label=="password") | .value')

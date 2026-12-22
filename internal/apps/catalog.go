@@ -1,17 +1,20 @@
 // Package apps is the app catalogue: popular open-source apps installed with
-// one click. Each app runs in Docker from images pinned to a version (so it
-// only changes when Project OWN is updated), listens only on 127.0.0.1, and
-// is reached through its own site in OpenLiteSpeed, with HTTPS.
+// one click. Each app runs in Docker from images pinned to a version and its
+// digest by the app list (package applist), so it only changes when someone
+// clicks Update; it listens only on 127.0.0.1, and is reached through its own
+// site in the web server, with HTTPS.
 package apps
 
 import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
 
+	"github.com/projectownhq/own/internal/applist"
 	"github.com/projectownhq/own/internal/validate"
 	"github.com/projectownhq/own/riftline"
 )
@@ -24,11 +27,14 @@ type App struct {
 	Category string `json:"category"`
 	// MemoryMB is roughly what the app uses running; MinMemoryMB is the
 	// server memory below which installing it isn't offered.
-	MemoryMB    int    `json:"memoryMb"`
-	MinMemoryMB int    `json:"minMemoryMb"`
-	DiskMB      int    `json:"diskMb"`
-	Version     string `json:"version"`
-	Homepage    string `json:"homepage"`
+	MemoryMB    int `json:"memoryMb"`
+	MinMemoryMB int `json:"minMemoryMb"`
+	DiskMB      int `json:"diskMb"`
+	// Version is the app list's (see at), except for the few apps whose
+	// version is Project OWN's own to decide.
+	Version  string            `json:"version"`
+	images   map[string]string // each image's tag and digest at that version
+	Homepage string            `json:"homepage"`
 	// After says what to do once it's running, in plain words.
 	After string `json:"after"`
 	// Login names generated credentials shown once ("admin user", ...).
@@ -184,7 +190,8 @@ func (a *App) Compose(in Install) ([]byte, error) {
 			return nil, fmt.Errorf("missing or bad secret %q", n)
 		}
 	}
-	t, err := template.New(a.Name).Option("missingkey=error").Funcs(composeFuncs).Parse(a.compose)
+	t, err := template.New(a.Name).Option("missingkey=error").Funcs(composeFuncs).
+		Funcs(template.FuncMap{"image": a.image}).Parse(a.compose)
 	if err != nil {
 		return nil, err
 	}
@@ -202,8 +209,9 @@ var renamed = map[string]string{
 	"game-route-relay": "riftline-relay", // Riftline was called Game Route in Project OWN 0.15.0
 }
 
-// Get returns a catalogue app, by its name now or a name it had before.
-func Get(name string) (*App, error) {
+// entry is a catalogue app without a version, by its name now or a name it
+// had before.
+func entry(name string) (*App, error) {
 	if now, ok := renamed[name]; ok {
 		name = now
 	}
@@ -214,11 +222,109 @@ func Get(name string) (*App, error) {
 	return a, nil
 }
 
+// at is the app at a version of the app list.
+func (a *App) at(b applist.DockerBuild) *App {
+	c := *a
+	c.Version, c.images = b.Version, b.Images
+	return &c
+}
+
+// image is an image of the app at its version, for its compose file.
+func (a *App) image(name string) (string, error) {
+	tag, ok := a.images[name]
+	if !ok {
+		return "", fmt.Errorf("%s has no version of %s pinned", a.Title, name)
+	}
+	return name + ":" + tag, nil
+}
+
+// Get returns a catalogue app at the version it's installed in now.
+func Get(name string) (*App, error) {
+	a, err := entry(name)
+	if err != nil || len(applist.DockerImages(a.Name)) == 0 {
+		return a, err
+	}
+	b, ok := applist.Current().DockerBuild(a.Name)
+	if !ok {
+		return nil, fmt.Errorf("%s has no version pinned", a.Title)
+	}
+	return a.at(b), nil
+}
+
+// Next returns a catalogue app at the version one that's installed in
+// version have updates to, and whether that's a newer one. It's the newest,
+// but for an app that can't skip a major version.
+func Next(name, have string) (*App, bool, error) {
+	a, err := entry(name)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(applist.DockerImages(a.Name)) == 0 {
+		return a, a.Version != have, nil
+	}
+	b, newer := applist.Current().DockerNext(a.Name, have)
+	if b.Version == "" {
+		return nil, false, fmt.Errorf("%s %s has no version it can go to", a.Title, have)
+	}
+	return a.at(b), newer, nil
+}
+
+var imageRe = regexp.MustCompile(`(?m)^\s+image:\s*"?([^\s"@]+):([A-Za-z0-9_][A-Za-z0-9._-]*)(@sha256:[0-9a-f]{64})?"?\s*$`)
+
+// inCompose reads an app's version and images back from the compose file it
+// was given.
+func (a *App) inCompose(compose []byte) applist.DockerBuild {
+	b := applist.DockerBuild{Images: map[string]string{}}
+	want := applist.DockerImages(a.Name)
+	for _, m := range imageRe.FindAllSubmatch(compose, -1) {
+		name, tag := string(m[1]), string(m[2])+string(m[3])
+		if !slices.Contains(want, name) {
+			continue
+		}
+		b.Images[name] = tag
+		if name == want[0] {
+			b.Version, _, _ = strings.Cut(strings.TrimPrefix(string(m[2]), "v"), "-") // v3.4.2, 1.7.7-apache
+		}
+	}
+	return b
+}
+
+// VersionIn is the version of a catalogue app in the compose file it was
+// given: what's there, also after a restore brought an older one back. It's
+// "" for an app whose version isn't the app list's to decide.
+func VersionIn(name string, compose []byte) string {
+	a, err := entry(name)
+	if err != nil {
+		return ""
+	}
+	return a.inCompose(compose).Version
+}
+
+// NextFor is Next for an app with this compose file: at a newer version if
+// there's one it can go to, and else as it is, never at an older one, which
+// couldn't read its data.
+func NextFor(name string, compose []byte) (a *App, newer bool, err error) {
+	if a, err = entry(name); err != nil {
+		return nil, false, err
+	}
+	has := a.inCompose(compose)
+	if has.Version == "" {
+		a, err = Get(name)
+		return a, true, err
+	}
+	if b, newer := applist.Current().DockerNext(a.Name, has.Version); newer {
+		return a.at(b), true, nil
+	}
+	return a.at(has), false, nil
+}
+
 // All returns the catalogue by category, then title.
 func All() []*App {
 	out := make([]*App, 0, len(catalog))
-	for _, a := range catalog {
-		out = append(out, a)
+	for name := range catalog {
+		if a, err := Get(name); err == nil {
+			out = append(out, a)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Category != out[j].Category {
@@ -248,7 +354,7 @@ var catalog = map[string]*App{
 	"roundcube": {
 		Name: "roundcube", Title: "Roundcube webmail", Category: "Email",
 		Purpose:  "Read and send your email in the browser, from any computer. Uses the mailboxes on this server's Email page.",
-		MemoryMB: 50, MinMemoryMB: 768, DiskMB: 1100, Version: "1.7.7", Homepage: "https://roundcube.net",
+		MemoryMB: 50, MinMemoryMB: 768, DiskMB: 1100, Homepage: "https://roundcube.net",
 		After:   "Give the site a free certificate. Then open it and sign in with a mailbox's full address (such as you@example.com) and its password.",
 		Needs:   []string{"mail"},
 		Single:  true,
@@ -258,7 +364,7 @@ var catalog = map[string]*App{
 		// on a private network, so it skips checking the certificate's name.
 		compose: `services:
   roundcube:
-    image: docker.io/roundcube/roundcubemail:1.7.7-apache
+    image: {{image "docker.io/roundcube/roundcubemail"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:80"]
     volumes: ["{{.Data}}/db:/var/roundcube/db"]
@@ -296,7 +402,7 @@ configs:
 	"minecraft-java": {
 		Name: "minecraft-java", Title: "Minecraft: Java Edition", Category: "Games",
 		Purpose:  "A Minecraft server for you and your friends on PCs and Macs. Paper (fast, with plugins), plain Vanilla or Fabric (mods).",
-		MemoryMB: 1200, MinMemoryMB: 2048, DiskMB: 1500, Version: "2026.11.1", Homepage: "https://docker-minecraft-server.readthedocs.io",
+		MemoryMB: 1200, MinMemoryMB: 2048, DiskMB: 1500, Homepage: "https://docker-minecraft-server.readthedocs.io",
 		Backup:  BackupSpec{Before: []string{"save-off", "save-all flush"}, After: []string{"save-on"}, Note: "It keeps running: saving pauses for the moment of the backup, so nobody is disconnected."},
 		After:   "Add yourself to the players allowed in, from the server's Console: whitelist add YourName, and op YourName to manage it. Then connect in Minecraft with this server's address.",
 		secrets: []string{"rcon_password"},
@@ -310,7 +416,7 @@ configs:
 			}},
 		compose: `services:
   mc:
-    image: docker.io/itzg/minecraft-server:2026.11.1-java25
+    image: {{image "docker.io/itzg/minecraft-server"}}
     restart: unless-stopped
     ports: ["{{.Port}}:25565/tcp"]
     volumes: ["{{.Data}}/data:/data"]
@@ -337,14 +443,14 @@ configs:
 	"minecraft-bedrock": {
 		Name: "minecraft-bedrock", Title: "Minecraft: Bedrock Edition", Category: "Games",
 		Purpose:  "A Minecraft server for phones, tablets, Windows, Xbox, PlayStation and Switch. Light enough for a small server.",
-		MemoryMB: 350, MinMemoryMB: 1024, DiskMB: 400, Version: "2026.11.1", Homepage: "https://github.com/itzg/docker-minecraft-bedrock-server",
+		MemoryMB: 350, MinMemoryMB: 1024, DiskMB: 400, Homepage: "https://github.com/itzg/docker-minecraft-bedrock-server",
 		Backup: BackupSpec{Note: "It stops for the moment of the backup, so players are disconnected briefly."},
 		After:  "Add yourself to the players allowed in, from the server's Console: allowlist add YourGamertag. Then in Minecraft, under Servers, add this server's address and port.",
 		Game: &Game{Port: 19132, Protocol: "udp", EULA: "https://www.minecraft.net/en-us/eula", Service: "bedrock", Console: []string{"send-command"},
 			Options: []Option{mcMode, mcDifficulty, mcPlayers, mcName, mcAllow}},
 		compose: `services:
   bedrock:
-    image: docker.io/itzg/minecraft-bedrock-server:2026.11.1
+    image: {{image "docker.io/itzg/minecraft-bedrock-server"}}
     restart: unless-stopped
     ports: ["{{.Port}}:19132/udp"]
     volumes: ["{{.Data}}/data:/data"]
@@ -375,11 +481,11 @@ configs:
 	"uptime-kuma": {
 		Name: "uptime-kuma", Title: "Uptime Kuma", Category: "Tools",
 		Purpose:  "Watches your websites and services and tells you when one goes down, by email, Telegram, Discord and more.",
-		MemoryMB: 130, MinMemoryMB: 768, DiskMB: 2600, Version: "2.5.12", Homepage: "https://uptime.kuma.pet",
+		MemoryMB: 130, MinMemoryMB: 768, DiskMB: 2600, Homepage: "https://uptime.kuma.pet",
 		After: "Open it and create your admin account on the first page.",
 		compose: `services:
   uptime-kuma:
-    image: docker.io/louislam/uptime-kuma:2.5.12
+    image: {{image "docker.io/louislam/uptime-kuma"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:3001"]
     volumes: ["{{.Data}}/data:/app/data"]
@@ -392,13 +498,13 @@ configs:
 	"vaultwarden": {
 		Name: "vaultwarden", Title: "Vaultwarden", Category: "Security",
 		Purpose:  "A password manager for you and your family or team. Works with the Bitwarden apps and browser extensions.",
-		MemoryMB: 20, MinMemoryMB: 512, DiskMB: 450, Version: "1.37.5", Homepage: "https://github.com/dani-garcia/vaultwarden",
+		MemoryMB: 20, MinMemoryMB: 512, DiskMB: 450, Homepage: "https://github.com/dani-garcia/vaultwarden",
 		After:   "Give the site a free certificate first (it needs HTTPS). Then open it and create your account. When everyone has an account, turn sign-ups off with the admin page, using the admin token below.",
 		Login:   []string{"admin token"},
 		secrets: []string{"admin_token"},
 		compose: `services:
   vaultwarden:
-    image: docker.io/vaultwarden/server:1.37.5
+    image: {{image "docker.io/vaultwarden/server"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:80"]
     volumes: ["{{.Data}}/data:/data"]
@@ -411,14 +517,14 @@ configs:
 	"code-server": {
 		Name: "code-server", Title: "VS Code in the browser (code-server)", Category: "Development",
 		Purpose:  "Visual Studio Code running on this server, in any browser: code from a laptop, a tablet or a borrowed computer.",
-		MemoryMB: 150, MinMemoryMB: 1024, DiskMB: 1600, Version: "4.146.0", Homepage: "https://github.com/coder/code-server",
+		MemoryMB: 150, MinMemoryMB: 1024, DiskMB: 1600, Homepage: "https://github.com/coder/code-server",
 		After:   "Open it and sign in with the password below. Your files live in the app's folder on this server.",
 		Login:   []string{"password"},
 		secrets: []string{"password"},
 		Folders: map[string]int{"home": 1000},
 		compose: `services:
   code-server:
-    image: docker.io/codercom/code-server:4.146.0
+    image: {{image "docker.io/codercom/code-server"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:8080"]
     volumes: ["{{.Data}}/home:/home/coder"]
@@ -430,12 +536,12 @@ configs:
 	"jellyfin": {
 		Name: "jellyfin", Title: "Jellyfin", Category: "Media",
 		Purpose:  "Your own Netflix: stream your films, series and music to TVs, phones and browsers.",
-		MemoryMB: 200, MinMemoryMB: 1536, DiskMB: 2500, Version: "12.4", Homepage: "https://jellyfin.org",
+		MemoryMB: 200, MinMemoryMB: 1536, DiskMB: 2500, Homepage: "https://jellyfin.org",
 		Backup: BackupSpec{Exclude: []string{"cache", "media"}, Note: "The media folder (your films, shows and music) is left out: keep those somewhere else too. Settings, users and watch history are backed up."},
 		After:  "Open it and follow its setup. Put your media in the app's media folder (upload it over SFTP or copy it on the server), then add that folder in Jellyfin as /media.",
 		compose: `services:
   jellyfin:
-    image: docker.io/jellyfin/jellyfin:12.4
+    image: {{image "docker.io/jellyfin/jellyfin"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:8096"]
     volumes:
@@ -449,12 +555,12 @@ configs:
 	"n8n": {
 		Name: "n8n", Title: "n8n", Category: "Tools",
 		Purpose:  "Automate work between your apps, like Zapier: hundreds of integrations, on your own server.",
-		MemoryMB: 800, MinMemoryMB: 2048, DiskMB: 2200, Version: "3.4.1", Homepage: "https://n8n.io",
+		MemoryMB: 800, MinMemoryMB: 2048, DiskMB: 2200, Homepage: "https://n8n.io",
 		After:   "Open it and create the owner account.",
 		Folders: map[string]int{"data": 1000},
 		compose: `services:
   n8n:
-    image: docker.io/n8nio/n8n:3.4.1
+    image: {{image "docker.io/n8nio/n8n"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:5678"]
     volumes: ["{{.Data}}/data:/home/node/.n8n"]
@@ -470,11 +576,11 @@ configs:
 	"forgejo": {
 		Name: "forgejo", Title: "Forgejo", Category: "Development",
 		Purpose:  "Your own GitHub: Git repositories, issues, pull requests and CI for you or your team.",
-		MemoryMB: 120, MinMemoryMB: 1024, DiskMB: 350, Version: "17.0.2", Homepage: "https://forgejo.org",
+		MemoryMB: 120, MinMemoryMB: 1024, DiskMB: 350, Homepage: "https://forgejo.org",
 		After: "Open it and finish the installation page (the database is already chosen). The first account you register becomes the administrator. Push and pull over HTTPS.",
 		compose: `services:
   forgejo:
-    image: codeberg.org/forgejo/forgejo:17.0.2
+    image: {{image "codeberg.org/forgejo/forgejo"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:3000"]
     volumes: ["{{.Data}}/data:/data"]
@@ -490,13 +596,13 @@ configs:
 	"nextcloud": {
 		Name: "nextcloud", Title: "Nextcloud", Category: "Files and office",
 		Purpose:  "Files, photos, calendar and contacts in sync across your devices, like Google Drive. Add OnlyOffice to edit documents in it.",
-		MemoryMB: 400, MinMemoryMB: 1536, DiskMB: 2700, Version: "35.0.3", Homepage: "https://nextcloud.com",
+		MemoryMB: 400, MinMemoryMB: 1536, DiskMB: 2700, Homepage: "https://nextcloud.com",
 		After:   "Give the site a free certificate, then sign in with the admin account below. Install the Nextcloud apps for your phone and computer to sync.",
 		Login:   []string{"admin user", "admin password"},
 		secrets: []string{"admin_password", "db_password", "db_root_password"},
 		compose: `services:
   nextcloud:
-    image: docker.io/library/nextcloud:35.0.3-apache
+    image: {{image "docker.io/library/nextcloud"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:80"]
     depends_on: [db]
@@ -527,14 +633,14 @@ configs:
 	"onlyoffice": {
 		Name: "onlyoffice", Title: "OnlyOffice Docs", Category: "Files and office",
 		Purpose:  "Edit Word, Excel and PowerPoint files in the browser, together. Connects to Nextcloud and other file apps.",
-		MemoryMB: 600, MinMemoryMB: 2048, DiskMB: 3200, Version: "10.0.0", Homepage: "https://www.onlyoffice.com",
+		MemoryMB: 600, MinMemoryMB: 2048, DiskMB: 3200, Homepage: "https://www.onlyoffice.com",
 		Backup:  BackupSpec{Exclude: []string{"logs"}},
 		After:   "Give the site a free certificate. Then in Nextcloud, install the ONLYOFFICE app and enter this site's address and the secret key below.",
 		Login:   []string{"secret key"},
 		secrets: []string{"jwt_secret"},
 		compose: `services:
   onlyoffice:
-    image: docker.io/onlyoffice/documentserver:10.0.0
+    image: {{image "docker.io/onlyoffice/documentserver"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:80"]
     volumes:
@@ -548,14 +654,14 @@ configs:
 	"paperless-ngx": {
 		Name: "paperless-ngx", Title: "Paperless-ngx", Category: "Files and office",
 		Purpose:  "Scan your paper documents once, then find any of them in seconds: letters, receipts, contracts.",
-		MemoryMB: 650, MinMemoryMB: 2048, DiskMB: 3800, Version: "3.5.1", Homepage: "https://docs.paperless-ngx.com",
+		MemoryMB: 650, MinMemoryMB: 2048, DiskMB: 3800, Homepage: "https://docs.paperless-ngx.com",
 		Backup:  BackupSpec{Exclude: []string{"consume"}, Note: "The consume folder (files waiting to be read in) is left out."},
 		After:   "Give the site a free certificate, then sign in with the admin account below.",
 		Login:   []string{"admin user", "admin password"},
 		secrets: []string{"admin_password", "secret_key"},
 		compose: `services:
   paperless:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
+    image: {{image "ghcr.io/paperless-ngx/paperless-ngx"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:8000"]
     depends_on: [broker]
@@ -578,13 +684,13 @@ configs:
 	"immich": {
 		Name: "immich", Title: "Immich", Category: "Media",
 		Purpose:  "Your own Google Photos: back up the photos and videos from your phone, with faces, places and search.",
-		MemoryMB: 2500, MinMemoryMB: 4096, DiskMB: 4800, Version: "3.4.2", Homepage: "https://immich.app",
+		MemoryMB: 2500, MinMemoryMB: 4096, DiskMB: 4800, Homepage: "https://immich.app",
 		Backup:  BackupSpec{Exclude: []string{"model-cache", "library/thumbs", "library/encoded-video"}, Note: "Thumbnails, converted videos and the face-recognition models are left out: Immich makes them again."},
 		After:   "Give the site a free certificate. Then open it: the first account you create is the administrator. Install the Immich app on your phone and enter this site's address.",
 		secrets: []string{"db_password"},
 		compose: `services:
   immich-server:
-    image: ghcr.io/immich-app/immich-server:v3.4.2
+    image: {{image "ghcr.io/immich-app/immich-server"}}
     restart: unless-stopped
     ports: ["127.0.0.1:{{.Port}}:2283"]
     depends_on: [redis, database]
@@ -599,7 +705,7 @@ configs:
       REDIS_HOSTNAME: redis
       TZ: "{{.TZ}}"
   immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.2
+    image: {{image "ghcr.io/immich-app/immich-machine-learning"}}
     restart: unless-stopped
     volumes: ["{{.Data}}/model-cache:/cache"]
     environment:

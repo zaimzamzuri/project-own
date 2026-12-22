@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -188,6 +189,25 @@ func aptGet(ctx context.Context, timeout time.Duration, log *logBuf, args ...str
 		}
 		time.Sleep(10 * time.Second)
 	}
+}
+
+// aptTool installs a small package something else needs, such as bzip2,
+// waiting for automatic updates to finish and refreshing the package lists if
+// they're too old to have it.
+func aptTool(ctx context.Context, name string, log *logBuf) error {
+	log.Printf("Installing %s", name)
+	args := []string{"install", "-y", "-q", "--no-install-recommends", name}
+	r, err := aptGet(ctx, 10*time.Minute, log, args...)
+	if err == nil {
+		return nil
+	}
+	if err := aptUpdate(ctx, log); err != nil {
+		return errors.New("the package lists couldn't be refreshed")
+	}
+	if r, err = aptGet(ctx, 10*time.Minute, log, args...); err != nil {
+		return errors.New(sysx.Tail(r.Output, 3))
+	}
+	return nil
 }
 
 func aptUpdate(ctx context.Context, log *logBuf) error {

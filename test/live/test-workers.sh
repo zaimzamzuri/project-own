@@ -1,8 +1,9 @@
 #!/bin/bash
 # Runtime versions per site, and workers (apps with no website, such as
 # Discord bots): a Bun worker that runs and keeps running with no site in
-# the web server; a Node.js 22 site that answers with its version, then
-# switches to Node.js 24; a Python 3.13 site. Each runtime is an official
+# the web server; a site on an older Node.js 22, updated to the newest from
+# Packages, back on it by itself after one that doesn't run it, then
+# switched to Node.js 24; a Python 3.13 site. Each runtime is an official
 # build, downloaded once, checked, and only root can change it. Run after
 # e2e.sh. Internet access.
 set -u
@@ -75,13 +76,41 @@ pkill -f 'bun bot.ts'; sleep 6
 check "it comes back if it stops" "pgrep -f 'bun bot.ts' >/dev/null"
 check "Doctor doesn't ask for its DNS or a certificate" "! c $P/api/doctor | jq -r '.[].title' | grep -qi pingbot"
 
-echo "-- Node.js 22, then 24"
+echo "-- Node.js 22, updated, then 24"
+# the server owner's own app list, which goes over the published one: Node.js 22 from here
+mine(){ # VERSION URL SHA256 FORMAT
+  jq -n --arg v "$1" --arg u "$2" --arg s "$3" --arg f "$4" --arg a "$(dpkg --print-architecture)" \
+    '{runtimes: [{runtime: "node", line: "22", version: $v, arch: $a, url: $u, sha256: $s, format: $f, strip: 1, bin: "bin"}]}' > /etc/own/app-list.json; }
+nomine(){ rm -f /etc/own/app-list.json; }
+here(){ c "$P/api/runtimes/here" | jq -r ".runtimes[] | select(.runtime==\"node\" and .line==\"22\") | $1"; }
+rm -rf /opt/own/runtimes/node-22
+case "$(dpkg --print-architecture)" in
+  amd64) mine 22.20.0 https://nodejs.org/dist/v22.20.0/node-v22.20.0-linux-x64.tar.xz 00bbd05e306ea68b6e13e17360d0e2f680b493ef95f2fea1c4296ff7437530bc tar.xz ;;
+  *) mine 22.20.0 https://nodejs.org/dist/v22.20.0/node-v22.20.0-linux-arm64.tar.xz 06907b9c088ce62305bc1530e5c1ae1510245114645768f7750c349c5b6fe667 tar.xz ;;
+esac
 R=$(post POST /api/sites '{"domain":"nodever.own.test","kind":"node","runtime":"node@22","start":"node server.js"}')
 NODE=$(echo "$R" | jq -r .siteId)
 if job "$(echo "$R" | jq -r .job)"; then ok "made a Node.js 22 site"; else bad "make the Node.js site"; fi
 put_code nodever.own.test server.js 'require("http").createServer((q, s) => s.end("node " + process.version)).listen(process.env.PORT, "127.0.0.1")'
 run_job POST /api/sites/$NODE/app/restart '{}'; wait_site nodever.own.test '^node v22\.'
-check "it answers on Node.js 22 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v22\.'"
+check "it answers on an older Node.js 22 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v22\.20\.0'"
+nomine
+NEW=$(here .newer)
+check "Packages says $NEW is out, for the site that runs on it" "[ -n '$NEW' ] && [ \"\$(here '.sites | join(\" \")')\" = nodever.own.test ]"
+if job "$(post POST /api/runtimes/update '{"runtime":"node","line":"22"}' | jq -r .job)"; then ok "updated Node.js 22"; else bad "update Node.js 22"; fi
+wait_site nodever.own.test "^node v$NEW\$"
+check "the site runs on $NEW now ($(site nodever.own.test)), and there's nothing newer" "[ \"\$(site nodever.own.test)\" = 'node v$NEW' ] && [ \"\$(here .version)\" = '$NEW' ] && [ \"\$(here '.newer // \"\"')\" = '' ]"
+# one that says its version but can't run an app
+W=/tmp/own-node22; rm -rf $W; mkdir -p $W/node/bin
+printf '#!/bin/sh\n[ "$1" = --version ] && echo v22.99.0 && exit 0\necho "broken on purpose" >&2; exit 1\n' > $W/node/bin/node; chmod 755 $W/node/bin/node
+tar -czf $W/node.tar.gz -C $W node
+PHPCLI=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
+"$PHPCLI" -S 127.0.0.1:8899 -t $W >/dev/null 2>&1 & WEB=$!; sleep 1
+mine 22.99.0 http://127.0.0.1:8899/node.tar.gz "$(sha256sum < $W/node.tar.gz | cut -d' ' -f1)" tar.gz
+if job "$(post POST /api/runtimes/update '{"runtime":"node","line":"22"}' | jq -r .job)"; then bad "an update to a Node.js that doesn't run the site was called done"; else ok "one that doesn't run the site is reported"; fi
+kill $WEB; nomine; rm -rf $W
+wait_site nodever.own.test "^node v$NEW\$"
+check "and the site is back on $NEW ($(site nodever.own.test))" "[ \"\$(site nodever.own.test)\" = 'node v$NEW' ] && [ \"\$(here .version)\" = '$NEW' ] && [ ! -e /opt/own/runtimes/node-22.old ] && [ ! -e /opt/own/runtimes/node-22.new ]"
 run_job PUT /api/sites/$NODE/app '{"start":"node server.js","runtime":"node@24"}'; wait_site nodever.own.test '^node v24\.'
 check "switched to Node.js 24 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v24\.'"
 

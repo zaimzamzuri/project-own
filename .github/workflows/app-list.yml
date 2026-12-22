@@ -1,0 +1,216 @@
+name: App list
+
+# The newest versions of other people's software (one-click PHP apps, Docker
+# apps, languages) for every server, between Project OWN's own releases:
+#
+#   look     asks each app's makers for their newest version. One that has
+#            waited two days since it was first seen goes to the tests.
+#   test     installs each on a fresh Debian 13 with the latest Project OWN, and
+#            updates it from the version before (test/live/test-applist.sh).
+#            These machines get no secrets.
+#   publish  puts what passed into the list, signs it and replaces it on the
+#            "app-list" release. Servers check the signature, and take only
+#            newer lists (internal/applist).
+#
+# What fails is tried twice more, then left out until the next Project OWN,
+# with an issue here saying so: servers keep the version before it. The
+# "app-list" release is a prerelease and never "latest", so the installer and
+# servers' own updates don't see it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      now:
+        description: Apps that don't wait two days this time (such as "n8n node@22"; "all" for every app)
+        default: ''
+      source:
+        description: Test with Project OWN built from this branch, not the latest release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-list
+  cancel-in-progress: false
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.look.outputs.matrix }}
+      count: ${{ steps.look.outputs.count }}
+      own: ${{ steps.own.outputs.own }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The published list, and what the last run remembered
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # none yet is fine (it starts from the list built in); a failure isn't
+          if gh release view app-list --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release download app-list --repo "$GITHUB_REPOSITORY" -p app-list.txt -p app-list-state.json
+          fi
+      - name: The Project OWN to test with
+        id: own
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          if [ "$SOURCE" = true ]; then
+            echo "own=$(sed -n 's/^## \(v[0-9.]*\).*/\1/p' CHANGELOG.md | head -1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "own=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Look for new versions
+        id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OWN: ${{ steps.own.outputs.own }}
+          NOW: ${{ inputs.now }}
+        run: go run ./tools/applist look -own "$OWN" -now "$NOW"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: look
+          path: |
+            out
+            app-list*
+
+  test:
+    needs: look
+    if: needs.look.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.look.outputs.matrix) }}
+    name: ${{ matrix.name }} ${{ matrix.to }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      C: test/live/container.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.source
+        with:
+          go-version-file: go.mod
+      - name: Build Project OWN
+        if: inputs.source
+        run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/own-built ./cmd/own
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: look
+          path: look
+      - name: Boot a fresh Debian 13
+        run: |
+          mkdir -p /tmp/own-src
+          cp -r install test look/out/tests /tmp/own-src/
+          [ ! -x /tmp/own-built ] || cp /tmp/own-built /tmp/own-src/own
+          sudo bash $C up trixie /tmp/own-src
+      - name: Install Project OWN
+        env:
+          OWN: ${{ needs.look.outputs.own }}
+        run: |
+          if [ -x /tmp/own-built ]; then
+            sudo bash $C run bash /root/own-src/install/install.sh --binary=/root/own-src/own
+          else
+            sudo bash $C run bash /root/own-src/install/install.sh --version="$OWN"
+          fi
+      - name: Install it, and update to it
+        env:
+          ID: ${{ matrix.id }}
+          KEY: ${{ matrix.key }}
+        run: |
+          mkdir -p results
+          sudo bash $C run bash /root/own-src/test/live/test-applist.sh "$KEY" "/root/own-src/tests/$ID.json" 2>&1 | tee /tmp/test.log
+          line=$(grep -E '^== [0-9]+ passed, [0-9]+ failed' /tmp/test.log | tail -1)
+          ok=false; [ "$(echo "$line" | awk '{print $4}')" = 0 ] && ok=true
+          why=$(grep -E '^FAIL|^     error' /tmp/test.log | head -12)
+          jq -n --arg id "$ID" --argjson ok "$ok" --arg why "${why:-the test did not finish}" '{id: $id, ok: $ok, why: $why}' > "results/$ID.json"
+          cat "results/$ID.json"
+          [ "$ok" = true ]
+      - name: Server logs on failure
+        if: failure()
+        run: sudo bash $C run journalctl -u own-panel -u own-helper --no-pager -n 200 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.id }}
+          path: results
+          if-no-files-found: ignore
+
+  publish:
+    needs: [look, test]
+    if: ${{ !cancelled() && needs.look.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: look
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: results
+          merge-multiple: true
+      - name: What passed
+        id: record
+        env:
+          OWN: ${{ needs.look.outputs.own }}
+        run: |
+          mkdir -p results
+          go run ./tools/applist record -own "$OWN"
+          cat out/notes.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign the list
+        if: steps.record.outputs.changed == 'true'
+        env:
+          APP_LIST_SIGNING_KEY: ${{ secrets.APP_LIST_SIGNING_KEY }}
+        run: go run ./tools/applist seal
+      - name: Publish
+        if: steps.record.outputs.changed == 'true' || steps.record.outputs.state == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The versions of WordPress, n8n, Node.js and everything else Project OWN installs that other people make. Each was installed on a fresh server before it was listed here. Servers fetch this list, check its signature and use it by themselves; there's nothing to download by hand."
+            echo
+            cat out/notes.md
+            echo "Made by [.github/workflows/app-list.yml](https://github.com/$GITHUB_REPOSITORY/blob/main/.github/workflows/app-list.yml), which looks for new versions four times a day. The first line of \`app-list.txt\` is an Ed25519 signature of everything after it, by the key in [internal/applist/key.pem](https://github.com/$GITHUB_REPOSITORY/blob/main/internal/applist/key.pem)."
+          } > notes.md
+          if ! gh release view app-list > /dev/null 2>&1; then
+            gh release create app-list --prerelease --latest=false --target "$GITHUB_SHA" --title "App list" --notes-file notes.md
+          fi
+          files=(out/app-list-state.json)
+          [ ! -f out/app-list.txt ] || files=(out/app-list.txt "${files[@]}")
+          gh release upload app-list "${files[@]}" --clobber
+          gh release edit app-list --prerelease --latest=false --notes-file notes.md > /dev/null
+          # the installer and servers' updates read the latest release: it must still be a real one
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          case "$latest" in
+            v*) echo "The latest release is still $latest." ;;
+            *) echo "::error::The latest release is now $latest, which servers would read as a Project OWN release."; exit 1 ;;
+          esac
+      - name: Say what needs someone to look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -c '.[]' out/issues.json | while read -r i; do
+            title=$(echo "$i" | jq -r .title)
+            [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json title --jq '.[].title' | grep -Fx "$title")" ] || continue
+            { echo "$i" | jq -r .body; echo; echo "The run that says so: $RUN"; } | gh issue create --title "$title" --body-file -
+          done

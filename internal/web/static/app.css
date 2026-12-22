@@ -7,7 +7,7 @@
 :root {
   --paper: #f2efe7; --paper-2: #e9e5da; --card: #fbfaf6; --ink: #16150f; --ink-2: #3a382f; --muted: #6a665a;
   --rule: #ddd7c9; --rule-2: #c9c1ae; --signal: #e2492f; --signal-ink: #b5341c; --signal-soft: #f7dcd3;
-  --good: #2c7a4b; --good-soft: #dcecdf; --warn: #8a5a00; --warn-soft: #f6e7c4; --bad: #b42318; --bad-soft: #f8dcd8;
+  --good: #287347; --good-soft: #dcecdf; --warn: #8a5a00; --warn-soft: #f6e7c4; --bad: #b42318; --bad-soft: #f8dcd8;
   --code: #16150f; --code-ink: #ece8dd; --code-dim: #8d887a;
   --radius: 14px; --shadow: 0 1px 0 rgba(22,21,15,.04), 0 10px 30px -18px rgba(22,21,15,.35);
   --sans: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

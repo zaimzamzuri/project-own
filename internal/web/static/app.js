@@ -163,6 +163,7 @@ const here = () => { const w = state.me || state.status || {}; return !w.desktop
 const localOnly = (domain) => /(^|\.)localhost$/.test(domain || '');
 const fmtMB = (mb) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 const fmtDate = (s) => s ? new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const fmtDay = (s) => s ? new Date(s).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '';
 const ago = (s) => {
   if (!s) return 'never';
   const min = Math.round((Date.now() - new Date(s).getTime()) / 60000);
@@ -569,14 +570,15 @@ async function dashboard() {
   const admin = state.me.role === 'owner' || state.me.role === 'admin';
   const [sys, sites, checks] = await Promise.all([api('GET', '/api/system'), api('GET', '/api/sites'),
     admin ? api('GET', '/api/doctor').catch(() => []) : Promise.resolve([])]);
-  const problems = checks.filter((c) => c.level !== 'ok');
+  const problems = checks.filter((c) => c.level === 'bad' || c.level === 'warn'), notes = checks.filter((c) => c.level === 'info');
   const memUsed = sys.memTotalMb - sys.memAvailMb, diskUsed = sys.diskTotalMb - sys.diskFreeMb;
   const pct = (a, b) => b > 0 ? Math.round(100 * a / b) : 0;
   const attention = h('div', { class: 'card' }, h('div', { class: 'spread' }, h('h2', { style: 'margin:0' }, 'Needs attention'),
     problems.length ? h('a', { class: 'small', href: '#/doctor' }, 'Open Doctor') : null),
   problems.length === 0 ? h('p', { style: 'margin:.7rem 0 0' }, h('span', { class: 'badge good' }, 'All good'), ' Nothing needs your attention right now.')
     : problems.slice(0, 6).map((c) => h('div', { class: `notice ${c.level}` }, h('strong', {}, c.title), c.fix ? h('div', { class: 'small' }, c.fix) : null)),
-  problems.length > 6 ? h('a', { href: '#/doctor' }, `See all ${problems.length}`) : null);
+  problems.length > 6 ? h('a', { href: '#/doctor' }, `See all ${problems.length}`) : null,
+  notes.map((c) => h('p', { class: 'small muted', style: 'margin:.7rem 0 0' }, c.title, '. ', h('a', { href: '#/doctor' }, 'More'))));
   const tile = (label, big, unit, sub, extra, href) => h(href ? 'a' : 'div', { class: 'tile', href: href || null },
     h('div', { class: 'label' }, label), h('div', { class: 'big' }, big, unit ? h('small', {}, unit) : null), sub ? h('div', { class: 'sub' }, sub) : null, extra);
   const health = !admin ? null : problems.length === 0 ? tile('Health', 'Good', '', 'Doctor found nothing to fix', null, '#/doctor')
@@ -640,6 +642,12 @@ function updateCard() {
       } }, `Update to ${u.latest.tag}`) : h('p', { class: 'small muted' }, 'The owner can install it.'));
     } else if (u.latest) {
       parts.push(h('p', { class: 'small' }, h('span', { class: 'badge good' }, 'Up to date'), ` Checked ${ago(u.checkedAt)}.`));
+    }
+    const l = u.appList;
+    if (l) {
+      parts.push(h('p', { class: 'small muted' }, `Versions of apps and languages: as of ${fmtDay(l.made)}${l.from === 'own' ? ', with your own over them (/etc/own/app-list.json)' : ''}.`));
+      if (l.error) parts.push(h('div', { class: 'notice warn small' }, h('strong', {}, 'The newest list of versions couldn\'t be had. '), l.error));
+      (l.problems || []).forEach((p) => parts.push(h('div', { class: 'notice warn small' }, h('strong', {}, 'In your own /etc/own/app-list.json: '), p)));
     }
     parts.push(h('div', { class: 'row' },
       h('button', { onclick: async () => { err.show(null); try { draw(await api('POST', '/api/update/check', {})); } catch (e) { err.show(e); } } }, 'Check for updates'),
@@ -1003,7 +1011,7 @@ async function siteView(id) {
     if (!bk.backups.length) parts.push(h('div', { class: 'empty' }, 'No backups yet.'));
     else parts.push(h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Kind'), h('th', {}, ''))),
       h('tbody', {}, bk.backups.slice(0, 30).map((b) => h('tr', {}, h('td', {}, fmtDate(b.time)),
-        h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'before a restore' : b.kind)),
+        h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'safety copy' : b.kind)),
         h('td', {}, manage ? h('button', { class: 'link', onclick: () => restoreDialog(site, b) }, 'Restore') : null))))));
     if (manage) parts.push(planEditor(site, bk.plan, err));
     bkBody.replaceChildren(...parts);
@@ -1067,28 +1075,42 @@ function aiCard() {
     block(url));
 }
 
-// The one-click PHP apps that don't replace their own files: what to know, and
-// where the steps are. The others update from their own admin pages.
+// The one-click PHP apps that don't replace their own files and aren't updated
+// from here either: where the steps are. The others update from their own
+// admin pages.
 const PHP_APP_BY_HAND = {
-  MediaWiki: ['', 'https://www.mediawiki.org/wiki/Manual:Upgrading'],
-  Drupal: ['', 'https://www.drupal.org/docs/updating-drupal'],
-  Venturi: ['Versions before 0.11.3 have a security problem: someone could open another buyer\'s order. Update those now.', 'https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi'],
+  MediaWiki: 'https://www.mediawiki.org/wiki/Manual:Upgrading',
+  Drupal: 'https://www.drupal.org/docs/updating-drupal',
 };
 
-// phpAppCard offers the one-click PHP apps on a PHP site, or says which one
-// it runs.
+// phpAppCard says which app a PHP site runs, and updates one that doesn't do
+// that itself; on a site with none, it offers the one-click PHP apps.
 function phpAppCard(site, err) {
-  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, site.phpApp ? 'Its app' : 'Install an app'));
-  if (site.phpApp) {
-    const title = site.phpApp.split(' ')[0];
-    const byHand = PHP_APP_BY_HAND[title];
-    card.append(h('p', {}, `${site.domain} was installed with ${site.phpApp}. ${byHand
-      ? `${title} doesn't update itself: a new version replaces its files.` : 'Update it from its own admin pages.'}`));
-    if (byHand) {
-      card.append(h('p', {}, byHand[0], byHand[0] ? ' ' : '', h('a', { href: byHand[1], target: '_blank', rel: 'noopener noreferrer' }, `How to update ${title}`)));
-    }
-    return card;
-  }
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, site.phpApp ? 'Its app' : 'Install an app'), h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Loading...'));
+  const title = h('h2', { style: 'margin-top:0' }, 'Its app');
+  const other = () => {
+    if (!site.phpApp) { card.replaceWith(phpInstallCard(site, err)); return; }
+    const name = site.phpApp.split(' ')[0], byHand = PHP_APP_BY_HAND[name];
+    card.replaceChildren(title, h('p', {}, `${site.domain} was installed with ${site.phpApp}. `, byHand
+      ? [`${name} doesn't update itself: a new version replaces its files. `, h('a', { href: byHand, target: '_blank', rel: 'noopener noreferrer' }, `How to update ${name}`)] : 'Update it from its own admin pages.'));
+  };
+  api('GET', `/api/sites/${site.id}/phpapp`).then(({ app: a }) => {
+    if (!a) { other(); return; }
+    const update = async () => {
+      if (!(await confirmBox(`Update ${a.title} to ${a.newest}?`, `${site.domain} stays open. A safety snapshot of its files and database is taken first, then the new files go in and its pages are published again. If ${a.title} doesn't work afterwards, the files from before come back by themselves.`, 'Update'))) return;
+      try { const r = await api('POST', `/api/sites/${site.id}/phpapp/update`, {}); await runJob(r.job, `Updating ${a.title}`); render(); } catch (e) { err.show(e); }
+    };
+    card.replaceChildren(h('div', { class: 'spread' }, title, a.newer ? null : h('span', { class: 'badge good' }, 'Up to date')),
+      h('p', {}, `${site.domain} runs ${a.title} ${a.version}. ${a.newer ? `Version ${a.newest} is out.` : 'New versions show up here, and in Doctor.'}`),
+      a.unsafe ? h('div', { class: 'notice bad' }, h('strong', {}, `Version ${a.version} has a known security problem. `), 'Newer ones fixed it: update now.') : null,
+      a.newer && a.why ? h('div', { class: 'notice warn' }, `${a.why}.`) : null,
+      a.newer ? h('button', { class: 'primary', disabled: !!a.why, onclick: update }, `Update to ${a.newest}`) : null);
+  }).catch(other);
+  return card;
+}
+
+function phpInstallCard(site, err) {
+  const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Install an app'));
   const body = h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Loading...');
   card.append(h('p', { class: 'small muted' }, 'Popular PHP software, installed into this site in one click: the official release, checked, with a database and an admin account made for you. The site\'s folder must be empty.'), body);
   api('GET', '/api/phpapps').then((d) => {
@@ -1279,7 +1301,7 @@ function restoreDialog(site, b) {
           const r = await api('POST', `/api/sites/${site.id}/restore`, { snapshot: b.id, what });
           close();
           const res = await runJob(r.job, `Restoring ${site.domain}`);
-          if (res && res.safetySnapshot) toast('Restored. To undo, restore the newest "before a restore" backup.');
+          if (res && res.safetySnapshot) toast('Restored. To undo, restore the newest "safety copy".');
           render();
         } catch (e) { err.show(e); }
       } }, 'Restore'))]);
@@ -1365,6 +1387,26 @@ function webServerCard(pk) {
       } }, `Switch to ${w.title}`) : h('p', { class: 'small muted' }, 'Only an owner can switch.'))))));
 }
 
+// languagesCard: the versions of Node.js, Python and the like that sites'
+// apps run on here, and their updates. There's nothing to show without any.
+function languagesCard() {
+  const box = h('div', {});
+  api('GET', '/api/runtimes/here').then(({ runtimes }) => {
+    if (!runtimes.length) return;
+    const err = errorBox();
+    const update = async (x) => {
+      const on = x.sites.length;
+      if (!(await confirmBox(`Update ${x.title} ${x.line} to ${x.newer}?`, on ? `The app${on > 1 ? 's' : ''} of ${x.sites.join(', ')} restart${on > 1 ? '' : 's'}. If one doesn't come back, so does version ${x.version}.` : 'No app runs on it now.', 'Update'))) return;
+      try { const r = await api('POST', '/api/runtimes/update', { runtime: x.runtime, line: x.line }); await runJob(r.job, `Updating ${x.title} ${x.line}`); render(); } catch (e) { err.show(e); }
+    };
+    box.replaceChildren(h('h2', {}, 'Languages your apps run on'), h('div', { class: 'card' }, h('table', {}, h('tbody', {}, runtimes.map((x) => h('tr', {},
+      h('td', {}, h('strong', {}, `${x.title} ${x.line}`), h('div', { class: 'small muted' }, `version ${x.version}`)),
+      h('td', { class: 'small' }, x.sites.length ? x.sites.join(', ') : h('span', { class: 'muted' }, 'no app runs on it')),
+      h('td', {}, x.newer ? h('button', { class: 'small', onclick: () => update(x) }, `Update to ${x.newer}`) : h('span', { class: 'badge good' }, 'Up to date')))))), err));
+  }).catch(() => {});
+  return box;
+}
+
 async function packagesView() {
   const pk = await api('GET', '/api/packages');
   const groups = { web: 'Web server', php: 'PHP', runtimes: 'Node.js and Python', database: 'Databases', cache: 'Cache', mail: 'Email', backup: 'Backups', security: 'Security', access: 'Remote access', apps: 'Apps' };
@@ -1387,6 +1429,7 @@ async function packagesView() {
   });
   const used = pk.memTotalMb - pk.memAvailMb;
   if (pk.webChoice) cards.unshift(webServerCard(pk));
+  cards.unshift(languagesCard());
   return h('div', {}, pageTop('Packages', 'Nothing is installed unless you pick it. Removing a package removes it cleanly.'),
     h('div', { class: 'card' }, h('div', { class: 'spread' }, h('strong', {}, 'Memory in use now'), h('span', { class: 'muted small' }, `${fmtMB(used)} of ${fmtMB(pk.memTotalMb)}`)),
       meter(used, pk.memTotalMb, 'Memory used'), h('p', { class: 'small muted' }, 'Estimates on each card come from measurements on a test server; real use depends on your sites and visitors.')),
@@ -1553,7 +1596,7 @@ async function appBackupsDialog(a) {
         try { const r = await api('POST', `/api/apps/${a.id}/backups`); await runJob(r.job, `Backing up ${a.title}`); draw(); } catch (e) { box.show(e); }
       } }, 'Back up now')),
       d.backups.length ? h('table', {}, h('tbody', {}, d.backups.slice(0, 30).map((b) => h('tr', {}, h('td', {}, fmtDate(b.time)),
-        h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'before a restore' : b.kind)),
+        h('td', {}, h('span', { class: 'badge' + (b.kind === 'safety' ? ' warn' : '') }, b.kind === 'safety' ? 'safety copy' : b.kind)),
         h('td', {}, h('button', { class: 'link', onclick: async () => {
           if (!(await confirmBox(`Restore ${a.title} from ${fmtDate(b.time)}?`, 'It stops, goes back to this backup and starts again. A safety backup is taken first, and if it won\'t start, it\'s put back as it was.', 'Restore'))) return;
           try { const r = await api('POST', `/api/apps/${a.id}/restore`, { snapshot: b.id }); await runJob(r.job, `Restoring ${a.title}`); toast('Restored'); draw(); } catch (e) { box.show(e); }
@@ -1626,7 +1669,7 @@ async function appsView() {
         a.updateAvailable ? h('button', { class: 'primary small', style: 'margin-top:4px', onclick: () => {
           const close = modal([h('h2', {}, `Update ${a.title} to ${a.latest}?`),
             h('p', {}, `It keeps its data and passwords. ${a.public ? "Players are disconnected" : a.domain + " is offline"} for a minute or two while ${a.title} restarts, longer if it has to upgrade its data.`),
-            h('p', { class: 'small muted' }, 'A backup first is wise: its data is in ', h('span', { class: 'mono' }, `/srv/own/apps/${a.id}`), '.'),
+            h('p', { class: 'small muted' }, 'A safety snapshot goes to its Backups first, if there\'s room for one. If the new version doesn\'t run, the one from before comes back with the data it had.'),
             h('div', { class: 'actions' }, h('button', { onclick: () => close() }, 'Cancel'), h('button', { class: 'primary', onclick: async () => {
               try { const r = await api('POST', `/api/apps/${a.id}/update`); close(); await runJob(r.job, `Updating ${a.title}`); render(); } catch (e) { close(); err.show(e); }
             } }, 'Update'))]);
@@ -1670,7 +1713,15 @@ async function appsView() {
       h('button', { onclick: () => customAppDialog(a) }, 'Install')));
     community.replaceChildren(community.firstChild, community.children[1], cards.length ? h('div', { class: 'grid' }, cards) : h('div', { class: 'empty' }, 'No community apps yet.'));
   }).catch((e) => { community.lastChild.replaceWith(h('p', { class: 'small muted' }, e.message)); });
-  return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions arrive with Project OWN\'s updates, and you choose when to apply them.',
+  return h('div', {}, pageTop('Apps', 'Popular open-source apps, installed with one click. Each runs in Docker and gets its own address with HTTPS. New versions show up here, and you choose when to update.',
+    d.installed.length ? h('button', { onclick: async (e) => {
+      e.target.disabled = true; err.show(null);
+      try {
+        const u = await api('POST', '/api/update/check', {});
+        if (u.appList && u.appList.error) throw new Error(`The newest list of versions couldn't be had. ${u.appList.error}`);
+        await render(); toast('These are the newest versions');
+      } catch (e2) { e.target.disabled = false; err.show(e2); }
+    } }, 'Check for updates') : null,
     h('button', { class: 'primary', onclick: () => customAppDialog(null) }, 'Your own app')),
     err, installed, catalog, community,
     h('p', { class: 'small muted' }, 'The first app also installs Docker. Apps only listen inside this server; visitors reach them through their own site.'));
@@ -2927,10 +2978,11 @@ function cloudNote(status) {
 
 // checkList draws Doctor-style findings, worst first.
 function checkList(checks) {
-  const order = { bad: 0, warn: 1, ok: 2 };
+  const order = { bad: 0, warn: 1, info: 2, ok: 3 };
+  const badge = { bad: ['bad', 'Fix'], warn: ['warn', 'Check'], info: ['accent', 'Note'], ok: ['good', 'OK'] };
   return checks.slice().sort((a, b) => order[a.level] - order[b.level]).map((c) => h('div', { class: 'spread', style: 'padding:.55rem 0;border-bottom:1px solid var(--border)' },
     h('div', {}, h('strong', {}, c.title), c.detail ? h('div', { class: 'small muted' }, c.detail) : null, c.fix && c.level !== 'ok' ? h('div', { class: 'small' }, c.fix) : null),
-    h('span', { class: `badge ${c.level === 'ok' ? 'good' : c.level}` }, c.level === 'ok' ? 'OK' : c.level === 'warn' ? 'Check' : 'Fix')));
+    h('span', { class: `badge ${badge[c.level][0]}` }, badge[c.level][1])));
 }
 
 // alertsCard: where Doctor's findings go, when they turn bad and when
@@ -3019,7 +3071,7 @@ async function doctorView() {
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
-  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'update.undone': "Undid an update that didn't work", 'update.undone.dismiss': 'Hid the note about an undone update', 'security.unban': 'Unbanned an address', 'app.install': 'Installed an app', 'app.remove': 'Removed an app', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
+  denied: 'Was refused', 'firewall.set': 'Changed the firewall', 'firewall.panel': 'Changed who can reach the panel', 'firewall.keep': 'Kept ports the old firewall allowed', 'update.install': 'Updated Project OWN', 'update.undone': "Undid an update that didn't work", 'update.undone.dismiss': 'Hid the note about an undone update', 'security.unban': 'Unbanned an address', 'app.install': 'Installed an app', 'app.update': 'Updated an app', 'app.remove': 'Removed an app', 'phpapp.install': 'Installed a PHP app', 'phpapp.update': 'Updated a PHP app', 'runtime.update': 'Updated a language version', 'sftp.set': 'Changed SFTP', 'sftp.off': 'Turned off SFTP', 'deploy.set': 'Connected a Git repository', 'deploy.remove': 'Disconnected a Git repository', 'deploy.run': 'Deployed', 'deploy.rollback': 'Rolled back a deploy', 'deploy.hook': 'Refused a webhook', 'update.settings': 'Changed update checks', login: 'Signed in',
   'remote.tailscale.connect': 'Connected to Tailscale', 'remote.tailscale.disconnect': 'Disconnected from Tailscale',
   'remote.tunnel.set': 'Set up a Cloudflare Tunnel', 'remote.tunnel.remove': 'Turned off the Cloudflare Tunnel',
   'site.share.start': 'Made a share link', 'site.share.stop': 'Stopped a share link',

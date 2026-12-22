@@ -2,6 +2,24 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.33.0 (2026-12-23)
+
+**Added**
+- **New versions of apps, without waiting for a new Project OWN.** The versions of everything other people make (the app catalogue, the one-click PHP apps, and Node.js, Python, Ruby, Go, Java, Bun and Deno) now have a list of their own. Four times a day, a [public workflow](https://github.com/zaimzamzuri/project-own/blob/main/.github/workflows/app-list.yml) looks for new ones. Each waits two days, then it's installed on a fresh server and updated to from the version before it, and only what works is listed. The list is signed: your server checks the signature, and nothing updates by itself. [How it works](https://zaimzamzuri.my/project-own/docs/apps.html#versions).
+- **An Update button for Venturi**, on the shop's site. A safety snapshot is taken first, the new files go in all at once while the shop stays open, and if it doesn't work afterwards, the files from before come back by themselves with every order kept. Doctor says when a new version is out, and when the one a shop runs has a known security problem. **If your shop's Venturi is older than 0.11.3, update it now.**
+- **Updates for languages**, under Packages: every Node.js, Python or other version your sites' apps run on, with the newer one there is. The apps restart on it, and go back if one of them doesn't start.
+- **Your own versions.** A list of your own, `/etc/own/app-list.json`, goes over the published one: keep an app at the version it has, take another one, or download from a mirror of yours. [How to write it](https://zaimzamzuri.my/project-own/docs/apps.html#own-versions).
+
+**Changed**
+- **Updating a Docker app is safer.** A safety copy goes to the app's backups first, if there's room for one, and if the new version doesn't run, the app goes back by itself to the version and the data it had. Before, a version that didn't run stayed in place. An app that keeps stopping as it starts is noticed within a few minutes.
+- The Apps page has a **Check for updates** button, and shows the version each app really runs.
+- Safety copies are called "safety copy" in a site's or an app's backups. They said "before a restore", but updates take them too.
+- Project OWN also asks GitHub for the list of versions when you install or update an app (at most every ten minutes), not only when you check for updates. Nothing about your server is sent.
+
+**Fixed**
+- **The spam filter on Ubuntu 22.04 on ARM servers** let some mail from outside through without checking it: its Rspamd (2.7) crashed on it. No mail was lost. The cause is the compiler inside its Lua engine (LuaJIT), which makes wrong code on ARM in the version Ubuntu 22.04 has. It's switched off there now, and your server applies that by itself after the update.
+- **Installing Nextcloud while the server was installing its automatic security updates** failed with a message about `tar`. It waits for them now.
+
 ## v0.32.0 (2026-12-23)
 
 **Added**

@@ -164,7 +164,9 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 		}
 	default:
 		if app.Format == "tar.bz2" && !fileExists("/usr/bin/bzip2") && !fileExists("/bin/bzip2") {
-			sysx.Run(ctx, 5*time.Minute, nil, "apt-get", "install", "-y", "-q", "bzip2")
+			if err := aptTool(ctx, "bzip2", log); err != nil {
+				return nil, fmt.Errorf("couldn't install bzip2, which unpacks %s: %w", app.Title, err)
+			}
 		}
 		if r, err := sysx.Run(ctx, 10*time.Minute, nil, "tar", "-xf", archive, "-C", tmp, "--no-same-owner",
 			fmt.Sprintf("--strip-components=%d", app.Strip)); err != nil {
@@ -182,7 +184,7 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 	}
 
 	url := validate.SiteURL(s.Domain)
-	out := map[string]string{"url": url + "/", "user": "admin"}
+	out := map[string]string{"url": url + "/", "user": "admin", "version": build.Version}
 	run := func(script string, args ...string) error {
 		return runPHPWrapped(ctx, s, php, s.DocRoot(), script, args, log)
 	}

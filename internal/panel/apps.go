@@ -39,7 +39,7 @@ type catalogView struct {
 // blocked says why an app can't be installed now, or "" if it can.
 func (s *Server) blocked(a *apps.App, si helper.SystemInfo, st *store.State) string {
 	if a.Game != nil && a.Game.RelayKey != "" && s.cfg.Desktop {
-		return "a relay belongs on a server out on the internet, not on this PC"
+		return "a relay belongs on a server out on the internet, not on your own computer"
 	}
 	for _, n := range a.Needs {
 		if !si.Packages[n] {
@@ -65,7 +65,7 @@ type installedApp struct {
 	Name      string           `json:"name"`
 	Title     string           `json:"title"`
 	Version   string           `json:"version"` // what it runs
-	Latest    string           `json:"latest"`  // what the catalogue has
+	Latest    string           `json:"latest"`  // what it can be updated to
 	Update    bool             `json:"updateAvailable"`
 	Domain    string           `json:"domain"`
 	SiteID    string           `json:"siteId"`
@@ -115,6 +115,57 @@ func tooSmall(a *apps.App, si helper.SystemInfo) (memory, disk string) {
 	return memory, disk
 }
 
+// appNow is how an installed app is doing, with the version that's really
+// here, and its catalogue entry at the version it has updates to: a newer
+// one, or else the one it runs.
+func (s *Server) appNow(ctx context.Context, x *store.App) (st helper.AppStatus, to *apps.App, newer bool, err error) {
+	if to, err = appOf(x.Name, x.Custom); err != nil {
+		return st, nil, false, err
+	}
+	if resp, err := s.call(ctx, nil, "app.status", map[string]string{"id": x.ID, "name": x.Name}); err == nil {
+		json.Unmarshal(resp.Result, &st)
+	}
+	if st.Version == "" {
+		st.Version = x.Version
+	}
+	if x.Custom == nil {
+		if a, n, err := apps.Next(x.Name, st.Version); err == nil {
+			to, newer = a, n
+		}
+	}
+	return st, to, newer, nil
+}
+
+// appIs records the version the helper says an app has now, and returns it.
+func (s *Server) appIs(id string, resp helper.Response) string {
+	var out struct {
+		Version string `json:"version"`
+	}
+	json.Unmarshal(resp.Result, &out)
+	if out.Version != "" {
+		s.store.Update(func(st *store.State) error {
+			for _, a := range st.Apps {
+				if a.ID == id {
+					a.Version = out.Version
+				}
+			}
+			return nil
+		})
+	}
+	return out.Version
+}
+
+// needRestic installs Backups if it isn't there: an update of an app starts
+// with a safety snapshot.
+func (s *Server) needRestic(ctx context.Context, j *Job) error {
+	if s.sysInfo(ctx).Packages["restic"] {
+		return nil
+	}
+	j.logf("Installing Backups (restic) first: an update starts with a safety snapshot")
+	_, err := s.call(ctx, j, "pkg.install", map[string]any{"names": []string{"restic"}})
+	return err
+}
+
 func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 	if !p.isAdmin() {
 		return nil, errNotAllowed
@@ -133,39 +184,42 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 		s.store.View(func(st *store.State) { v.Blocked = s.blocked(a, si, st) })
 		catalog = append(catalog, v)
 	}
-	var installed []installedApp
-	s.store.View(func(st *store.State) {
-		for _, x := range st.Apps {
-			a, err := appOf(x.Name, x.Custom)
-			if err != nil {
-				continue
-			}
-			v := installedApp{ID: x.ID, Name: a.Name, Title: a.Title, Version: x.Version, Latest: a.Version,
-				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public,
-				Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
+	installed := []installedApp{}
+	for _, x := range s.installedApps() {
+		status, a, newer, err := s.appNow(ctx, &x)
+		if err != nil {
+			continue
+		}
+		v := installedApp{ID: x.ID, Name: a.Name, Title: a.Title, Version: status.Version, Latest: a.Version,
+			Update: newer, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public, Status: status,
+			Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
+		s.store.View(func(st *store.State) {
 			if site := st.SiteByID(x.SiteID); site != nil {
 				v.Domain, v.URL = site.Domain, validate.SiteURL(site.Domain)
 			}
-			if x.Public != "" {
-				v.Ports = append([]string{x.Public}, x.MorePorts...)
-			}
-			if a.Game != nil && a.Game.Discover {
-				if name, _, ok := apps.LGSMGame(x.Options["game"]); ok {
-					v.Game, v.Title = name, name+" (LinuxGSM)"
-				}
-			}
-			installed = append(installed, v)
+		})
+		if x.Public != "" {
+			v.Ports = append([]string{x.Public}, x.MorePorts...)
 		}
-	})
-	for i := range installed {
-		if resp, err := s.call(ctx, nil, "app.status", map[string]string{"id": installed[i].ID}); err == nil {
-			json.Unmarshal(resp.Result, &installed[i].Status)
+		if a.Game != nil && a.Game.Discover {
+			if name, _, ok := apps.LGSMGame(x.Options["game"]); ok {
+				v.Game, v.Title = name, name+" (LinuxGSM)"
+			}
 		}
-	}
-	if installed == nil {
-		installed = []installedApp{}
+		installed = append(installed, v)
 	}
 	return map[string]any{"catalog": catalog, "installed": installed, "memTotalMb": mem}, nil
+}
+
+// installedApps are the apps on this server, as they're saved.
+func (s *Server) installedApps() []store.App {
+	var out []store.App
+	s.store.View(func(st *store.State) {
+		for _, a := range st.Apps {
+			out = append(out, *a)
+		}
+	})
+	return out
 }
 
 func mb(n int) string {
@@ -308,6 +362,7 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			s.audited(r, p, "app.install", app.Name+" at "+domain, err)
 			return nil, err
 		}
+		s.freshAppList(ctx, j)
 		j.logf("Setting up %s for %s", domain, app.Title)
 		if _, err := s.call(ctx, j, "site.prepare", toOLS(site)); err != nil {
 			return fail(err)
@@ -323,11 +378,13 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			st.Plans = append(st.Plans, defaultAppPlan(app, appID))
 			return nil
 		})
-		if _, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets, "custom": a.Custom, "sysUser": site.SysUser}); err != nil {
+		resp, err := s.call(ctx, j, "app.install", map[string]any{"id": appID, "name": app.Name, "port": port, "domain": domain, "secrets": secrets, "custom": a.Custom, "sysUser": site.SysUser})
+		if err != nil {
 			j.logf("Removing what was set up, so nothing is left half-installed")
 			s.removeAppNow(ctx, j, appID, true)
 			return fail(err)
 		}
+		s.appIs(appID, resp)
 		s.refreshSecurity(ctx, nil)
 		login := []map[string]string{}
 		for _, label := range app.Login {
@@ -449,27 +506,17 @@ func (s *Server) removeApp(r *http.Request, p *principal) (any, error) {
 }
 
 // appChecks are Doctor's checks for installed apps: any that stopped, and
-// any with a newer version in the catalogue.
+// any with a newer version.
 func (s *Server) appChecks(ctx context.Context) []Check {
-	var list []store.App
-	s.store.View(func(st *store.State) {
-		for _, a := range st.Apps {
-			list = append(list, *a)
-		}
-	})
 	var out, updates []string
 	var checks []Check
-	for _, x := range list {
-		a, err := appOf(x.Name, x.Custom)
+	for _, x := range s.installedApps() {
+		st, a, newer, err := s.appNow(ctx, &x)
 		if err != nil {
 			continue
 		}
-		if x.Version != a.Version {
+		if newer {
 			updates = append(updates, a.Title+" "+a.Version)
-		}
-		var st helper.AppStatus
-		if resp, err := s.call(ctx, nil, "app.status", map[string]string{"id": x.ID}); err == nil {
-			json.Unmarshal(resp.Result, &st)
 		}
 		if !st.Running {
 			out = append(out, a.Title)
@@ -481,13 +528,13 @@ func (s *Server) appChecks(ctx context.Context) []Check {
 	}
 	if len(updates) > 0 {
 		checks = append(checks, Check{ID: "apps-update", Level: "warn", Title: "App updates: " + strings.Join(updates, ", "),
-			Fix: "Open Apps and click Update. Each app keeps its data and passwords; it's offline for a minute or two while it restarts."})
+			Fix: "Open Apps and click Update. Each app keeps its data and passwords, and goes back to the version it has if the new one doesn't run; it's offline for a minute or two."})
 	}
 	return checks
 }
 
-// updateApp moves an app to the version in the catalogue, keeping its data
-// and passwords.
+// updateApp moves an app to the newest version it has updates to, keeping
+// its data and passwords.
 func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	if !p.isAdmin() {
 		return nil, errNotAllowed
@@ -510,29 +557,39 @@ func (s *Server) updateApp(r *http.Request, p *principal) (any, error) {
 	for _, n := range app.SecretNames() {
 		secrets[n] = auth.RandomString(24)
 	}
-	what := fmt.Sprintf("%s from %s to %s", app.Name, rec.Version, app.Version)
 	j := s.startJob("Update "+app.Title, p.user.ID, func(ctx context.Context, j *Job) (any, error) {
-		_, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets,
+		s.freshAppList(ctx, j)
+		if err := s.needRestic(ctx, j); err != nil {
+			j.logf("Backups couldn't be installed (%v): going on without it", err)
+		}
+		resp, err := s.call(ctx, j, "app.update", map[string]any{"id": rec.ID, "name": app.Name, "port": rec.Port, "domain": domain, "secrets": secrets,
 			"memoryMb": rec.MemoryMB, "options": rec.Options, "custom": rec.Custom, "sysUser": sysUser})
-		if err == nil {
-			err = s.store.Update(func(st *store.State) error {
-				for _, a := range st.Apps {
-					if a.ID == rec.ID {
-						a.Version = app.Version
-					}
-				}
-				return nil
-			})
-			j.logf("%s now runs %s", app.Title, app.Version)
-			if app.Game != nil && app.Game.Discover {
-				// A newer game may use other ports.
-				if _, perr := s.discoverPorts(ctx, j, rec); perr == nil {
-					s.refreshFirewall(ctx, j)
-				}
+		if err != nil {
+			s.audited(r, p, "app.update", app.Name, err)
+			return nil, err
+		}
+		var res helper.AppUpdated
+		json.Unmarshal(resp.Result, &res)
+		if res.From == "" {
+			res.From = rec.Version
+		}
+		s.appIs(rec.ID, resp)
+		if app.Custom() {
+			j.logf("%s is updated", app.Title)
+		} else {
+			j.logf("%s now runs %s", app.Title, res.Version)
+		}
+		if res.Safety != "" {
+			j.logf("The safety snapshot from before is in its Backups")
+		}
+		if app.Game != nil && app.Game.Discover {
+			// A newer game may use other ports.
+			if _, perr := s.discoverPorts(ctx, j, rec); perr == nil {
+				s.refreshFirewall(ctx, j)
 			}
 		}
-		s.audited(r, p, "app.update", what, err)
-		return nil, err
+		s.audited(r, p, "app.update", fmt.Sprintf("%s from %s to %s", app.Name, res.From, res.Version), nil)
+		return res, nil
 	})
 	return map[string]string{"job": j.ID}, nil
 }

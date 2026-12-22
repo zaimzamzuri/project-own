@@ -1,10 +1,12 @@
 // Package runtimes is the language runtimes a site's app can run on, each
-// version pinned to an official build and its SHA-256 (builds.go, made by
-// tools/runtimes-gen). The helper downloads a build the first time a site
-// needs it, checks it, and unpacks it to /opt/own/runtimes/NAME-LINE, which
-// goes first on that site's PATH. Node.js, Python and Ruby can also run
-// from the server's own packages. Ruby has no official builds for Linux, so
-// its versions are its official source, built once on the server.
+// version pinned to an official build and its SHA-256 by the app list
+// (package applist), which can bring newer versions between Project OWN's
+// own releases. The helper downloads a build the first time a site needs
+// it, checks it, and unpacks it to /opt/own/runtimes/NAME-LINE, which goes
+// first on that site's PATH; it stays until someone updates it. Node.js,
+// Python and Ruby can also run from the server's own packages. Ruby has no
+// official builds for Linux, so its versions are its official source, built
+// once on the server.
 package runtimes
 
 import (
@@ -14,22 +16,27 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+
+	"github.com/projectownhq/own/internal/applist"
 )
 
-// Root is where runtimes are unpacked, one folder per version line.
-const Root = "/opt/own/runtimes"
+// Root is where runtimes are unpacked, one folder per version line. Tests
+// point it elsewhere.
+var Root = "/opt/own/runtimes"
 
-// Build is one runtime version for one processor.
-type Build struct {
-	Runtime string // node, python, ruby, bun, deno, go, java
-	Line    string // what a site chooses: 22, 3.13, 1, 2, 1.25, 21
-	Version string // the exact version pinned: 22.21.0
-	Arch    string // amd64, arm64
-	URL     string
-	SHA256  string
-	Format  string // tar.gz, tar.xz, zip, or source (built on the server)
-	Strip   int    // leading folders to drop when unpacking
-	Bin     string // the folder with its programs, inside the unpacked one
+// Build is one runtime version for one processor: Runtime (node, python,
+// ruby, bun, deno, go, java), the Line a site chooses (22, 3.13), and the
+// exact Version pinned.
+type Build struct{ applist.RuntimeBuild }
+
+// builds are the versions this server's list has, each line's newest first.
+func builds() []Build {
+	list := applist.Current().LanguageBuilds()
+	out := make([]Build, len(list))
+	for i, b := range list {
+		out[i] = Build{b}
+	}
+	return out
 }
 
 // Kind is a site kind that runs an app, and how it starts by default.
@@ -68,7 +75,7 @@ func KindOf(name string) (Kind, bool) {
 func Lines(name string) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, b := range builds {
+	for _, b := range builds() {
 		if b.Runtime == name && b.Arch == Arch() && !seen[b.Line] {
 			seen[b.Line] = true
 			out = append(out, b.Line)
@@ -80,7 +87,7 @@ func Lines(name string) []string {
 
 // Get returns the build of a runtime's line for this server's processor.
 func Get(name, line string) (Build, bool) {
-	for _, b := range builds {
+	for _, b := range builds() {
 		if b.Runtime == name && b.Line == line && b.Arch == Arch() {
 			return b, true
 		}

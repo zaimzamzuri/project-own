@@ -45,7 +45,8 @@ func init() {
 		if err := decode(raw, &a); err != nil {
 			return nil, err
 		}
-		return nil, recoverApp(ctx, a.appArgs, a.Key, a.At, log)
+		v, err := recoverApp(ctx, a.appArgs, a.Key, a.At, log)
+		return map[string]string{"version": v}, err
 	})
 	register("appbackup.list", func(ctx context.Context, raw json.RawMessage, _ *logBuf) (any, error) {
 		var a appArgs
@@ -98,69 +99,75 @@ func init() {
 // recoverApp brings an app back onto this server from its offsite copy: the
 // kit's key, the newest backup (its data and saved passwords), then a compose
 // file written afresh for this server's port, and a start.
-func recoverApp(ctx context.Context, a appArgs, key string, at time.Time, log *logBuf) error {
+func recoverApp(ctx context.Context, a appArgs, key string, at time.Time, log *logBuf) (string, error) {
 	app, err := a.check()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !backupKeyRe.MatchString(key) {
-		return errors.New("that backup key doesn't look right; use the recovery kit as it was downloaded")
+		return "", errors.New("that backup key doesn't look right; use the recovery kit as it was downloaded")
 	}
 	defer lockSite(a.ID)()
 	dir := appDir(a.ID)
 	if fileExists(dir) {
-		return errors.New("this app is already on the server")
+		return "", errors.New("this app is already on the server")
 	}
 	if err := os.MkdirAll(keyRoot, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	if b, err := os.ReadFile(keyPath(a.ID)); err == nil {
 		if string(trimNL(b)) != key {
-			return errors.New("this server already has a different backup key for this app")
+			return "", errors.New("this server already has a different backup key for this app")
 		}
 	} else if err := writeFileAtomic(keyPath(a.ID), []byte(key+"\n"), 0o600); err != nil {
-		return err
+		return "", err
 	}
 	if !haveDocker() {
 		if err := installPackages(ctx, []string{"docker"}, log); err != nil {
-			return fmt.Errorf("couldn't install Docker: %w", err)
+			return "", fmt.Errorf("couldn't install Docker: %w", err)
 		}
 	}
 	setAsideFor(a.ID, at, log)
 	if !fileExists(filepath.Join(repoPath(a.ID), "config")) {
 		log.Printf("Fetching %s's backups from the offsite copy", app.Title)
 		if err := offsiteFetch(ctx, a.ID, at, log); err != nil {
-			return err
+			return "", err
 		}
 	}
 	restic(ctx, a.ID, 5*time.Minute, log, "unlock")
 	snaps, err := taggedSnapshots(ctx, a.ID, "app="+a.ID)
 	if err != nil {
-		return fmt.Errorf("couldn't read the backups (is it the right recovery kit?): %w", err)
+		return "", fmt.Errorf("couldn't read the backups (is it the right recovery kit?): %w", err)
 	}
 	if len(snaps) == 0 {
-		return errors.New("there are no backups of this app in the offsite copy")
+		return "", errors.New("there are no backups of this app in the offsite copy")
 	}
 	newest := recoveryPoint(snaps)
 	log.Printf("Restoring the backup from %s", newest.Time.Local().Format("2 Jan 2006 15:04"))
 	tmp := filepath.Join(restoreTmp, a.ID+"-recover")
 	os.RemoveAll(tmp)
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return err
+		return "", err
 	}
 	defer os.RemoveAll(tmp)
 	if r, err := restic(ctx, a.ID, 6*time.Hour, log, "restore", newest.ID, "--target", tmp); err != nil {
 		log.Raw(sysx.Tail(r.Output, 5))
-		return fmt.Errorf("couldn't read the backup: %w", err)
+		return "", fmt.Errorf("couldn't read the backup: %w", err)
 	}
 	if err := os.MkdirAll(appsRoot, 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.Rename(filepath.Join(tmp, dir), dir); err != nil {
-		return err
+		return "", err
 	}
 	// The saved passwords came back with the data; the compose file is written
-	// again for this server (its port may differ) and the catalogue's version.
+	// again for this server (its port may differ), at the version the app list
+	// has for the one in the backup.
+	if raw, err := os.ReadFile(filepath.Join(dir, "compose.yaml")); err == nil && !app.Custom() {
+		if app, _, err = apps.NextFor(a.Name, raw); err != nil {
+			return "", err
+		}
+	}
 	var saved map[string]string
 	if raw, err := os.ReadFile(filepath.Join(dir, "secrets.json")); err == nil {
 		json.Unmarshal(raw, &saved)
@@ -174,18 +181,18 @@ func recoverApp(ctx context.Context, a appArgs, key string, at time.Time, log *l
 	if app.Custom() {
 		checked, err := customCompose(ctx, a)
 		if err != nil {
-			return err
+			return "", err
 		}
 		app = apps.CustomApp(*a.Custom, checked)
 	}
 	if err := writeAppCompose(ctx, a, app); err != nil {
-		return err
+		return "", err
 	}
 	log.Printf("Downloading %s %s", app.Title, app.Version)
 	if err := pullApp(ctx, a.ID, app, log); err != nil {
-		return err
+		return "", err
 	}
-	return startApp(ctx, a, app, log)
+	return app.Version, startApp(ctx, a, app, log)
 }
 
 func trimNL(b []byte) []byte {
@@ -222,6 +229,12 @@ func (a appArgs) checkInstalled() (*apps.App, error) {
 // saving, it stops for the moment of the backup, so its databases are
 // copied at rest.
 func appBackup(ctx context.Context, a appArgs, app *apps.App, kind string, log *logBuf) (string, error) {
+	return appSnapshot(ctx, a, app, kind, true, log)
+}
+
+// appSnapshot is appBackup, but without again it leaves an app that it had
+// to stop as it is: one that's being updated starts as the new version.
+func appSnapshot(ctx context.Context, a appArgs, app *apps.App, kind string, again bool, log *logBuf) (string, error) {
 	if kind == "" {
 		kind = "manual"
 	}
@@ -255,6 +268,9 @@ func appBackup(ctx context.Context, a appArgs, app *apps.App, kind string, log *
 			return "", fmt.Errorf("couldn't stop it for the backup: %s", sysx.Tail(r.Output, 2))
 		}
 		defer func() {
+			if !again {
+				return
+			}
 			if r, err := compose(context.WithoutCancel(ctx), a.ID, 5*time.Minute, "start"); err != nil {
 				log.Raw(sysx.Tail(r.Output, 3))
 				log.Printf("%s didn't start again after the backup; start it from the Apps page", app.Title)
@@ -284,39 +300,11 @@ func appRestore(ctx context.Context, a appArgs, app *apps.App, snapshot string, 
 	if err != nil {
 		return "", fmt.Errorf("the safety snapshot failed, so nothing was changed: %w", err)
 	}
+	old, err := appSwapIn(ctx, a, app, snapshot, log)
+	if err != nil {
+		return safety, err
+	}
 	dir := appDir(a.ID)
-	tmp := filepath.Join(restoreTmp, a.ID+"-"+time.Now().UTC().Format("150405.000"))
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return safety, err
-	}
-	defer os.RemoveAll(tmp)
-	if r, err := restic(ctx, a.ID, 6*time.Hour, log, "restore", snapshot, "--target", tmp); err != nil {
-		log.Raw(sysx.Tail(r.Output, 5))
-		return safety, fmt.Errorf("couldn't read the backup: %w", err)
-	}
-	src := filepath.Join(tmp, dir)
-	if !fileExists(filepath.Join(src, "compose.yaml")) {
-		return safety, errors.New("that backup doesn't hold this app")
-	}
-	log.Printf("Stopping %s", app.Title)
-	compose(ctx, a.ID, 10*time.Minute, "down")
-	old := dir + ".before-restore"
-	os.RemoveAll(old)
-	if err := os.Rename(dir, old); err != nil {
-		return safety, err
-	}
-	if err := os.Rename(src, dir); err != nil {
-		os.Rename(old, dir)
-		return safety, err
-	}
-	// What backups leave out (caches, media kept elsewhere) stays as it was.
-	for _, ex := range app.Backup.Exclude {
-		if fileExists(filepath.Join(old, ex)) {
-			os.MkdirAll(filepath.Dir(filepath.Join(dir, ex)), 0o750)
-			os.RemoveAll(filepath.Join(dir, ex))
-			os.Rename(filepath.Join(old, ex), filepath.Join(dir, ex))
-		}
-	}
 	if err := startApp(ctx, a, app, log); err != nil {
 		log.Printf("It didn't start from the backup; putting back what was there")
 		compose(ctx, a.ID, 10*time.Minute, "down")
@@ -330,4 +318,43 @@ func appRestore(ctx context.Context, a appArgs, app *apps.App, snapshot string, 
 	os.RemoveAll(old)
 	log.Printf("Restored from backup %s", snapshot[:8])
 	return safety, nil
+}
+
+// appSwapIn stops an app and puts its folder back as a snapshot has it,
+// ready to start. It returns where the folder that was there is kept.
+func appSwapIn(ctx context.Context, a appArgs, app *apps.App, snapshot string, log *logBuf) (string, error) {
+	dir := appDir(a.ID)
+	tmp := filepath.Join(restoreTmp, a.ID+"-"+time.Now().UTC().Format("150405.000"))
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	if r, err := restic(ctx, a.ID, 6*time.Hour, log, "restore", snapshot, "--target", tmp); err != nil {
+		log.Raw(sysx.Tail(r.Output, 5))
+		return "", fmt.Errorf("couldn't read the backup: %w", err)
+	}
+	src := filepath.Join(tmp, dir)
+	if !fileExists(filepath.Join(src, "compose.yaml")) {
+		return "", errors.New("that backup doesn't hold this app")
+	}
+	log.Printf("Stopping %s", app.Title)
+	compose(ctx, a.ID, 10*time.Minute, "down")
+	old := dir + ".before-restore"
+	os.RemoveAll(old)
+	if err := os.Rename(dir, old); err != nil {
+		return "", err
+	}
+	if err := os.Rename(src, dir); err != nil {
+		os.Rename(old, dir)
+		return "", err
+	}
+	// What backups leave out (caches, media kept elsewhere) stays as it was.
+	for _, ex := range app.Backup.Exclude {
+		if fileExists(filepath.Join(old, ex)) {
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, ex)), 0o750)
+			os.RemoveAll(filepath.Join(dir, ex))
+			os.Rename(filepath.Join(old, ex), filepath.Join(dir, ex))
+		}
+	}
+	return old, nil
 }
