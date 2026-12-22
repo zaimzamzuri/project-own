@@ -69,7 +69,7 @@ On a server, the installer prints a one-time link. Open it in your browser, and 
 
 ## On your own computer
 
-<img src="site/img/desktop.webp" width="520" align="right" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log">
+<img src="site/img/desktop.webp" width="520" align="right" alt="Project OWN Desktop on Windows, in light, and on a Mac, in dark: both running, with buttons to open the panel, stop, open the sites folder or a terminal, and the log">
 
 **No server yet? Project OWN Desktop is a small app that runs the same server, with the same panel, on your Windows PC or your Mac.** Build sites on it before they go live, or turn an old laptop or a Mac mini into a host for real, with nothing to wipe for Linux.
 

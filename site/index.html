@@ -386,7 +386,7 @@ input[type="checkbox"], input[type="radio"] { font: inherit; }
 .pc-p { margin: 0 0 20px; color: var(--ink-2); font-size: 1.06rem; }
 .pc .ticks { margin-top: 22px; }
 .pc figure { margin: 0; }
-.pc img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule); box-shadow: var(--shadow); }
+.pc img { display: block; width: 100%; height: auto; } /* a picture of two windows, see-through around them */
 @media (max-width: 900px) { .pc { grid-template-columns: minmax(0, 1fr); margin-top: 48px; padding-top: 32px; } }
 .side h3 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); margin-bottom: 10px; }
 .side p { color: var(--ink-2); margin: 0 0 14px; }
@@ -742,6 +742,7 @@ input[type="checkbox"], input[type="radio"] { font: inherit; }
 .pl-tabs button[aria-selected="true"] span { color: var(--signal-ink); }
 .pl-frame figure { margin: 0; }
 .pl-frame img { border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow); background: var(--card); }
+.pl-frame img.bare { border: 0; border-radius: 0; box-shadow: none; background: none; max-width: 720px; margin-inline: auto; display: block; width: 100%; height: auto; }
 .pl-frame figcaption { font: 500 .76rem var(--mono); color: var(--muted); margin-top: 12px; }
 .pl-frame figcaption b { color: var(--signal-ink); margin-right: 8px; }
 @media (max-width: 900px) { .pl { grid-template-columns: minmax(0, 1fr); } .pl-tabs { flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 14px; } .pl-tabs::-webkit-scrollbar { display: none; } .pl-tabs button { flex: none; grid-template-columns: auto; border-bottom: 0; padding: 10px 0; } .pl-tabs button[aria-selected="true"] { box-shadow: inset 0 -3px 0 var(--signal); padding-left: 0; } }
@@ -1091,7 +1092,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
         </ul>
         <p class="note">Run the same line again to update. Windows 10 needs version 2004 or newer; a Mac needs an M1 or newer and macOS 13 or newer. Or download <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe">OwnDesktop.exe</a> or <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop-mac.zip">OwnDesktop-mac.zip</a>; <a href="docs/install.html#desktop">how it works</a>.</p>
       </div>
-      <figure><img src="img/desktop.webp" width="1159" height="999" loading="lazy" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log"></figure>
+      <figure><img src="img/desktop.webp?v=032" width="1544" height="1494" loading="lazy" alt="Project OWN Desktop on Windows, in light, and on a Mac, in dark: both running, with buttons to open the panel, stop, open the sites folder or a terminal, and the log"></figure>
     </div>
     <dl class="spec">
       <div><dt>Safe to run again</dt><dd>The installer picks up where it stopped, or upgrades. A new setup link is <code>sudo own setup-link</code> away.</dd></div>
@@ -1668,7 +1669,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
         <figure role="tabpanel" id="plp-5" aria-labelledby="plt-5" hidden><img src="img/security.webp?v=030" width="1440" height="900" loading="lazy" alt="The Firewall page: SSH, the panel and web open; a check from the internet; extra ports to open; and who can reach the panel"><figcaption><b>FIG. 5</b>What's open, a check from the internet, and who can reach the panel.</figcaption></figure>
         <figure role="tabpanel" id="plp-6" aria-labelledby="plt-6" hidden><img src="img/remote.webp" width="1440" height="900" loading="lazy" alt="The Remote access page with Tailscale and Cloudflare Tunnel"><figcaption><b>FIG. 6</b>Tailscale and Cloudflare Tunnel, side by side.</figcaption></figure>
         <figure role="tabpanel" id="plp-7" aria-labelledby="plt-7" hidden><img src="img/doctor.webp" width="1440" height="900" loading="lazy" alt="The Doctor page: mail DNS records missing, a security warning and sites waiting for DNS, each with its fix, then checks that passed"><figcaption><b>FIG. 7</b>Doctor: what needs a look, and how to fix it.</figcaption></figure>
-        <figure role="tabpanel" id="plp-8" aria-labelledby="plt-8" hidden><img src="img/desktop.webp" width="1159" height="999" loading="lazy" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log"><figcaption><b>FIG. 8</b>Project OWN Desktop, running Project OWN on a Windows PC. There's one for Macs too.</figcaption></figure>
+        <figure role="tabpanel" id="plp-8" aria-labelledby="plt-8" hidden><img class="bare" src="img/desktop.webp?v=032" width="1544" height="1494" loading="lazy" alt="Project OWN Desktop on Windows, in light, and on a Mac, in dark: both running, with buttons to open the panel, stop, open the sites folder or a terminal, and the log"><figcaption><b>FIG. 8</b>Project OWN Desktop runs the same server on a Windows PC or a Mac, in light or dark.</figcaption></figure>
       </div>
     </div>
   </div>
