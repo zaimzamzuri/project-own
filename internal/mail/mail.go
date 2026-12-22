@@ -329,6 +329,12 @@ autolearn {
 `,
 	// Every message says how it scored; spam is marked "X-Spam: Yes" (any
 	// such header the sender wrote is removed first).
+	//
+	// The custom part isn't a header: it's the one setting whose code Rspamd
+	// runs as it starts. LuaJIT's old betas (Ubuntu 22.04 has one) compile
+	// Rspamd's rules to wrong machine code on ARM, which crashes it on some
+	// mail from outside; after a few tries the mail arrives unchecked. There,
+	// the rules run without being compiled.
 	"milter_headers.conf": `use = ["x-spam-status", "authentication-results", "spam-header"];
 skip_local = false;
 routines {
@@ -337,6 +343,9 @@ routines {
     value = "Yes";
     remove = 1;
   }
+}
+custom {
+  own-no-jit = "if jit and jit.arch == 'arm64' and jit.version:find('beta', 1, true) then jit.off() end return function() end";
 }
 `,
 }

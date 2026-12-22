@@ -174,7 +174,7 @@ $s = @stream_socket_client('ssl://172.31.250.1:465', $no, $err, 5, STREAM_CLIENT
 exit($s && strpos(fgets($s), '220') === 0 ? 0 : 1);
 PHP
 check "webmail reaches the sending server (465) over its own network" "docker exec -i $CT php < /tmp/own-smtp.php"
-echo "     roundcube uses $(docker stats --no-stream --format '{{.MemUsage}}' "$CT" | cut -d/ -f1), image $(docker image inspect --format '{{.Size}}' roundcube/roundcubemail:1.7.7-apache | awk '{printf "%d MB", $1/1048576}')"
+echo "     roundcube uses $(docker stats --no-stream --format '{{.MemUsage}}' "$CT" | cut -d/ -f1), image $(docker image inspect --format '{{.Size}}' "$(docker inspect --format '{{.Image}}' "$CT")" | awk '{printf "%d MB", $1/1048576}')"
 check "a wrong password gets 401" "[ \"\$(login carol@$D 'not her password')\" = 401 ]"
 fail2ban-client set own-wordpress ignoreself false >/dev/null
 fail2ban-client set own-mail-read ignoreself false >/dev/null
@@ -189,6 +189,9 @@ fail2ban-client set own-mail-read ignoreself true >/dev/null
 check "carol still signs in afterwards" "sleep 61; [ \"\$(login carol@$D '$CPW')\" = 302 ]"
 if job "$(post DELETE "/api/apps/$APP?deleteData=1" '{}' | jq -r .job)" >/dev/null; then ok "removed webmail"; else bad "remove webmail"; fi
 check "its network is gone" "! docker network ls --format '{{.Name}}' | grep -q '${APP}_mail'"
+
+# Ubuntu 22.04's LuaJIT made Rspamd crash on ARM, and mail arrived unchecked.
+check "rspamd never crashed" "[ -s /var/log/rspamd/rspamd.log ] && ! grep -q 'caught fatal signal' /var/log/rspamd/rspamd.log"
 
 echo "-- removing the filter"
 if job "$(post POST /api/packages/remove '{"name":"spam"}' | jq -r .job)" >/dev/null; then ok "removed the spam filter"; else bad "remove the spam filter"; fi

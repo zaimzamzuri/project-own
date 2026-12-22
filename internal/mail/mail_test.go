@@ -153,6 +153,10 @@ func TestSpamFilter(t *testing.T) {
 				t.Errorf("%s opens a port: %s", path, text)
 			}
 		}
+		// an old LuaJIT on ARM crashes Rspamd: its rules aren't compiled there
+		if mh := f[RspamdLocal+"/milter_headers.conf"]; !strings.Contains(mh, "jit.arch == 'arm64' and jit.version:find('beta', 1, true) then jit.off()") || strings.Contains(strings.SplitN(mh, "\n", 3)[1], "own-no-jit") {
+			t.Errorf("milter_headers.conf:\n%s", mh)
+		}
 		// it teaches itself spam only from mail it refuses
 		if bayes := f[RspamdLocal+"/classifier-bayes.conf"]; !strings.Contains(bayes, `servers = "`+StoreSocket+`"`) || !strings.Contains(bayes, "autolearn {") ||
 			!strings.Contains(bayes, "spam_threshold = 15.0;") || !strings.Contains(f[RspamdLocal+"/actions.conf"], "reject = 15;") {
