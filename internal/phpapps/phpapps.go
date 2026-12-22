@@ -47,7 +47,7 @@ var apps = []App{
 		Description: "A flexible content management system for sites with many pages, users and languages."},
 	{Name: "drupal", Title: "Drupal", Category: "Websites and blogs", Homepage: "https://www.drupal.org", Finish: "browser", MinPHP: "8.3", Format: "tar.gz", Strip: 1,
 		Description: "A content management system for large and structured sites. Finish its setup in the browser; its database is ready."},
-	{Name: "mediawiki", Title: "MediaWiki", Category: "Wikis and knowledge", Homepage: "https://www.mediawiki.org", Finish: "here", MinPHP: "8.2", Format: "tar.gz", Strip: 1,
+	{Name: "mediawiki", Title: "MediaWiki", Category: "Wikis and knowledge", Homepage: "https://www.mediawiki.org", Finish: "here", MinPHP: "8.3", Format: "tar.gz", Strip: 1,
 		Description: "The wiki behind Wikipedia: pages anyone you allow can edit, with history and search."},
 	{Name: "nextcloud", Title: "Nextcloud", Category: "Files", Homepage: "https://nextcloud.com", Finish: "here", MinPHP: "8.3", Format: "tar.bz2", Strip: 1,
 		Description: "Files, calendar and contacts in sync across your devices, here in the site itself (not Docker)."},
