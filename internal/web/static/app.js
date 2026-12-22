@@ -1053,12 +1053,26 @@ function aiCard() {
     block(url));
 }
 
+// The one-click PHP apps that don't replace their own files: what to know, and
+// where the steps are. The others update from their own admin pages.
+const PHP_APP_BY_HAND = {
+  MediaWiki: ['', 'https://www.mediawiki.org/wiki/Manual:Upgrading'],
+  Drupal: ['', 'https://www.drupal.org/docs/updating-drupal'],
+  Venturi: ['Versions before 0.11.3 have a security problem: someone could open another buyer\'s order. Update those now.', 'https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi'],
+};
+
 // phpAppCard offers the one-click PHP apps on a PHP site, or says which one
 // it runs.
 function phpAppCard(site, err) {
   const card = h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, site.phpApp ? 'Its app' : 'Install an app'));
   if (site.phpApp) {
-    card.append(h('p', {}, `${site.domain} runs ${site.phpApp}. Update it from its own admin pages: it keeps its own files up to date.`));
+    const title = site.phpApp.split(' ')[0];
+    const byHand = PHP_APP_BY_HAND[title];
+    card.append(h('p', {}, `${site.domain} was installed with ${site.phpApp}. ${byHand
+      ? `${title} doesn't update itself: a new version replaces its files.` : 'Update it from its own admin pages.'}`));
+    if (byHand) {
+      card.append(h('p', {}, byHand[0], byHand[0] ? ' ' : '', h('a', { href: byHand[1], target: '_blank', rel: 'noopener noreferrer' }, `How to update ${title}`)));
+    }
     return card;
   }
   const body = h('p', { class: 'small muted' }, h('span', { class: 'spinner' }), ' Loading...');

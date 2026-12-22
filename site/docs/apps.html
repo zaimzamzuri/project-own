@@ -288,7 +288,24 @@ bin/rails db:prepare</code></pre></div>
       <tr><td><b>Venturi</b></td><td>Sales funnels and checkout, installed completely: an owner account that signs in at <code>/studio/login</code> with the email you gave, and its password, shown once. Its code, settings and orders sit beside the public folder, out of the web server's reach, and its emails, ad events and webhooks go out every minute from a timer. A <a href="sites.html#staging">staging copy</a> gets its own address, with its pages published again.</td></tr>
       </tbody>
       </table></div>
-      <p>Installers get their passwords on standard input, never on a command line, where other users on the server could see them. Afterwards the card says which app the site runs; update it from the app's own admin pages. Its <a href="sites.html#optimize">Optimize</a> tune-ups start switched on.</p>
+      <p>Installers get their passwords on standard input, never on a command line, where other users on the server could see them. Its <a href="sites.html#optimize">Optimize</a> tune-ups start switched on.</p>
+
+      <h3 id="update-php-apps">Updating a PHP app</h3>
+      <p><b>WordPress</b>, <b>Joomla</b>, <b>Nextcloud</b> and <b>Matomo</b> update from their own admin pages. The other three don't replace their own files, so their card links to the steps: <a href="https://www.mediawiki.org/wiki/Manual:Upgrading">MediaWiki</a>, <a href="https://www.drupal.org/docs/updating-drupal">Drupal</a>, and Venturi below.</p>
+
+      <h3 id="update-venturi">Updating Venturi</h3>
+      <p>A new version replaces Venturi's files. Your settings, orders, pictures and pages stay. <b>Versions before 0.11.3 have a security problem</b>: someone could open another buyer's order. Update those now.</p>
+      <ol class="steps">
+      <li>On the shop's page in the panel, under <b>Backups</b>, click <b>Back up now</b>.</li>
+      <li>Sign in to the server over SSH as root (or run <code>sudo -i</code> first), and run this with your shop's domain in the first line:
+      <div class="code" data-lang="shell"><pre><code>cd /srv/own/sites/shop.example.com
+apt-get install -y unzip
+curl -fsSLo /tmp/venturi.zip https://github.com/zaimzamzuri/venturi/releases/latest/download/venturi.zip
+unzip -q /tmp/venturi.zip -d /tmp/venturi-new
+runuser -u "$(stat -c %U config.php)" -- cp -r /tmp/venturi-new/*/. .
+rm -r /tmp/venturi.zip /tmp/venturi-new</code></pre></div></li>
+      <li>Within a minute, the shop updates its database and publishes its pages again. Studio shows the version in <b>Settings</b>, <b>System</b>.</li>
+      </ol>
 
       <h2 id="catalogue">The app catalogue</h2>
       <p>Open <b>Apps</b> for popular open-source apps, each installed with one click. Each gets its own address with HTTPS, like any site.</p>
