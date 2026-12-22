@@ -2,7 +2,21 @@
 
 **Project OWN (Open Web Node), on your own PC**, for building sites locally with the same stack as your server: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Valkey, Node.js, Python and the same panel. When a site is ready, share it with a link or a tunnel, or deploy it to your server from Git. Or **host your sites from this PC**: an old Windows laptop or a spare PC serves them to the whole internet, as it is, with nothing to wipe for Linux and no router settings.
 
-> **Status: early beta, Windows only for now.** macOS and Linux desktops come later. (On a Linux desktop you can already run the installer with `--desktop`.)
+> **Status: early beta, for Windows 10 and 11.** A Mac version is planned. (On a Linux desktop you can already run the installer with `--desktop`.)
+
+## Install
+
+In PowerShell:
+
+```powershell
+irm https://zaimzamzuri.my/project-own/win | iex
+```
+
+It downloads `OwnDesktop.exe` from the latest release, checks it against the release's SHA-256, puts it in `%LOCALAPPDATA%\Programs\Project OWN Desktop` (no administrator rights), adds it to the Start menu and to Settings › Apps, and opens it. Nothing else on the PC changes until you click **Set up**. Run it again to update the app; read it first at [site/win](../site/win).
+
+Or download [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe) yourself. It isn't signed with a paid certificate yet, so Windows may say "Windows protected your PC" when you open a downloaded copy: **More info**, then **Run anyway**.
+
+It needs what WSL 2 needs: 64-bit Windows 11, or Windows 10 version 2004 or newer, with virtualization switched on in the PC's firmware (BIOS).
 
 ## How it works
 

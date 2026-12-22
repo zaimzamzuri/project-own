@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project OWN (Open Web Node): free open-source server control panel</title>
-<meta name="description" content="Project OWN (Open Web Node) is a free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your websites, apps, email and game servers, in one line.">
+<meta name="description" content="Project OWN (Open Web Node) is a free, open-source control panel that turns a fresh Debian or Ubuntu server, a cheap VPS or your Windows PC into a home for your websites, apps, email and game servers, in one line.">
 <link rel="canonical" href="https://zaimzamzuri.my/project-own/">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f2efe7" media="(prefers-color-scheme: light)">
@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://zaimzamzuri.my/project-own/">
 <meta property="og:site_name" content="Project OWN">
 <meta property="og:title" content="Project OWN (Open Web Node): own your whole stack, in one line">
-<meta property="og:description" content="A free, open-source server control panel for Debian and Ubuntu. Sites, apps, email, backups, Git deploys, security and remote access, guided step by step. No paid tier, no tracking.">
+<meta property="og:description" content="A free, open-source server control panel for Debian and Ubuntu, and for your Windows PC. Sites, apps, email, backups, Git deploys, security and remote access, guided step by step. No paid tier, no tracking.">
 <meta property="og:image" content="https://zaimzamzuri.my/project-own/img/social.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -39,10 +39,10 @@ document.documentElement.classList.add('js');
   "description": "A free, open-source control panel that turns a fresh Debian or Ubuntu server into a home for websites, Node.js, Python and Ruby apps, email, backups and game servers, installed in one line.",
   "url": "https://zaimzamzuri.my/project-own/",
   "downloadUrl": "https://github.com/zaimzamzuri/project-own/releases/latest",
-  "softwareVersion": "0.31.1",
+  "softwareVersion": "0.31.2",
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Server control panel",
-  "operatingSystem": "Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04",
+  "operatingSystem": "Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Windows 10, Windows 11",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -155,6 +155,9 @@ h1 .line { display: block; }
 .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 16px 24px 16px 18px; font-size: .84rem; line-height: 1.5; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); background: none; border: 0; border-radius: 0; }
 .cmd code::-webkit-scrollbar { display: none; }
 .cmd code .p { color: var(--signal); user-select: none; margin-right: .6em; }
+.cmd-l { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 7px; font: 600 .74rem var(--mono); letter-spacing: .04em; color: var(--muted); }
+.cmd + .cmd-l { margin-top: 16px; }
+.cmd-l a { color: var(--signal-ink); }
 .copy { flex: none; margin: 7px; border: 0; border-radius: 8px; padding: 0 16px; font: 600 .82rem var(--mono); background: var(--signal); color: #160a06; cursor: pointer; min-width: 84px; }
 .copy:hover { filter: brightness(1.08); }
 .copy:focus-visible { outline-color: var(--code-ink); }
@@ -267,6 +270,15 @@ input[type="checkbox"], input[type="radio"] { font: inherit; }
 .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .duo.wide { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 @media (max-width: 980px) { .duo, .duo.wide { grid-template-columns: minmax(0, 1fr); } }
+/* on your own PC: the Windows app */
+.pc { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px 52px; align-items: center; margin-top: 64px; padding-top: 44px; border-top: 2px solid var(--ink); scroll-margin-top: 76px; }
+.pc-k { margin: 0 0 10px; font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--signal-ink); }
+.pc h3 { font-size: clamp(1.7rem, 3.2vw, 2.5rem); margin-bottom: 12px; }
+.pc-p { margin: 0 0 20px; color: var(--ink-2); font-size: 1.06rem; }
+.pc .ticks { margin-top: 22px; }
+.pc figure { margin: 0; }
+.pc img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule); box-shadow: var(--shadow); }
+@media (max-width: 900px) { .pc { grid-template-columns: minmax(0, 1fr); margin-top: 48px; padding-top: 32px; } }
 .side h3 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); margin-bottom: 10px; }
 .side p { color: var(--ink-2); margin: 0 0 14px; }
 .ticks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -820,15 +832,21 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
 <section class="hero" aria-labelledby="h1" data-p="">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><a href="https://github.com/zaimzamzuri/project-own/releases/tag/v0.31.1">v0.31.1</a></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><a href="https://github.com/zaimzamzuri/project-own/releases/tag/v0.31.2">v0.31.2</a></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
-      <p class="lead"><strong>Project OWN (Open Web Node)</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words.</p>
+      <p class="lead"><strong>Project OWN (Open Web Node)</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words. No server yet? It runs on your <strong>Windows PC</strong> too.</p>
+      <p class="cmd-l" id="on-linux">On a Debian or Ubuntu server</p>
       <div class="cmd">
         <code><span class="p">$</span>curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash</code>
-        <button class="copy" type="button" data-copy="curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash" aria-label="Copy the install line">Copy</button>
+        <button class="copy" type="button" data-copy="curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash" aria-label="Copy the install line for a server">Copy</button>
+      </div>
+      <p class="cmd-l">On your Windows PC, in PowerShell <a href="#windows">what it does</a></p>
+      <div class="cmd">
+        <code><span class="p">&gt;</span>irm https://zaimzamzuri.my/project-own/win | iex</code>
+        <button class="copy" type="button" data-copy="irm https://zaimzamzuri.my/project-own/win | iex" aria-label="Copy the install line for Windows">Copy</button>
       </div>
       <ul class="meta" aria-label="Requirements">
-        <li>Debian 12 · 13</li><li>Ubuntu 22.04 · 24.04 · 26.04</li><li>amd64 · arm64</li><li>1 GB memory</li><li class="warn">Beta: try a spare machine first</li>
+        <li>Debian 12 · 13</li><li>Ubuntu 22.04 · 24.04 · 26.04</li><li>Windows 10 · 11</li><li>amd64 · arm64</li><li>1 GB memory</li><li class="warn">Beta: try a spare machine first</li>
       </ul>
       <div class="ctas"><a href="#features">All {{FEATURE_COUNT}} features →</a><a href="#start">Try the setup →</a><a href="docs/">Read the docs →</a></div>
     </div>
@@ -933,6 +951,25 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
           </div>
         </div>
       </div>
+    </div>
+    <div class="pc rv" id="windows">
+      <div>
+        <p class="pc-k">No server yet?</p>
+        <h3>Run it on your Windows PC.</h3>
+        <p class="pc-p">Project OWN Desktop is a small app that runs the same server, with the same panel, on Windows 10 or 11. Build sites on it before they go live, or turn an old laptop into a host for real, with nothing to wipe for Linux.</p>
+        <div class="cmd">
+          <code><span class="p">&gt;</span>irm https://zaimzamzuri.my/project-own/win | iex</code>
+          <button class="copy" type="button" data-copy="irm https://zaimzamzuri.my/project-own/win | iex" aria-label="Copy the install line for Windows">Copy</button>
+        </div>
+        <ul class="ticks">
+          <li><b>One button sets it up</b>, in about 10 minutes. It runs inside WSL, the Linux that's built into Windows, and turns that on for you.</li>
+          <li><b>Nothing to sign in to.</b> The panel answers this PC only, and your sites open at names such as shop.localhost.</li>
+          <li><b>Ready to host.</b> Cloudflare Tunnel puts sites online with no router settings, and the app keeps the PC awake.</li>
+          <li><b>Memory only while it runs.</b> Stop gives it all back.</li>
+        </ul>
+        <p class="note">Paste the line in PowerShell, or <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe">download OwnDesktop.exe</a>. Windows 10 needs version 2004 or newer. On a Mac? Not yet: a Mac version is planned.</p>
+      </div>
+      <figure><img src="img/desktop.webp" width="1159" height="999" loading="lazy" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log"></figure>
     </div>
     <dl class="spec">
       <div><dt>Safe to run again</dt><dd>The installer picks up where it stopped, or upgrades. A new setup link is <code>sudo own setup-link</code> away.</dd></div>
@@ -1570,7 +1607,8 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       <h3>Shipping in the open.</h3>
       <p>Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p>
       <ol class="river" reversed>
-        <li class="latest"><span class="v">v0.31.1</span><span class="d">Dec 5</span><p>Venturi 0.8.1 for new shops: it says when receipts can't be sent, and why. Tested on a real Oracle Cloud server.</p></li>
+        <li class="latest"><span class="v">v0.31.2</span><span class="d">Dec 22</span><p>New shops get Venturi 0.12.0, with a security fix; <a href="docs/apps.html#update-venturi">update the ones you have</a>. The newest WordPress, Joomla, MediaWiki, Nextcloud, Drupal 11 and Matomo.</p></li>
+        <li><span class="v">v0.31.1</span><span class="d">Dec 5</span><p>Venturi 0.8.1 for new shops: it says when receipts can't be sent, and why. Tested on a real Oracle Cloud server.</p></li>
         <li><span class="v">v0.31.0</span><span class="d">Dec 5</span><p>Venturi (sales funnels and checkout) is one click away, its jobs run every minute, and staging copies keep their own address.</p></li>
         <li><span class="v">v0.30.1</span><span class="d">Dec 3</span><p>Answers to requests sent over HTTP/2 are no longer lost; Debian 12 and 13 on arm64 tested on every change.</p></li>
         <li><span class="v">v0.30.0</span><span class="d">Dec 2</span><p>An update that doesn't work is undone by itself; limits for catalogue apps; Doctor names Docker ports open past the firewall.</p></li>
@@ -1702,7 +1740,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
   <div class="wrap">
     <div class="sh rv"><div><div class="sh-n" aria-hidden="true">16</div><span class="sh-l"><b>16</b> Get started</span></div>
       <div><h2 id="install-h">One line, then <span class="accent">the panel takes it from there.</span></h2>
-      <p class="intro">You need a fresh Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64, with root access and 1 GB of memory. A VPS, a home PC or an office machine.</p></div>
+      <p class="intro">You need a fresh Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64, with root access and 1 GB of memory. A VPS, a home PC or an office machine. On Windows 10 or 11, use <a href="#windows">Project OWN Desktop</a> instead.</p></div>
     </div>
     <ol class="go rv">
       <li><span class="go-n">1</span><div><h3>Run the installer</h3><p>It checks the server, installs only what the panel needs, starts it and prints a one-time link (24 hours, once).</p>
@@ -1754,7 +1792,8 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       <details><summary>Can it run Node.js, Python or Ruby apps, not just PHP?</summary><p>Yes, in eight kinds: Node.js, Python, Ruby, Bun, Deno, Go, Java, or any command. Each site picks its version, runs as its own user as a hardened service that restarts by itself, and deploys from Git.</p></details>
       <details><summary>Can I install it on a server that already has sites?</summary><p>It's meant for a fresh server, and the installer stops if it finds another web server or panel. To move from cPanel, import the account backup into a fresh server instead: sites, databases and email come with their passwords.</p></details>
       <details><summary>Does the AI see my data?</summary><p>Only if you connect an assistant, and then only what you allow: over SSH it can look but not change anything unless you say so, and an API token can be read-only. Project OWN itself never talks to any AI company.</p></details>
-      <details><summary>Can I host sites from an old Windows laptop?</summary><p>Yes, as it is, with nothing to wipe for Linux: Project OWN Desktop (<code>OwnDesktop.exe</code>, in each release) runs Project OWN in WSL, Windows' built-in Linux. Tick Keep this PC awake while it runs and Start with Windows, add your sites, and put them online with <a href="docs/security.html#tunnel">Cloudflare Tunnel</a>: no router settings and no fixed IP address.</p></details>
+      <details><summary>Does it run on Windows, or on a Mac?</summary><p>On Windows 10 and 11, yes: Project OWN Desktop runs the same server and panel inside WSL, the Linux that's built into Windows. In PowerShell, run <code>irm https://zaimzamzuri.my/project-own/win | iex</code>, then click Set up. On a Mac, not yet: a Mac version is planned.</p></details>
+      <details><summary>Can I host sites from an old Windows laptop?</summary><p>Yes, as it is, with nothing to wipe for Linux. Install <a href="#windows">Project OWN Desktop</a>, tick Keep this PC awake while it runs and Start with Windows, add your sites, and put them online with <a href="docs/security.html#tunnel">Cloudflare Tunnel</a>: no router settings and no fixed IP address.</p></details>
       <details><summary>Can I build sites on my own PC first?</summary><p>Yes, two ways on Windows. <a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit</a>, a separate native Windows program, gives you your own stack for everyday development and publishes to your server in one click. Project OWN Desktop runs Project OWN itself in WSL, the same panel and stack as your server, with sites at NAME.localhost.</p></details>
       <details><summary>Is it ready for production?</summary><p>Not yet. It's an early beta that hasn't had an outside security review. Its live tests run on fresh installs of five systems and, with every change, on four systems on arm64, but please try it on a spare machine before trusting it with real sites.</p></details>
     </div>
@@ -1772,6 +1811,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       </div>
       <div class="links">
         <a href="https://github.com/zaimzamzuri/project-own">Source on GitHub</a>
+        <a href="#windows">On your Windows PC</a>
         <a href="docs/">Read the docs</a>
         <a href="https://github.com/zaimzamzuri/project-own/releases">Releases</a>
         <a href="https://github.com/zaimzamzuri/project-own/blob/main/SECURITY.md">Report a security problem</a>
@@ -1865,7 +1905,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
     ['cmd', ''], ['step', '==> Checking this server'], ['ok', '    ✓ Debian GNU/Linux 13 (trixie)'], ['ok', '    ✓ Processor: amd64'], ['ok', '    ✓ Memory: 961 MB'],
     ['ok', '    ✓ Fresh server, nothing in the way'], ['step', '==> Installing the basics'], ['ok', '    ✓ ca-certificates curl nftables unattended-upgrades'],
     ['ok', '    ✓ Automatic security updates on'], ['ok', '    ✓ Added 1024 MB of swap as a safety margin'], ['step', '==> Installing Project OWN'],
-    ['ok', '    ✓ Downloaded v0.31.1 (signature and checksum checked)'], ['ok', '    ✓ Project OWN 0.31.1'], ['ok', '    ✓ Panel and helper running'], ['blank', ''],
+    ['ok', '    ✓ Downloaded v0.31.2 (signature and checksum checked)'], ['ok', '    ✓ Project OWN 0.31.2'], ['ok', '    ✓ Panel and helper running'], ['blank', ''],
     ['strong', 'Project OWN is installed.'], ['blank', ''], ['dim', 'Open this link in your browser to finish setting up'], ['dim', 'Project OWN (it works for 24 hours, once):'], ['blank', ''],
     ['link', '  https://203.0.113.10:8443/#/setup/k7QeV2nR…'], ['go', '']
   ];

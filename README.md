@@ -5,7 +5,7 @@
 
 <div align="center">
 
-[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328)
+[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328) [![Windows 10 · 11 with Project OWN Desktop](https://img.shields.io/badge/on%20your%20PC-Windows%2010%20%C2%B7%2011-1f2328)](#on-your-windows-pc)
 
 **[Website](https://zaimzamzuri.my/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.my/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -13,11 +13,19 @@
 
 **Project OWN (Open Web Node)** is a free, open-source, lightweight control panel for your own server. Own your whole stack, in one line: one command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a host for websites, apps, email and game servers. After that, a step-by-step web panel walks you through the rest, in plain words.
 
+**On a Debian or Ubuntu server:**
+
 ```sh
 curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
 ```
 
-The installer prints a one-time link. Open it in your browser, and the setup wizard asks four things: the owner's account, two-factor sign-in, a starting set of software, and the firewall. Every option, and how to check a release yourself, is under [Install](#install).
+**On your Windows PC**, in PowerShell ([what this does](#on-your-windows-pc)):
+
+```powershell
+irm https://zaimzamzuri.my/project-own/win | iex
+```
+
+On a server, the installer prints a one-time link. Open it in your browser, and the setup wizard asks four things: the owner's account, two-factor sign-in, a starting set of software, and the firewall. Every option, and how to check a release yourself, is under [Install](#install).
 
 > [!WARNING]
 > **Status: early beta.** It works end to end on test servers, but it hasn't had an outside security review. Try it on a spare machine before you trust it with real sites.
@@ -43,12 +51,32 @@ The installer prints a one-time link. Open it in your browser, and the setup wiz
 ## At a glance
 
 - **Runs on:** A fresh Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64. A VPS, a home PC, an office machine.
+- **On your PC:** Windows 10 or 11, with [Project OWN Desktop](#on-your-windows-pc), a small app that runs the same server. A Mac version is planned.
 - **Needs:** 1 GB of memory. The panel and its helper use about 37 MB together.
 - **Installs:** Only what you pick: web server, PHP, databases, email, backups, security tools, remote access, apps.
 - **Costs:** Nothing, for every feature. No paid tier, no licence key, no account.
 - **Phones home:** Never. GitHub is asked about updates only when you click, or daily if you turn that on.
 - **Leaves behind:** Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.
 - **Licence:** AGPL-3.0: it stays open, and so do changed versions run as a service.
+
+## On your Windows PC
+
+<img src="site/img/desktop.webp" width="520" align="right" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log">
+
+**No server yet? Project OWN Desktop is a small app that runs the same server, with the same panel, on Windows 10 or 11.** Build sites on it before they go live, or turn an old laptop into a host for real, with nothing to wipe for Linux.
+
+```powershell
+irm https://zaimzamzuri.my/project-own/win | iex
+```
+
+- **One button sets it up**, in about 10 minutes. It runs inside WSL, the Linux that's built into Windows, and turns that on for you.
+- **Nothing to sign in to.** The panel answers this PC only, and your sites open at names such as `shop.localhost`.
+- **Ready to host.** Cloudflare Tunnel puts sites online with no router settings, and the app keeps the PC awake.
+- **Memory only while it runs.** Stop gives it all back.
+
+Or [download OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe). Windows 10 needs version 2004 or newer. How it works is in [desktop/README.md](desktop/README.md). On a Mac? Not yet: a Mac version is planned.
+
+<br clear="both">
 
 ## A look around
 
@@ -86,11 +114,7 @@ Real screens from a demo server called my-server, with example.com sites. Select
 </td>
 </tr>
 <tr>
-<td width="50%" valign="top">
-<img src="site/img/desktop.webp" width="380" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log">
-<p><b>Project OWN Desktop.</b><br>The same server on your Windows PC, or a spare laptop turned into a host as it is.</p>
-</td>
-<td width="50%" valign="top">
+<td colspan="2" valign="top">
 <p><b>And everything else.</b><br>Load balancers, deploys from Git, staging copies, backups you can bring back, game servers, moving in from cPanel, AI assistants and the API: every part is in <a href="#what-it-does">What it does</a>, below.</p>
 </td>
 </tr>
@@ -422,12 +446,12 @@ Memory was measured about a minute after each app's first start, with nothing in
 </details>
 
 <details>
-<summary><b>Project OWN Desktop</b>: the same stack on your own Windows PC, for building sites locally</summary>
+<summary><b>Project OWN Desktop</b>: the same server on your own Windows PC, to build sites on or host them from</summary>
 
 <br>
 
 - **Project OWN itself, on your PC.** Project OWN Desktop runs this server, with its panel, inside WSL, to build and test with exactly what your server runs. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
-- **A small Windows app** ([OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release) that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
+- **A small Windows app**, installed with one line in PowerShell, `irm https://zaimzamzuri.my/project-own/win | iex` (or [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release), that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
 - **Set up** does everything: turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd, and runs Project OWN's installer with `--desktop`. About 10 minutes.
 - **No passwords to remember, no certificate warning.** The panel only answers this PC, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
 - **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send every `.localhost` name to this computer and WSL passes it on, so there's no hosts file to edit. Share a site with a link or a tunnel, like on a server.
@@ -787,7 +811,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
-| v0.31.0 to v0.31.1 | 2026-12-05 | Venturi (sales funnels and checkout) as a one-click PHP app, its jobs every minute, staging copies with their own address; OpenLiteSpeed reads a staging copy's `.htaccess` at once; Venturi 0.8.1, which says when emails don't go out |
+| v0.31.0 to v0.31.2 | 2026-12-05 to 2026-12-22 | Venturi (sales funnels and checkout) as a one-click PHP app, its jobs every minute, staging copies with their own address; OpenLiteSpeed reads a staging copy's `.htaccess` at once; Venturi 0.12.0 with a security fix ([update shops you already have](https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi)), and the newest WordPress, Joomla, MediaWiki, Nextcloud, Drupal 11 and Matomo |
 | v0.27.0 to v0.30.1 | 2026-12-02 to 2026-12-03 | Site limits, panel access through an SSH tunnel only, `own reset-password`, locked offsite copies, installs through a proxy; syslog and previews; a copy of the backups on your own PC; an update that doesn't work is undone by itself, limits for catalogue apps; Debian on arm64 tested on every change |
 | v0.21.0 to v0.26.0 | 2026-12-01 to 2026-12-02 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB; staging copies; alerts and scheduled tasks |
 | v0.20.0 | 2026-12-01 | Ubuntu 26.04, a spam filter that learns, Ruby apps, documentation on the website, a new mark; a security fix for hidden files |

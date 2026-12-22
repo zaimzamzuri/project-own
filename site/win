@@ -1,0 +1,118 @@
+# Project OWN Desktop, in one line (in PowerShell):
+#
+#   irm https://zaimzamzuri.my/project-own/win | iex
+#
+# Project OWN (Open Web Node) on your own Windows PC: the same panel and server
+# as on Linux, inside WSL, the Linux that's built into Windows.
+#
+# This downloads OwnDesktop.exe from the latest release, checks it against the
+# release's SHA-256, puts it in %LOCALAPPDATA%\Programs\Project OWN Desktop (no
+# administrator rights), adds it to the Start menu and to Settings > Apps (to
+# remove it), and opens it. Nothing else on the PC changes until you click
+# Set up. Run it again to update.
+param(
+  [string]$From = '',   # a folder with OwnDesktop.exe and OwnDesktop.exe.sha256, to test a build before release
+  [switch]$NoLaunch,    # don't open it afterwards
+  [switch]$Uninstall    # remove the app (Settings > Apps does the same); your sites stay
+)
+
+& {
+  $ErrorActionPreference = 'Stop'
+  $ProgressPreference = 'SilentlyContinue' # Windows PowerShell 5.1 downloads slowly while drawing a progress bar
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  $Name = 'Project OWN Desktop'
+  $Repo = 'zaimzamzuri/project-own'
+  $Dir = Join-Path $env:LOCALAPPDATA "Programs\$Name"
+  $Exe = Join-Path $Dir 'OwnDesktop.exe'
+  $Shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
+  $Key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ProjectOWNDesktop'
+
+  function Say([string]$t) { Write-Host "==> $t" -ForegroundColor Cyan }
+  function Ok([string]$t) { Write-Host "    + $t" -ForegroundColor Green }
+
+  try {
+    # WSL 2, which it runs in, needs these.
+    if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Build -lt 19041) {
+      throw 'it needs 64-bit Windows 11, or Windows 10 version 2004 or newer.'
+    }
+    if (Get-Process -Name OwnDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) {
+      throw 'it''s open. Quit it from its icon next to the clock, then run this again. Your sites come back when you open it.'
+    }
+
+    if ($Uninstall) {
+      Say "Removing $Name"
+      if (Test-Path (Join-Path $Dir 'uninstall.ps1')) { & (Join-Path $Dir 'uninstall.ps1') -Quiet; Ok 'Removed.' } else { Ok 'It isn''t installed here.' }
+      return
+    }
+
+    Say "Installing $Name"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('own-desktop-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    try {
+      foreach ($f in 'OwnDesktop.exe', 'OwnDesktop.exe.sha256') {
+        if ($From) { Copy-Item (Join-Path $From $f) $tmp }
+        else {
+          try { Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/releases/latest/download/$f" -OutFile (Join-Path $tmp $f) }
+          catch { throw "couldn't download $f from GitHub ($($_.Exception.Message)). If a new release came out minutes ago, its Windows app is still being built: try again in 10 minutes." }
+        }
+      }
+      $want = ([string](Get-Content (Join-Path $tmp 'OwnDesktop.exe.sha256') -Raw)).Trim().Split(' ')[0].ToLower()
+      $got = (Get-FileHash (Join-Path $tmp 'OwnDesktop.exe') -Algorithm SHA256).Hash.ToLower()
+      if ($want -notmatch '^[0-9a-f]{64}$' -or $want -ne $got) { throw 'the download doesn''t match the release''s SHA-256, so nothing was installed.' }
+      Ok 'Downloaded, and checked against the release''s SHA-256'
+
+      New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+      Copy-Item (Join-Path $tmp 'OwnDesktop.exe') $Exe -Force
+      Ok "In $Dir"
+
+      $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
+      $lnk.TargetPath = $Exe
+      $lnk.WorkingDirectory = $Dir
+      $lnk.Description = 'Project OWN (Open Web Node) on this PC'
+      $lnk.Save()
+      Ok 'Added to the Start menu'
+
+      $un = Join-Path $Dir 'uninstall.ps1'
+      Set-Content -Path $un -Encoding UTF8 -Value @"
+# Removes the Project OWN Desktop app (Settings > Apps runs this). Its Linux system, with your sites in it, stays:
+# "Remove from this PC" in the app deletes that, or run  wsl --unregister ProjectOWN
+param([switch]`$Quiet)
+`$ErrorActionPreference = 'SilentlyContinue'
+function Tell([string]`$t) { if (`$Quiet) { Write-Host "    `$t" } else { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show(`$t, '$Name') } }
+if (Get-Process -Name OwnDesktop | Where-Object { `$_.Path -eq '$($Exe -replace "'", "''")' }) { Tell 'Quit $Name first (its icon next to the clock), then remove it again.'; exit 1 }
+Remove-Item '$($Shortcut -replace "'", "''")' -Force
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name '$Name' -Force
+Remove-Item '$Key' -Recurse -Force
+`$sites = Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -PathType Container
+if (`$sites) { `$sites = [bool](Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' | Where-Object { `$_.GetValue('DistributionName') -eq 'ProjectOWN' }) }
+Set-Location `$env:SystemRoot
+Remove-Item '$($Dir -replace "'", "''")' -Recurse -Force
+if (`$sites) { Tell "$Name is removed. Your sites are still on this PC, in its Linux system. To delete them too, run in PowerShell:  wsl --unregister ProjectOWN" } else { Tell '$Name is removed.' }
+"@
+      New-Item -Path $Key -Force | Out-Null
+      $size = [int]((Get-ChildItem $Dir -Recurse | Measure-Object Length -Sum).Sum / 1024)
+      $vals = @{
+        DisplayName = $Name; Publisher = 'Project OWN (open source)'; DisplayIcon = $Exe; InstallLocation = $Dir
+        URLInfoAbout = 'https://zaimzamzuri.my/project-own'; HelpLink = "https://github.com/$Repo"
+        UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$un`""
+      }
+      foreach ($k in $vals.Keys) { New-ItemProperty -Path $Key -Name $k -Value $vals[$k] -PropertyType String -Force | Out-Null }
+      foreach ($k in 'NoModify', 'NoRepair') { New-ItemProperty -Path $Key -Name $k -Value 1 -PropertyType DWord -Force | Out-Null }
+      New-ItemProperty -Path $Key -Name EstimatedSize -Value $size -PropertyType DWord -Force | Out-Null
+      Ok 'Added to Settings > Apps, to remove it later'
+    } finally {
+      Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not $NoLaunch) {
+      Start-Process -FilePath $Exe -WorkingDirectory $Dir
+      Ok 'Opened'
+    }
+    Write-Host ''
+    Write-Host '  Next: click Set up in its window. It takes about 10 minutes, and turns on WSL first if it''s off'
+    Write-Host '  (Windows asks once, then restarts).'
+  } catch {
+    Write-Host "${Name}: $($_.Exception.Message)" -ForegroundColor Red
+    if ($PSCommandPath) { $global:LASTEXITCODE = 1; throw }
+  }
+}

@@ -2,6 +2,28 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.31.2 (2026-12-22)
+
+**Security**
+- **Venturi 0.12.0** for new shops. Every Venturi before 0.11.3 has a security problem: after paying, the address a buyer returned to ended in a short code that could be guessed, so someone could open another buyer's order. **Updating Project OWN doesn't change a shop you already have**: its files are yours. [Update it now](https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi); it takes a few minutes, and your settings, orders and pictures stay.
+
+**Added**
+- **Project OWN Desktop installs with one line**, in PowerShell: `irm https://zaimzamzuri.my/project-own/win | iex`. It's checked against the release's SHA-256, needs no administrator rights, goes in the Start menu, and comes off again in Windows' Settings › Apps. The README and the website now say at the top that Project OWN runs on your Windows PC too.
+
+**Changed**
+- One-click PHP apps install their newest versions: WordPress 7.2, Joomla 6.2.2, MediaWiki 1.47.1 (which needs PHP 8.3), Nextcloud 35.0.4, Drupal 11.5.1, Matomo 6.0.1. Drupal stays on 11: Drupal 12 needs PHP 8.5 and lays its files out differently.
+- App sites set up from now on get Node.js 22.24.0 and 24.24.0, Go 1.26.12 and 1.27.5, Python 3.14.11, Bun 1.5.0 and Deno 2.9.9. One you already have keeps its build until you change its version or start command.
+
+**Fixed**
+- A one-click site's card said its app "keeps its own files up to date". WordPress, Joomla, Nextcloud and Matomo do, from their own admin pages; MediaWiki, Drupal and Venturi don't. Their card now says so and links to the steps, and the guide has them for Venturi.
+
+**Tests**
+- A shop that Project OWN 0.31.1 installed with Venturi 0.8.1 (644 orders, 1,160 customers, 11 pictures), brought up to date with the guide's own lines on a fresh Debian 13: its pages, sign-in, settings and pictures stay, every order is unchanged, and a new order goes through.
+- On amd64, fresh Debian 13 and Ubuntu 24.04: the main test, the one-click PHP apps, staging copies and workers, and Optimize on Ubuntu 24.04.
+- On arm64, all 24 live suites: Ubuntu 22.04 and 24.04, Debian 12 and 13.
+- The one-line Windows installer: a first install, an update over itself, a changed download (refused) and removing it again.
+- wp-cli 3 prints `true` where wp-cli 2 printed `1`; the Optimize test reads both.
+
 ## v0.31.1 (2026-12-05)
 
 **Changed**
