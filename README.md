@@ -5,7 +5,7 @@
 
 <div align="center">
 
-[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328) [![Windows 10 · 11 and macOS 13 or newer, with Project OWN Desktop](https://img.shields.io/badge/on%20your%20computer-Windows%2010%20%C2%B7%2011%20%C2%B7%20macOS%2013%2B-1f2328)](#on-your-own-computer)
+[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328) [![Windows 10 · 11 and macOS 13 or newer, with Project OWN Desktop](https://img.shields.io/badge/on%20your%20computer-Windows%2010%20%C2%B7%2011%20%C2%B7%20macOS%2013%2B-1f2328)](#on-your-own-computer)
 
 **[Website](https://zaimzamzuri.my/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.my/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -61,7 +61,7 @@ On a server, the installer prints a one-time link. Open it in your browser, and 
 - **Needs:** 1 GB of memory. The panel and its helper use about 37 MB together.
 - **Installs:** Only what you pick: web server, PHP, databases, email, backups, security tools, remote access, apps.
 - **Costs:** Nothing, for every feature. No paid tier, no licence key, no account.
-- **Phones home:** Never. GitHub is asked about updates only when you click, or daily if you turn that on.
+- **Phones home:** Never. GitHub is asked for newer versions when you click, when you install or update an app, or daily if you turn that on.
 - **Leaves behind:** Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.
 - **Licence:** AGPL-3.0: it stays open, and so do changed versions run as a service.
 
@@ -267,6 +267,7 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
   - Node.js 22 (the server's own package) comes from NodeSource's repository, with its key pinned.
 - **Bots and workers**: an app with no website, such as a Discord or Telegram bot or a queue worker. It runs, restarts and deploys from Git like any app, keeps its token in its settings, and has no domain, DNS check or certificate.
 - **One-click PHP apps**, like Softaculous but open. **WordPress, Joomla, MediaWiki, Nextcloud and Venturi** (sales funnels and checkout) install completely into an empty PHP site: the official release, checked against a pinned SHA-256, a database and an admin account made for you, the password shown once. **Drupal and Matomo** are unpacked with their database ready, to finish in the browser. Venturi keeps its code, settings and orders beside the public folder, out of the web server's reach, and a staging copy of it gets its own address. Installers get their passwords on standard input, never on a command line, where other users on the server could see them.
+  - **Updates:** WordPress, Joomla, Nextcloud and Matomo update themselves from their admin pages. For Venturi there's an **Update** button: a safety snapshot first, the new files in all at once while the shop stays open, and the old ones back by themselves if it doesn't work, with every order kept.
 - **Your own app.** A site can also forward to any program you run yourself on a local port, WebSockets included.
 
 </details>
@@ -359,12 +360,13 @@ Every section below opens with a click. Nothing has been shortened; it's only fo
 Memory was measured about a minute after each app's first start, with nothing in it yet; apps use more while busy.
 
 - **Each app gets its own address** with a certificate, like any site.
-- **Apps run in Docker**, at pinned versions that only change when Project OWN is updated, and listen only on 127.0.0.1: Docker's published ports would otherwise skip the firewall. Game servers publish their one game port, which the firewall opens on purpose. Doctor names any other container's port open to the internet this way.
+- **Apps run in Docker**, at pinned versions that only change when you click Update, and listen only on 127.0.0.1: Docker's published ports would otherwise skip the firewall. Game servers publish their one game port, which the firewall opens on purpose. Doctor names any other container's port open to the internet this way.
 - **Limits** for an app (CPU, memory and processes, all its containers together, its database too) are set on its site's page: its containers run in the site user's systemd slice.
 - **Generated passwords** are shown once and kept only in a root-only file.
 - **Room checks.** Each card says how much memory and disk the app needs. The panel warns when the server has too little memory (you can install anyway) and won't fill the disk (it keeps 1 GB spare).
 - **Rules:** an app can need a package first (webmail needs email) or be one per server; the catalogue says why one can't be installed yet.
-- **Update** moves an app to a newer version from the catalogue, keeping its data and passwords. If the download fails, nothing changes.
+- **Update** moves an app to its newest version, keeping its data and passwords. A safety copy goes to its backups first, and if the new version doesn't run, the app goes back by itself to the version and data it had. If the download fails, nothing changes.
+- **New versions don't wait for a new Project OWN.** The versions of these apps, the one-click PHP apps and the languages come from one list, which a public workflow keeps up to date: each new version waits two days, then is installed on a fresh server and updated to from the one before it, and only what works is listed. The list is signed, and your server checks the signature. Prefer another version, or a mirror of your own? [Your own list](https://zaimzamzuri.my/project-own/docs/apps.html#own-versions) goes over it.
 - **Remove** frees the disk its program took, and keeps its data unless you ask otherwise.
 - **Your own Docker apps.** Paste a compose file, or start from an image on Docker Hub and Project OWN writes one; name the service and port that serve the page, and it gets its own site with HTTPS. Before anything runs, Docker Compose reads the file on the server and the helper holds it to strict rules: images only (nothing built), no privileged mode, added capabilities, devices, host network, host processes or IPC, other runtimes, sysctls or relaxed security profiles, nothing mounted from outside the app's own folder (so never `/` or the Docker socket), no external networks or volume driver options. Its own published ports are replaced by one on 127.0.0.1, behind its site.
 - **Community apps**: templates anyone can add to by pull request, at [own-community-apps](https://github.com/zaimzamzuri/own-community-apps), listed on the Apps page. Its CI starts every app and waits for its page before a template is merged; on your server they install as your own apps, through the same checks.
@@ -642,7 +644,7 @@ curl -H "Authorization: Bearer own_..." https://your-server:8443/api/sites
 | MCP | `POST /api/mcp`: the MCP server, for AI assistants (one JSON-RPC message per request) |
 | App sites (Node.js, Python, Ruby and the rest) | `GET`/`PUT /api/sites/{id}/app` (status, start command), `POST /api/sites/{id}/app/restart` and `/stop`, `GET /api/sites/{id}/app/logs`, `GET`/`PUT /api/sites/{id}/app/env` (settings) |
 | Deploys | `POST /api/sites/{id}/deploy` deploys (a deploy-level token is enough, for CI); `/deploy/rollback`; webhooks arrive at `/api/hooks/deploy/{id}` |
-| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the catalogue's version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps; `POST /api/balancers/probe` tests backends; `GET`/`PUT /api/sites/{id}/balancer` and `POST /api/sites/{id}/balancer/check` for a load balancer (add one with `POST /api/sites` and `"kind": "balancer"`); `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
+| Apps | `GET /api/apps` lists the catalogue and what's installed; `POST /api/apps` installs; `POST /api/apps/{id}/update` updates to the newest version; `POST /api/apps/{id}/command` sends a command to a game server's console; `GET /api/apps/{id}/relay-code` shows a Riftline relay's code again; `POST /api/apps` with `"name": "custom"` and a `custom` compose file installs your own app; `GET /api/apps/community` lists the community catalogue; `GET /api/runtimes` lists the kinds of app sites and their versions, `GET /api/runtimes/here` the ones on this server, and `POST /api/runtimes/update` updates one; `GET /api/phpapps` and `POST /api/sites/{id}/phpapp` for one-click PHP apps, `GET /api/sites/{id}/phpapp` says which version runs, and `POST /api/sites/{id}/phpapp/update` updates it (Venturi); `POST /api/balancers/probe` tests backends; `GET`/`PUT /api/sites/{id}/balancer` and `POST /api/sites/{id}/balancer/check` for a load balancer (add one with `POST /api/sites` and `"kind": "balancer"`); `GET`/`POST /api/sites/{id}/optimize` for a PHP site's Optimize card (`{"item": "wp-cache", "on": true}`, or `{"recommended": true}`); `/api/apps/{id}/backups`, `/restore` and `/backup-plan` for its backups; `DELETE /api/apps/{id}` removes (add `?deleteData=1` to delete its data too); `/api/apps/{id}/logs` |
 | Backups | `/api/sites/{id}/backups` for one site; `GET`/`PUT`/`DELETE /api/backups/offsite` for offsite copies (with how protected S3 copies are), `POST /api/backups/offsite/copy` to copy now; `GET /api/backups/kit` (owners only) for the recovery kit; `POST /api/backups/recover` brings sites back from a kit (`at`: as they were then) |
 | Preview and logs | `POST /api/sites/{id}/preview`, `PUT /api/settings/preview`; `GET`/`PUT`/`DELETE /api/syslog`, `POST /api/syslog/test` |
 | Limits | `GET`/`PUT /api/sites/{id}/limits` (CPU, memory, processes, PHP requests at once), `GET /api/usage` for every site's use |
@@ -670,6 +672,7 @@ A token never has more access than the person who made it.
 | `/var/lib/own` | The panel's state (one JSON file), sessions (hashes only) and the activity log |
 | `/srv/own/sites/DOMAIN` | Each site's files, owned by its own Linux user |
 | `/srv/own/apps/ID` | Each app's compose file, secrets (root only) and data |
+| `/etc/own/app-list.txt`, `app-list.json` | The newest signed list of apps' versions, and [your own](https://zaimzamzuri.my/project-own/docs/apps.html#own-versions) if you write one |
 | `/etc/own/ssl/DOMAIN` | Certificates |
 | `/var/backups/own/ID` | Each site's encrypted backup repository; keys in `/etc/own/backup-keys` (root only) |
 | `/var/vmail/DOMAIN` | Mail, owned by the `vmail` user |
@@ -734,7 +737,7 @@ browser / API client / AI assistant
 - **The browser side.** A strict Content-Security-Policy with no inline scripts or styles, `X-Frame-Options: DENY`, and all text placed with `textContent`, never `innerHTML`.
 - **Sites kept apart.** Each site its own Linux user, PHP limited to its folder, its own database user, logs read without following links.
 - **Deploys and SFTP** run as the site's user, never root; webhooks must be signed; SFTP is files only.
-- **Updates** only from this project's releases, signed, and checked against their signed SHA-256 lists.
+- **Updates** only from this project's releases, signed, and checked against their signed SHA-256 lists. The list of apps' versions is signed too, with a key of its own, and can only name each app's official downloads.
 - **Imports** trust nothing in an uploaded backup: unpacked unprivileged, no links followed.
 
 Found a problem? Please report it privately: [SECURITY.md](SECURITY.md) says how.
@@ -796,9 +799,9 @@ Live tests on a real server, on fresh installs of each of the five systems (Debi
 | `helpers` | Sites, databases, backups and restores, straight through the helper |
 | `security`, `fw` | fail2ban, the check-up, the malware scan; the firewall and its undo |
 | `sftp`, `deploy` | SFTP sign-ins; Git deploys, webhooks and rollback |
-| `apps`, `appbackup`, `games`, `relay` | App installs, updates and backups; Minecraft servers; the Riftline relay, with real traffic through it |
+| `apps`, `appbackup`, `games`, `relay` | App installs, backups, updates from an older version, and one that doesn't run going back by itself; Minecraft servers; the Riftline relay, with real traffic through it |
 | `lgsm`, `custom` | A LinuxGSM game (Luanti) with its ports read and opened; your own compose files and a community app, served through their sites, and compose files that ask for too much refused |
-| `workers`, `phpapps` | A Bun worker with no website, Node.js 22 switched to 24, Python 3.13; WordPress, Joomla, MediaWiki, Nextcloud and Venturi installed for real (Venturi's owner signed in, its jobs timer run, a staging copy and a push back each keeping their own address), Drupal and Matomo ready to finish, with no password in the process list |
+| `workers`, `phpapps` | A Bun worker with no website, an older Node.js 22 updated under a running site, then switched to 24, Python 3.13; WordPress, Joomla, MediaWiki, Nextcloud and Venturi installed for real (Venturi's owner signed in, its jobs timer run, a staging copy and a push back each keeping their own address), an older Venturi shop with a month of orders updated while visitors come, and new versions that don't work going back, Drupal and Matomo ready to finish, with no password in the process list |
 | `optimize` | OPcache, upload limits and session clean-up in a real site; a tuned WordPress whose page cache hits and whose background-jobs timer runs; XML-RPC refused and back; timers following their site into the bin and back |
 | `balancer` | Backends tested (a dead one explained, another app and its sessions noticed), a balancer built, 30 visits shared between two real backends, the proof and its failover drill, a backend killed while visitors still get in, Doctor's advice, backends changed |
 | `offsite` | Offsite copies and bringing sites back from a recovery kit |
@@ -831,8 +834,11 @@ They're in [test/live](test/live). Read its README first: they change the server
 
 Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/release.yml). It tests, builds the program for amd64 and arm64, signs its SHA-256 list with the release key (a repository secret, `RELEASE_SIGNING_KEY`), publishes them with the installer, then updates the website so the install line serves the new version.
 
+The versions of other people's software have a [workflow of their own](.github/workflows/app-list.yml), four times a day: it looks for new ones, tries each on a fresh server and publishes the signed list as the [app-list](https://github.com/zaimzamzuri/project-own/releases/tag/app-list) release, which servers fetch.
+
 | Version | Date | What it brought |
 |---|---|---|
+| v0.33.0 | 2026-12-23 | New versions of apps, PHP apps and languages without waiting for a new Project OWN, each tried on a fresh server first; an **Update** button for Venturi shops and for languages; app updates that undo themselves; a panel that fits a phone; the spam filter fixed on Ubuntu 22.04 on ARM |
 | v0.32.0 | 2026-12-23 | Project OWN Desktop for Mac, and light and dark for both apps; WordPress and apps at `NAME.localhost` open with no certificate warning; the Windows app updates with its sites still running |
 | v0.31.0 to v0.31.2 | 2026-12-05 to 2026-12-22 | Venturi (sales funnels and checkout) as a one-click PHP app, its jobs every minute, staging copies with their own address; OpenLiteSpeed reads a staging copy's `.htaccess` at once; Venturi 0.12.0 with a security fix ([update shops you already have](https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi)), and the newest WordPress, Joomla, MediaWiki, Nextcloud, Drupal 11 and Matomo |
 | v0.27.0 to v0.30.1 | 2026-12-02 to 2026-12-03 | Site limits, panel access through an SSH tunnel only, `own reset-password`, locked offsite copies, installs through a proxy; syslog and previews; a copy of the backups on your own PC; an update that doesn't work is undone by itself, limits for catalogue apps; Debian on arm64 tested on every change |
@@ -888,7 +894,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 **What happens if the project stops?** Your server is plain Debian or Ubuntu with standard config files. Your sites keep running without the panel, and anyone can carry the code on.
 
-**Does it send anything anywhere?** No telemetry, no account, no tracking. It contacts GitHub only to check for updates when you ask (or daily if you turn that on), Let's Encrypt for certificates, and the package repositories you install from.
+**Does it send anything anywhere?** No telemetry, no account, no tracking. It contacts GitHub to look for newer versions when you ask, when you install or update an app, or daily if you turn that on; Let's Encrypt for certificates; and the package repositories you install from.
 
 **Can I run it at home, behind my router?** Yes. Tailscale reaches it from your own devices, Cloudflare Tunnel puts sites online without opening ports, and share links work with no account at all.
 

@@ -39,7 +39,7 @@ document.documentElement.classList.add('js');
   "description": "A free, open-source control panel that turns a fresh Debian or Ubuntu server into a home for websites, Node.js, Python and Ruby apps, email, backups and game servers, installed in one line.",
   "url": "https://zaimzamzuri.my/project-own/",
   "downloadUrl": "https://github.com/zaimzamzuri/project-own/releases/latest",
-  "softwareVersion": "0.32.0",
+  "softwareVersion": "0.33.0",
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Server control panel",
   "operatingSystem": "Debian 12, Debian 13, Ubuntu 22.04, Ubuntu 24.04, Ubuntu 26.04, Windows 10, Windows 11, macOS 13 or newer",
@@ -459,6 +459,12 @@ input[type="checkbox"], input[type="radio"] { font: inherit; }
 .cc-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
 .cc-pick button { border: 1px solid var(--rule-2); background: var(--card); border-radius: 9px; padding: 8px 12px; font: 600 .78rem var(--mono); cursor: pointer; text-align: left; }
 .cc-pick button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.up-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+.up-row b { display: block; font-size: 1.1rem; }
+.up-row small { font: 500 .78rem var(--mono); color: var(--muted); }
+.upd .bk-log { min-height: 262px; }
+.upd .bk-log:empty::before { content: "Click Update to see what your server does, step by step."; display: block; padding: 12px 0; font-size: .92rem; color: var(--muted); }
+.duo.upd { margin: 40px 0; }
 .cc-con pre { min-height: 200px; }
 .cc-v { padding: 0 18px 18px; font: .8rem/1.6 var(--mono); }
 .cc-v p { margin: 0 0 4px; }
@@ -833,7 +839,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
 <section class="hero" aria-labelledby="h1" data-p="">
   <div class="wrap">
     <div>
-      <div class="kicker"><span><span class="dot"></span><a href="https://github.com/zaimzamzuri/project-own/releases/tag/v0.32.0">v0.32.0</a></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
+      <div class="kicker"><span><span class="dot"></span><a href="https://github.com/zaimzamzuri/project-own/releases/tag/v0.33.0">v0.33.0</a></span><span>Early beta</span><span>Free and open source</span><span>AGPL-3.0</span></div>
       <h1 id="h1"><span class="line">Own your</span><span class="line">whole stack,</span><span class="line accent">in one line.</span></h1>
       <p class="lead"><strong>Project OWN (Open Web Node)</strong> is a free control panel for your own server. One command turns a fresh Debian or Ubuntu server, a cheap VPS or an old PC into a home for your <strong>websites, apps, email and game servers</strong>. Then a step-by-step panel walks you through the rest, in plain words. No server yet? It runs on your <strong>Windows PC or Mac</strong> too.</p>
       <p class="cmd-l" id="on-linux">On a Debian or Ubuntu server</p>
@@ -1162,7 +1168,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       <div><dt>Limits that hold</dt><dd>CPU, memory, processes and PHP requests at once, counting everything a site runs. Over its share it slows down instead of slowing the others.</dd></div>
       <div><dt>A preview address</dt><dd>Try a site at <code>SITEID.A-B-C-D.sslip.io</code>, or under your own wildcard domain, before its domain points at the server.</dd></div>
       <div><dt>Scheduled tasks</dt><dd>Cron jobs as the site's user in its sandbox, from every minute to weekly, with the last run, its output and <b>Run now</b>.</dd></div>
-      <div><dt>One-click PHP apps</dt><dd>WordPress, Joomla, MediaWiki, Nextcloud and Venturi installed in full; Drupal and Matomo ready to finish. Each release checked against a pinned SHA-256.</dd></div>
+      <div><dt>One-click PHP apps</dt><dd>WordPress, Joomla, MediaWiki, Nextcloud and Venturi installed in full; Drupal and Matomo ready to finish. Each release checked against a pinned SHA-256, and new ones tried on a fresh server first.</dd></div>
       <div><dt>Load balancers</dt><dd>One domain in front of up to 16 backends. The builder tests each one, sends 30 visits through, takes each out in turn, and only then says it works.</dd></div>
       <div><dt>The bin</dt><dd>A deleted site waits 7 days, files, databases and settings together, and comes back in one click.</dd></div>
       <div><dt>Certificates</dt><dd>Free from Let's Encrypt, renewed by themselves. Self-signed until DNS points here, so HTTPS works from the first minute.</dd></div>
@@ -1231,6 +1237,26 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       <article class="app" data-cat="Games" data-need="512"><h3>Riftline relay</h3><p>Lower, steadier ping: <a href="https://zaimzamzuri.my/riftline/">Riftline</a> on Windows sends a game's traffic through your server, on a better path.</p><div class="specs"><span class="need">needs 512 MB</span><span>14 MB used</span><span>0.1 GB disk</span></div></article>
     </div>
     <p class="note rv">"Needs" is the least server memory the app is happy with; "used" was measured about a minute after its first start, with nothing in it yet. The panel warns when memory is short and never fills the disk (it keeps 1 GB spare).</p>
+    <div class="duo upd rv">
+      <div class="side">
+        <h3>New versions, tried before you see them.</h3>
+        <p>Four times a day, a <a href="https://github.com/zaimzamzuri/project-own/blob/main/.github/workflows/app-list.yml">public workflow</a> looks for new versions of every app and language here. Each one waits two days, then it's installed on a fresh server and updated to from the version before it. What works goes on a signed list, and your panel offers it.</p>
+        <ul class="ticks">
+          <li><b>Nothing updates by itself</b>: you click, when it suits you.</li>
+          <li><b>A safety copy first.</b> If the new version doesn't run, the old one comes back with its data.</li>
+          <li><b>For Venturi shops and languages too</b>: a shop stays open while its new files go in, and Node.js, Python and the rest have a button under Packages.</li>
+          <li><b>Rather choose yourself?</b> <a href="docs/apps.html#own-versions">Your own list</a> goes over ours.</li>
+        </ul>
+      </div>
+      <div class="win">
+        <div class="win-t"><i></i><i></i><i></i><span>my-server · Apps</span><em>Try it</em></div>
+        <div class="win-b">
+          <div class="up-row"><div><b>Vaultwarden</b><small id="upVer">version 1.37.3</small></div><button class="btn red" type="button" id="upGo">Update to 1.38.0</button></div>
+          <label class="bk-lock"><input type="checkbox" id="upBad"> Pretend the new version doesn't run</label>
+          <ol class="bk-log" id="upLog" aria-live="polite"></ol>
+        </div>
+      </div>
+    </div>
     <div class="duo games rv">
       <div class="win gm">
         <div class="win-t"><i></i><i></i><i></i><span>my-server · Apps › Game server (LinuxGSM)</span><em>Search</em></div>
@@ -1601,7 +1627,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
         </table>
       </div>
       <div class="honest rv">
-        <div class="tnums"><div><b>46</b><span>live test scripts in <code>test/live</code></span></div><div><b>169</b><span>Go test functions, on amd64 and arm64</span></div><div><b>12</b><span>older releases upgraded intact, from v0.1.2 on</span></div></div>
+        <div class="tnums"><div><b>49</b><span>live test scripts in <code>test/live</code></span></div><div><b>197</b><span>Go test functions, on amd64 and arm64</span></div><div><b>12</b><span>older releases upgraded intact, from v0.1.2 on</span></div></div>
         <div class="box"><h3><svg class="i" style="color:var(--ok)"><use href="#i-check"/></svg>Also tested</h3><ul>
           <li>A real 1 GB Oracle Cloud server, installed and upgraded with the one-line installer.</li>
           <li>Debian 13 in a machine limited to 1 GB: every suite passed, 345 MB still free.</li>
@@ -1622,7 +1648,8 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       <h3>Shipping in the open.</h3>
       <p>Every release is tagged, built by GitHub Actions for amd64 and arm64, published with a signed SHA-256 list, and written up in the <a href="https://github.com/zaimzamzuri/project-own/blob/main/CHANGELOG.md">changelog</a>.</p>
       <ol class="river" reversed>
-        <li class="latest"><span class="v">v0.32.0</span><span class="d">Dec 23</span><p>Project OWN Desktop <a href="#windows">for your Mac</a>, in one line, and its Windows app updates with your sites still running.</p></li>
+        <li class="latest"><span class="v">v0.33.0</span><span class="d">Dec 23</span><p>New versions of apps and languages, <a href="docs/apps.html#versions">tried first</a> and without waiting for a new Project OWN; an Update button for Venturi shops; a panel that fits a phone.</p></li>
+        <li><span class="v">v0.32.0</span><span class="d">Dec 23</span><p>Project OWN Desktop <a href="#windows">for your Mac</a>, in one line, and its Windows app updates with your sites still running.</p></li>
         <li><span class="v">v0.31.2</span><span class="d">Dec 22</span><p>New shops get Venturi 0.12.0, with a security fix; <a href="docs/apps.html#update-venturi">update the ones you have</a>. The newest WordPress, Joomla, MediaWiki, Nextcloud, Drupal 11 and Matomo.</p></li>
         <li><span class="v">v0.31.1</span><span class="d">Dec 5</span><p>Venturi 0.8.1 for new shops: it says when receipts can't be sent, and why. Tested on a real Oracle Cloud server.</p></li>
         <li><span class="v">v0.31.0</span><span class="d">Dec 5</span><p>Venturi (sales funnels and checkout) is one click away, its jobs run every minute, and staging copies keep their own address.</p></li>
@@ -1633,9 +1660,8 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
         <li><span class="v">v0.27.0</span><span class="d">Dec 2</span><p>Limits for each site; the panel behind an SSH tunnel; a forgotten-password link; locked offsite copies; installing behind a proxy.</p></li>
         <li><span class="v">v0.26.0</span><span class="d">Dec 2</span><p>Alerts by email, Discord, Slack, Telegram or ntfy; scheduled tasks per site.</p></li>
         <li><span class="v">v0.25.0</span><span class="d">Dec 2</span><p>Staging copies, pushed back with a safety snapshot.</p></li>
-        <li><span class="v">v0.24.0</span><span class="d">Dec 1</span><p>PostgreSQL beside MariaDB, with backups and recovery.</p></li>
       </ol>
-      <p class="note">38 releases since the first public beta on 29 November 2026. <a href="https://github.com/zaimzamzuri/project-own/releases">Every release</a>.</p>
+      <p class="note">43 releases since the first public beta on 29 November 2026. <a href="https://github.com/zaimzamzuri/project-own/releases">Every release</a>.</p>
     </div>
   </div>
 </section>
@@ -1801,7 +1827,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
     <div class="faq rv">
       <details><summary>Is it really free?</summary><p>Yes, every feature, forever. There's no paid tier, no licence key and no account. It's AGPL-3.0, so it stays open, and changed versions run as a service must share their source too.</p></details>
       <details><summary>What happens if the project stops?</summary><p>Your server is plain Debian or Ubuntu with standard configuration files. Your sites keep running without the panel, and anyone can carry the code on.</p></details>
-      <details><summary>Does it send anything anywhere?</summary><p>No telemetry, no account, no tracking. It contacts GitHub only to check for updates when you ask (or daily if you turn that on), Let's Encrypt for certificates, and the package repositories you install from. This page has no tracking or cookies either, and its fonts are served from here.</p></details>
+      <details><summary>Does it send anything anywhere?</summary><p>No telemetry, no account, no tracking. It contacts GitHub to look for newer versions when you ask, when you install or update an app, or daily if you turn that on; Let's Encrypt for certificates; and the package repositories you install from. This page has no tracking or cookies either, and its fonts are served from here.</p></details>
       <details><summary>How much server do I need?</summary><p>1 GB of memory for sites, email and the smaller apps. Apps need more, from 512 MB for Vaultwarden to 4 GB for Immich, and the panel checks before installing. Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64.</p></details>
       <details><summary>Can I run it at home, behind my router?</summary><p>Yes. Tailscale reaches it from your own devices, Cloudflare Tunnel puts sites online without opening ports, and share links work with no account at all.</p></details>
       <details><summary>Which web server does it use?</summary><p>OpenLiteSpeed by default, or Nginx or Apache, chosen on the Packages page or with <code>--web=nginx</code> or <code>--web=apache</code> when installing. Switching moves every site at once, and if anything fails the old one comes back as it was.</p></details>
@@ -1921,7 +1947,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
     ['cmd', ''], ['step', '==> Checking this server'], ['ok', '    ✓ Debian GNU/Linux 13 (trixie)'], ['ok', '    ✓ Processor: amd64'], ['ok', '    ✓ Memory: 961 MB'],
     ['ok', '    ✓ Fresh server, nothing in the way'], ['step', '==> Installing the basics'], ['ok', '    ✓ ca-certificates curl nftables unattended-upgrades'],
     ['ok', '    ✓ Automatic security updates on'], ['ok', '    ✓ Added 1024 MB of swap as a safety margin'], ['step', '==> Installing Project OWN'],
-    ['ok', '    ✓ Downloaded v0.32.0 (signature and checksum checked)'], ['ok', '    ✓ Project OWN 0.32.0'], ['ok', '    ✓ Panel and helper running'], ['blank', ''],
+    ['ok', '    ✓ Downloaded v0.33.0 (signature and checksum checked)'], ['ok', '    ✓ Project OWN 0.33.0'], ['ok', '    ✓ Panel and helper running'], ['blank', ''],
     ['strong', 'Project OWN is installed.'], ['blank', ''], ['dim', 'Open this link in your browser to finish setting up'], ['dim', 'Project OWN (it works for 24 hours, once):'], ['blank', ''],
     ['link', '  https://203.0.113.10:8443/#/setup/k7QeV2nR…'], ['go', '']
   ];
@@ -2217,6 +2243,22 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       });
       box.appendChild(b);
     });
+  })();
+
+  // ---------------- 05 an app's update, in the panel's own words (internal/helper/apps.go)
+  (function () {
+    var go = $('upGo'), bad = $('upBad'), log = $('upLog'), ver = $('upVer'), done = false, t = [];
+    function say(text, cls) { log.appendChild(el('li', cls, text)); }
+    function reset() { t.forEach(clearTimeout); t = []; done = false; ver.textContent = 'version 1.37.3'; go.textContent = 'Update to 1.38.0'; go.disabled = false; log.innerHTML = ''; }
+    go.addEventListener('click', function () {
+      if (done) return reset();
+      go.disabled = true; log.innerHTML = '';
+      var steps = [['Downloading Vaultwarden 1.38.0. The old one keeps running meanwhile'], ['Taking a safety snapshot first, so this can be undone'], ['Starting Vaultwarden']];
+      if (bad.checked) steps.push(['Vaultwarden 1.38.0 doesn\'t run. Putting back what was there, with its data', 'bad'], ['Starting Vaultwarden'], ['Vaultwarden is running, on 1.37.3 as before', 'ok']);
+      else steps.push(['Vaultwarden is running', 'ok']);
+      steps.forEach(function (s, i) { t.push(setTimeout(function () { say(s[0], s[1]); if (i === steps.length - 1) { done = true; if (!bad.checked) ver.textContent = 'version 1.38.0'; go.textContent = 'Again'; go.disabled = false; } }, reduce ? 0 : 250 + i * 650)); });
+    });
+    bad.addEventListener('change', reset);
   })();
 
   // ---------------- 05 find your game
@@ -2576,7 +2618,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       ['Sites, databases, backups', 'and restores that undo themselves'],
       ['Security and firewall', 'fail2ban, check-up, malware scan, the 90-second undo'],
       ['SFTP and Git deploys', 'sign-ins, webhooks, rollback'],
-      ['Apps and game servers', 'installs, updates, backups'],
+      ['Apps and game servers', 'installs, backups, updates, one that can\'t run undone'],
       ['Offsite backups', 'copies and bringing sites back from a kit'],
       ['Node.js and Python apps', 'run, deploy, roll back'],
       ['Ruby apps', 'built from source, gems as the site, a Rack app served'],
@@ -2595,8 +2637,8 @@ footer .links { display: flex; flex-wrap: wrap; gap: 14px; }
       ['App limits', 'an app\'s containers held to its site\'s limits, Docker ports past the firewall named'],
       ['An update that goes wrong', 'a release that can\'t start undone by itself in seconds, a good one left alone'],
       ['Upgrades from older releases', 'twelve releases back to v0.1.2, filled by their own tests, all still there', [2, 4]],
-      ['Runtimes and workers', 'pinned builds, version switches, a bot with no website'],
-      ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud, no password in ps'],
+      ['Runtimes and workers', 'pinned builds, an update under a running site, version switches, a bot with no website'],
+      ['One-click PHP apps', 'WordPress, Joomla, MediaWiki, Nextcloud; an older Venturi shop updated, every order kept'],
       ['Game servers (LinuxGSM)', 'ports read and opened, console, clean removal'],
       ['Your own and community apps', 'compose files checked, dangerous ones refused'],
       ['Optimize', 'a page cache that hits, timers that run, XML-RPC refused'],

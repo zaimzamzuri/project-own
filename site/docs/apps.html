@@ -291,21 +291,17 @@ bin/rails db:prepare</code></pre></div>
       <p>Installers get their passwords on standard input, never on a command line, where other users on the server could see them. Its <a href="sites.html#optimize">Optimize</a> tune-ups start switched on.</p>
 
       <h3 id="update-php-apps">Updating a PHP app</h3>
-      <p><b>WordPress</b>, <b>Joomla</b>, <b>Nextcloud</b> and <b>Matomo</b> update from their own admin pages. The other three don't replace their own files, so their card links to the steps: <a href="https://www.mediawiki.org/wiki/Manual:Upgrading">MediaWiki</a>, <a href="https://www.drupal.org/docs/updating-drupal">Drupal</a>, and Venturi below.</p>
+      <p><b>WordPress</b>, <b>Joomla</b>, <b>Nextcloud</b> and <b>Matomo</b> update from their own admin pages. <b>Venturi</b> has a button for it on its site's page (below). <a href="https://www.mediawiki.org/wiki/Manual:Upgrading">MediaWiki</a> and <a href="https://www.drupal.org/docs/updating-drupal">Drupal</a> are updated by hand, since their extensions need a look with every new version: their card links to the steps.</p>
 
       <h3 id="update-venturi">Updating Venturi</h3>
-      <p>A new version replaces Venturi's files. Your settings, orders, pictures and pages stay. <b>Versions before 0.11.3 have a security problem</b>: someone could open another buyer's order. Update those now.</p>
-      <ol class="steps">
-      <li>On the shop's page in the panel, under <b>Backups</b>, click <b>Back up now</b>.</li>
-      <li>Sign in to the server over SSH as root (or run <code>sudo -i</code> first), and run this with your shop's domain in the first line:
-      <div class="code" data-lang="shell"><pre><code>cd /srv/own/sites/shop.example.com
-apt-get install -y unzip
-curl -fsSLo /tmp/venturi.zip https://github.com/zaimzamzuri/venturi/releases/latest/download/venturi.zip
-unzip -q /tmp/venturi.zip -d /tmp/venturi-new
-runuser -u "$(stat -c %U config.php)" -- cp -r /tmp/venturi-new/*/. .
-rm -r /tmp/venturi.zip /tmp/venturi-new</code></pre></div></li>
-      <li>Within a minute, the shop updates its database and publishes its pages again. Studio shows the version in <b>Settings</b>, <b>System</b>.</li>
-      </ol>
+      <p>Open the shop's site in the panel. When a new version is out, its <b>Its app</b> card has an <b>Update to</b> button, and Doctor says so too. <b>Versions before 0.11.3 have a security problem</b>: someone could open another buyer's order. Their card says so in red; update those now.</p>
+      <ul>
+      <li>A safety snapshot of the shop's files and database is taken first.</li>
+      <li>The shop stays open meanwhile. The new files go in all at once, its database is updated, and its pages are published again.</li>
+      <li>Your settings, orders, pictures and pages stay as they are.</li>
+      <li>If the shop doesn't work on the new version, the files from before come back by themselves, with every order kept.</li>
+      </ul>
+      <p>No button? It came with Project OWN 0.33.0: <a href="troubleshooting.html#updating">update Project OWN</a> first.</p>
 
       <h2 id="catalogue">The app catalogue</h2>
       <p>Open <b>Apps</b> for popular open-source apps, each installed with one click. Each gets its own address with HTTPS, like any site.</p>
@@ -343,11 +339,32 @@ rm -r /tmp/venturi.zip /tmp/venturi-new</code></pre></div></li>
       <h3 id="manage-apps">Updating and removing apps</h3>
       <p>Installed apps are listed at the top of <b>Apps</b>, with <b>Backups</b>, <b>Log</b> and <b>Remove</b>, and <b>Console</b> or <b>Relay code</b> for games.</p>
       <ul>
-      <li>Apps run at pinned versions. Newer ones arrive with Project OWN's updates, and you choose when to apply them: click <b>Update to</b> the new version. It keeps its data and passwords, and is offline for a minute or two. If the download fails, nothing changes. A backup first is wise.</li>
+      <li>Apps run at pinned versions, and nothing updates by itself. When a newer one is out, the app shows <b>Update to</b> the new version, and Doctor says so: you choose when. It keeps its data and passwords, and is offline for a minute or two. <b>Check for updates</b>, at the top of the page, looks for new versions now.</li>
+      <li>Before an update, a <b>safety copy</b> goes to the app's <b>Backups</b>, if there's room for one. If the download fails, nothing changes. If the new version doesn't run, the app goes back by itself to the version and the data it had.</li>
       <li><b>Remove</b> frees the disk its program took. Leave <b>Keep its data on the server</b> ticked to keep its data (in <code>/srv/own/apps/ID</code>), or untick it to delete everything, which can't be undone.</li>
       <li>Apps run in Docker and listen only inside the server: visitors reach them through their own site.</li>
       <li>An app can be given <b>limits</b> (CPU, memory and processes, for all its containers together) on its site's page. See <a href="sites.html#limits">Limits</a>.</li>
       </ul>
+
+      <h2 id="versions">Where versions come from</h2>
+      <p>Everything Project OWN installs that other people make comes at a pinned version: the apps on this page, the one-click PHP apps, and Node.js, Python and the other languages. Their versions are in one list, which gets new ones without waiting for a new Project OWN:</p>
+      <ul>
+      <li>Four times a day, a <a href="https://github.com/zaimzamzuri/project-own/blob/main/.github/workflows/app-list.yml">public workflow</a> asks each app's makers for their newest version. A new one waits two days, in case they take it back. (Venturi, made by the same hands as Project OWN, doesn't wait.)</li>
+      <li>Then it's installed on a fresh server, and updated to from the version before it. Only what works goes in <a href="https://github.com/zaimzamzuri/project-own/releases/tag/app-list">the list</a>.</li>
+      <li>The list is signed, and your server checks the signature. It asks for the newest one when you check for updates, when you install or update an app, and daily if you ticked <b>Check once a day</b>. Without GitHub, it goes on with the versions it knows.</li>
+      </ul>
+
+      <h3 id="own-versions">Your own versions</h3>
+      <p>To keep an app at the version it has, to use another one, or to download from a mirror of your own, write a list of your own on the server, as root, in <code>/etc/own/app-list.json</code>. For the apps it names, it goes over the published one:</p>
+      <div class="code" data-lang="/etc/own/app-list.json"><pre><code>{
+  "docker": {
+    "n8n": [{ "version": "3.4.1", "images": { "docker.io/n8nio/n8n": "3.4.1@sha256:..." } }]
+  },
+  "php": {
+    "wordpress": [{ "version": "7.2", "url": "https://mirror.example.com/wordpress-7.2.zip", "sha256": "..." }]
+  }
+}</code></pre></div>
+      <p>The easiest start is an app's entry from the published list, <code>/etc/own/app-list.txt</code> on your server once it has been fetched. Every image needs its digest and every download its SHA-256: they're checked as always. A mistake in your list is named on the Dashboard, and the rest of it still counts. Delete the file to go back.</p>
 
       <h2 id="games">Game servers</h2>
       <p>Game servers have no site. Players connect to the server's address and the game's port, which the firewall opens while the server exists and closes when it's removed.</p>

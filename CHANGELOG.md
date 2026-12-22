@@ -15,6 +15,7 @@ What changed in each release, newest first. The development history at the end r
 - The Apps page has a **Check for updates** button, and shows the version each app really runs.
 - **The panel fits a phone.** Lists such as your sites, apps and databases show as rows you can read and tap, instead of running off the screen, and the menu starts at the page you're on.
 - The Activity page says what was done in plain words for every action. Many showed a code name, such as `staging.push`.
+- Green text is a little darker in the light theme, so it's easier to read on its green background.
 - Safety copies are called "safety copy" in a site's or an app's backups. They said "before a restore", but updates take them too.
 - Project OWN also asks GitHub for the list of versions when you install or update an app (at most every ten minutes), not only when you check for updates. Nothing about your server is sent.
 

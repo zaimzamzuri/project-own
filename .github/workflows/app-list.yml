@@ -18,6 +18,8 @@ name: App list
 # servers' own updates don't see it.
 
 on:
+  schedule:
+    - cron: '41 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
       now:

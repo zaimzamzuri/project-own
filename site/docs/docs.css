@@ -7,7 +7,7 @@
 :root {
   --paper: #f2efe7; --paper-2: #e9e5da; --card: #fbfaf6; --ink: #16150f; --ink-2: #3a382f; --muted: #6a665a;
   --rule: #d4cdbd; --rule-2: #c3bba8; --signal: #e2492f; --signal-ink: #b5341c; --signal-soft: #f7dcd3;
-  --ok: #2c7a4b; --ok-soft: #d8eadc; --code: #16150f; --code-ink: #ece8dd; --code-dim: #8d887a;
+  --ok: #267046; --ok-soft: #d8eadc; --code: #16150f; --code-ink: #ece8dd; --code-dim: #8d887a;
   --shadow: 0 1px 0 rgba(22,21,15,.04), 0 18px 40px -18px rgba(22,21,15,.28);
   --grid: rgba(22,21,15,.055);
   --display: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;

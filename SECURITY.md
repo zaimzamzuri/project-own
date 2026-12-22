@@ -75,7 +75,15 @@ Until 1.0, only the latest release gets security fixes. Update from the panel's 
 - The release key's private half lives only in this repository's GitHub Actions secrets, where only the release workflow can use it. Its public half is in the installer, in the program and at [install/release-key.pem](install/release-key.pem); its SHA-256 fingerprint is `585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c`.
 - The new program must start before it's installed, and the previous one is kept.
 - After the restart, the program the update replaced watches the new one from a systemd unit of its own. If the panel or the helper doesn't come up on it, doesn't answer, or keeps stopping, it puts itself back, starts them again and writes down why (shown on the Dashboard, in Doctor and the activity log, and sent as an alert). Another update is refused while one is being checked.
-- GitHub is contacted only when someone checks for updates, or daily if the owner opts in.
+- GitHub is contacted only when someone checks for updates, or installs or updates an app, or daily if the owner opts in.
+
+**Versions of other people's software**
+
+- Which version of each app, PHP app and language is installed comes from a list in the program, or a newer one from this repository's `app-list` release. That one is signed with a key of its own (Ed25519; the public half is in the program and at [internal/applist/key.pem](internal/applist/key.pem)), checked before anything in it is read. A list with a wrong signature, one that's older than the server already has, or one dated in the future is refused.
+- What the list can say is limited by the program: each download has to be under its app's official address and match its SHA-256, and each image has to have its app's official name and match its digest. It can't add an app, run a command or change a setting.
+- A new version waits two days before it's tried on a fresh server, and is listed only if it works there. The machines that try it have no access to the signing key.
+- Nothing is updated by the list itself: someone clicks **Update**.
+- The owner's own list, `/etc/own/app-list.json`, may name other addresses. Only root can write it; its downloads and images are checked the same way.
 
 **Forgotten passwords**
 
