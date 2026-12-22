@@ -45,7 +45,18 @@ function h(tag, attrs, ...children) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
+  if (tag === 'table') nameCells(el);
   return el;
+}
+
+// Where there's no room for a table, such as on a phone, app.css shows each of
+// its rows as a block, so every cell has to know its column's name. A table
+// without column names that starts its rows with one (User, Password) stays
+// a table.
+function nameCells(table) {
+  const names = [...table.querySelectorAll('thead th')].map((x) => x.textContent);
+  if (!names.length && table.querySelector('tbody th')) table.classList.add('pairs');
+  for (const tr of table.querySelectorAll('tbody tr')) [...tr.cells].forEach((td, i) => { if (i > 0 && names[i]) td.dataset.label = names[i]; });
 }
 
 async function api(method, path, body) {
@@ -557,6 +568,8 @@ async function shell(r) {
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
   const view = views[r.name] || dashboard;
   view(r.arg).then((el) => main.replaceChildren(el)).catch((e) => main.replaceChildren(h('div', { class: 'notice bad' }, e.message)));
+  // On a phone the menu is one row to swipe: it starts at the page it's on.
+  requestAnimationFrame(() => { const on = nav.querySelector('.active'); if (on) nav.scrollLeft = on.offsetLeft - 48; });
   return h('div', { class: 'shell' }, side, main);
 }
 
@@ -1400,9 +1413,9 @@ function languagesCard() {
       try { const r = await api('POST', '/api/runtimes/update', { runtime: x.runtime, line: x.line }); await runJob(r.job, `Updating ${x.title} ${x.line}`); render(); } catch (e) { err.show(e); }
     };
     box.replaceChildren(h('h2', {}, 'Languages your apps run on'), h('div', { class: 'card' }, h('table', {}, h('tbody', {}, runtimes.map((x) => h('tr', {},
-      h('td', {}, h('strong', {}, `${x.title} ${x.line}`), h('div', { class: 'small muted' }, `version ${x.version}`)),
-      h('td', { class: 'small' }, x.sites.length ? x.sites.join(', ') : h('span', { class: 'muted' }, 'no app runs on it')),
-      h('td', {}, x.newer ? h('button', { class: 'small', onclick: () => update(x) }, `Update to ${x.newer}`) : h('span', { class: 'badge good' }, 'Up to date')))))), err));
+      h('td', {}, h('strong', {}, `${x.title} ${x.line}`), ' ', h('span', { class: 'small muted' }, `version ${x.version}`),
+        h('div', { class: 'small' + (x.sites.length ? '' : ' muted') }, x.sites.length ? x.sites.join(', ') : 'No app runs on it')),
+      h('td', { class: 'nw', style: 'text-align:right' }, x.newer ? h('button', { class: 'small', onclick: () => update(x) }, `Update to ${x.newer}`) : h('span', { class: 'badge good' }, 'Up to date')))))), err));
   }).catch(() => {});
   return box;
 }
@@ -2639,7 +2652,7 @@ function deployCard(site, level) {
             try { draw(await api('POST', `/api/sites/${site.id}/deploy/rollback`, { release: name })); toast('Switched'); } catch (e) { err.show(e); }
           } }, 'Use this one'))))))) : null,
       (d.history || []).length ? h('details', {}, h('summary', {}, 'Recent deploys'),
-        h('table', {}, h('tbody', {}, d.history.map((x) => h('tr', {}, h('td', { class: 'small' }, fmtDate(x.started)), h('td', { class: 'small' }, x.by),
+        h('table', {}, h('tbody', {}, d.history.map((x) => h('tr', {}, h('td', { class: 'small nw' }, fmtDate(x.started)), h('td', { class: 'small' }, x.by),
           h('td', { class: 'small' }, x.ok ? h('span', { class: 'badge good' }, 'OK') : h('span', { class: 'badge bad' }, 'Failed')),
           h('td', { class: 'small' }, (x.commit || '').slice(0, 7), ' ', x.message || x.error || '')))))) : null,
       manage ? h('details', {}, h('summary', {}, 'Change settings'), settingsForm(d),
@@ -2979,8 +2992,8 @@ function cloudNote(status) {
 // checkList draws Doctor-style findings, worst first.
 function checkList(checks) {
   const order = { bad: 0, warn: 1, info: 2, ok: 3 };
-  const badge = { bad: ['bad', 'Fix'], warn: ['warn', 'Check'], info: ['accent', 'Note'], ok: ['good', 'OK'] };
-  return checks.slice().sort((a, b) => order[a.level] - order[b.level]).map((c) => h('div', { class: 'spread', style: 'padding:.55rem 0;border-bottom:1px solid var(--border)' },
+  const badge = { bad: ['bad', 'Fix'], warn: ['warn', 'Check'], info: ['', 'Note'], ok: ['good', 'OK'] };
+  return checks.slice().sort((a, b) => order[a.level] - order[b.level]).map((c) => h('div', { class: 'finding' },
     h('div', {}, h('strong', {}, c.title), c.detail ? h('div', { class: 'small muted' }, c.detail) : null, c.fix && c.level !== 'ok' ? h('div', { class: 'small' }, c.fix) : null),
     h('span', { class: `badge ${badge[c.level][0]}` }, badge[c.level][1])));
 }
@@ -3067,7 +3080,8 @@ async function doctorView() {
     h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Email'), mailBody));
 }
 
-// What each logged action means, in plain words. Unknown ones show as they are.
+// What each logged action means, in plain words (internal/web/actions_test.go
+// checks that none is missing).
 const actionNames = {
   'backup.plan': 'Changed a backup schedule', 'backup.restore': 'Restored a backup', 'backup.run': 'Backed up',
   'db.create': 'Created a database', 'db.drop': 'Deleted a database', 'db.password': 'Made a new database password',
@@ -3083,6 +3097,24 @@ const actionNames = {
   'token.create': 'Made an API token', 'token.delete': 'Deleted an API token',
   'user.create': 'Added a person', 'user.delete': 'Removed a person', 'user.password': 'Changed a password',
   'user.totp': 'Set up two-factor sign-in', 'user.update': 'Changed a person',
+  'user.reset': 'Set a new password with a reset link', 'user.resetlink': 'Made a password reset link', 'desktop.link': 'Opened the panel from the desktop app',
+  'alerts.channel.add': 'Added where alerts go', 'alerts.channel.remove': 'Removed where alerts go', 'alerts.sent': 'Sent an alert', 'alerts.settings': 'Changed when alerts are sent', 'alerts.test': 'Sent a test alert',
+  'app.backup': 'Backed up an app', 'app.backup-plan': "Changed an app's backup schedule", 'app.restore': 'Restored an app', 'app.command': 'Sent a command to a game server',
+  'app.start': "Changed how a site's app starts", 'app.restart': "Restarted a site's app", 'app.stop': "Stopped a site's app", 'app.env': "Changed a site's app settings",
+  'backup.kit': 'Downloaded the recovery kit', 'backup.recover': 'Recovered from offsite backups',
+  'offsite.connect': 'Set up offsite backups', 'offsite.copy': 'Copied backups offsite', 'offsite.remove': 'Turned off offsite backups',
+  'balancer.check': 'Tried out a load balancer', 'balancer.update': 'Changed a load balancer',
+  'db.export': 'Downloaded a database', 'db.import': 'Loaded a dump into a database', 'deploy.file': 'Changed a file deploys keep',
+  'firewall.outside': 'Checked the ports from the internet',
+  'import.upload': 'Uploaded a backup to import', 'import.site': 'Imported a site', 'import.database': 'Imported a database', 'import.mailbox': 'Imported a mailbox',
+  'mail.domain.enable': 'Turned on email for a domain', 'mail.domain.disable': 'Turned off email for a domain', 'mail.settings': 'Changed email settings',
+  'mail.mailbox.add': 'Added a mailbox', 'mail.mailbox.change': 'Changed a mailbox', 'mail.mailbox.delete': 'Deleted a mailbox', 'mail.alias.add': 'Added an email forward', 'mail.alias.delete': 'Removed an email forward',
+  'security.audit': 'Ran the security check-up', 'security.scan': 'Scanned for malware', 'security.settings': 'Changed security settings',
+  'site.limits': "Changed a site's limits", 'site.optimize': "Changed a site's tune-ups", 'site.preview': "Changed a site's preview address", 'settings.preview': 'Changed the domain preview addresses are under',
+  'staging.make': 'Made a staging copy', 'staging.push': 'Pushed a staging copy to its live site',
+  'syslog.set': 'Set up log forwarding', 'syslog.off': 'Turned off log forwarding',
+  'task.add': 'Added a scheduled task', 'task.update': 'Changed a scheduled task', 'task.delete': 'Deleted a scheduled task', 'task.run': 'Ran a scheduled task now',
+  'web.switch': 'Switched the web server', 'wordpress.healurl': "Corrected a WordPress site's address",
 };
 
 async function activityView() {
@@ -3090,8 +3122,8 @@ async function activityView() {
   return h('div', {}, pageTop('Activity', 'Who did what, and when. This log is only ever added to.'),
     h('div', { class: 'card' }, items.length === 0 ? h('div', { class: 'empty' }, 'Nothing yet.') : h('table', {},
       h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Who'), h('th', {}, 'What'), h('th', {}, ''))),
-      h('tbody', {}, items.map((e) => h('tr', {}, h('td', { class: 'small' }, fmtDate(e.time)), h('td', {}, e.actor, h('div', { class: 'small muted' }, e.via, e.ip ? ` · ${e.ip}` : '')),
-        h('td', {}, actionNames[e.action] || e.action, e.target ? h('div', { class: 'small muted' }, e.target) : null,
+      h('tbody', {}, items.map((e) => h('tr', {}, h('td', { class: 'small nw' }, fmtDate(e.time)), h('td', {}, e.actor, h('div', { class: 'small muted' }, e.via, e.ip ? ` · ${e.ip}` : '')),
+        h('td', {}, e.action === 'login' && !e.ok ? 'Tried to sign in' : actionNames[e.action] || e.action, e.target ? h('div', { class: 'small muted' }, e.target) : null,
           !e.ok && e.detail ? h('div', { class: 'small', style: 'color:var(--bad)' }, e.detail) : null),
         h('td', {}, e.ok ? h('span', { class: 'badge good' }, 'OK') : h('span', { class: 'badge bad' }, e.action === 'denied' ? 'Refused' : 'Failed'))))))));
 }

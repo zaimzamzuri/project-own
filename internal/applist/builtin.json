@@ -1,5 +1,5 @@
 {
- "made": "2026-12-22T00:00:00Z",
+ "made": "2026-12-22T18:44:38Z",
  "php": {
   "drupal": [
    {
@@ -68,26 +68,26 @@
  "docker": {
   "code-server": [
    {
-    "version": "4.146.0",
+    "version": "4.151.0",
     "images": {
-     "docker.io/codercom/code-server": "4.146.0@sha256:fc708b18f6c613b5a9d00f1d1801e58376d3df9c5b5de77f5c02d67b711f99c9"
+     "docker.io/codercom/code-server": "4.151.0@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea"
     }
    }
   ],
   "forgejo": [
    {
-    "version": "17.0.2",
+    "version": "17.0.4",
     "images": {
-     "codeberg.org/forgejo/forgejo": "17.0.2@sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c"
+     "codeberg.org/forgejo/forgejo": "17.0.4@sha256:e48e91547a2d7dcfc32e667d27a5b168e3e38d08e8d242dcfdc3d945d725ea66"
     }
    }
   ],
   "immich": [
    {
-    "version": "3.4.2",
+    "version": "4.0.1",
     "images": {
-     "ghcr.io/immich-app/immich-server": "v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd",
-     "ghcr.io/immich-app/immich-machine-learning": "v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91"
+     "ghcr.io/immich-app/immich-machine-learning": "v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5",
+     "ghcr.io/immich-app/immich-server": "v4.0.1@sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907"
     }
    }
   ],
@@ -101,33 +101,33 @@
   ],
   "minecraft-bedrock": [
    {
-    "version": "2026.11.1",
+    "version": "2026.12.2",
     "images": {
-     "docker.io/itzg/minecraft-bedrock-server": "2026.11.1@sha256:463ea4ac99a3e5b67de0fc590a61cca7ea758520f67d9e4a4512fc3afcc97044"
+     "docker.io/itzg/minecraft-bedrock-server": "2026.12.2@sha256:d69fe0e4e1af551fcf3191800d35e4417002e89c5c69da07a03ead9585f58ed3"
     }
    }
   ],
   "minecraft-java": [
    {
-    "version": "2026.11.1",
+    "version": "2026.12.1",
     "images": {
-     "docker.io/itzg/minecraft-server": "2026.11.1-java25@sha256:0634ff76eee896c7e9760a35117d24fad394857d10bc8c1d9bc7f7ff7deef3c2"
+     "docker.io/itzg/minecraft-server": "2026.12.1-java25@sha256:d71916ce6996a920963e385a9b48fb1888a96ca1c430e9a2290404f094d234c1"
     }
    }
   ],
   "n8n": [
    {
-    "version": "3.4.1",
+    "version": "3.7.4",
     "images": {
-     "docker.io/n8nio/n8n": "3.4.1@sha256:95f4fabd308669b35761ccf5b0d0a63526da06135e7e44d19d14694dbfd340be"
+     "docker.io/n8nio/n8n": "3.7.4@sha256:4081c664e5529bf7c67ef82a95c843a3d2ab7e338f710e8ce6c69d4719e0105c"
     }
    }
   ],
   "nextcloud": [
    {
-    "version": "35.0.3",
+    "version": "35.0.4",
     "images": {
-     "docker.io/library/nextcloud": "35.0.3-apache@sha256:8b59ac6b521409e84ae084429f1cc9e4b381aa39d836ac38f7a03e9fb913fd9f"
+     "docker.io/library/nextcloud": "35.0.4-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc"
     }
    }
   ],
@@ -141,9 +141,9 @@
   ],
   "paperless-ngx": [
    {
-    "version": "3.5.1",
+    "version": "3.6.3",
     "images": {
-     "ghcr.io/paperless-ngx/paperless-ngx": "3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9"
+     "ghcr.io/paperless-ngx/paperless-ngx": "3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517"
     }
    }
   ],
@@ -157,17 +157,17 @@
   ],
   "uptime-kuma": [
    {
-    "version": "2.5.12",
+    "version": "2.5.13",
     "images": {
-     "docker.io/louislam/uptime-kuma": "2.5.12@sha256:8e4b6bef96417ec98a35dc103c99cc64fc229a01e584e56d95d9004d2003c02a"
+     "docker.io/louislam/uptime-kuma": "2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e"
     }
    }
   ],
   "vaultwarden": [
    {
-    "version": "1.37.5",
+    "version": "1.38.0",
     "images": {
-     "docker.io/vaultwarden/server": "1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f"
+     "docker.io/vaultwarden/server": "1.38.0@sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950"
     }
    }
   ]
@@ -198,10 +198,10 @@
   {
    "runtime": "deno",
    "line": "2",
-   "version": "2.9.9",
+   "version": "2.9.10",
    "arch": "amd64",
-   "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip",
-   "sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
+   "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip",
+   "sha256": "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63",
    "format": "zip",
    "strip": 0,
    "bin": "."
@@ -209,35 +209,13 @@
   {
    "runtime": "deno",
    "line": "2",
-   "version": "2.9.9",
+   "version": "2.9.10",
    "arch": "arm64",
-   "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip",
-   "sha256": "038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1",
+   "url": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-unknown-linux-gnu.zip",
+   "sha256": "1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c",
    "format": "zip",
    "strip": 0,
    "bin": "."
-  },
-  {
-   "runtime": "go",
-   "line": "1.26",
-   "version": "1.26.12",
-   "arch": "amd64",
-   "url": "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz",
-   "sha256": "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f",
-   "format": "tar.gz",
-   "strip": 1,
-   "bin": "bin"
-  },
-  {
-   "runtime": "go",
-   "line": "1.26",
-   "version": "1.26.12",
-   "arch": "arm64",
-   "url": "https://go.dev/dl/go1.26.12.linux-arm64.tar.gz",
-   "sha256": "f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428",
-   "format": "tar.gz",
-   "strip": 1,
-   "bin": "bin"
   },
   {
    "runtime": "go",
@@ -262,23 +240,45 @@
    "bin": "bin"
   },
   {
-   "runtime": "java",
-   "line": "17",
-   "version": "17.0.21.1+2",
+   "runtime": "go",
+   "line": "1.26",
+   "version": "1.26.12",
    "arch": "amd64",
-   "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
-   "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+   "url": "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz",
+   "sha256": "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f",
+   "format": "tar.gz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "go",
+   "line": "1.26",
+   "version": "1.26.12",
+   "arch": "arm64",
+   "url": "https://go.dev/dl/go1.26.12.linux-arm64.tar.gz",
+   "sha256": "f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "java",
-   "line": "17",
-   "version": "17.0.21.1+2",
+   "line": "25",
+   "version": "25.0.5.1+2-LTS",
+   "arch": "amd64",
+   "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+   "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+   "format": "tar.gz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "java",
+   "line": "25",
+   "version": "25.0.5.1+2-LTS",
    "arch": "arm64",
-   "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
-   "sha256": "1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58",
+   "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
+   "sha256": "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
@@ -307,44 +307,66 @@
   },
   {
    "runtime": "java",
-   "line": "25",
-   "version": "25.0.5.1+2-LTS",
+   "line": "17",
+   "version": "17.0.21.1+2",
    "arch": "amd64",
-   "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
-   "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+   "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+   "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "java",
-   "line": "25",
-   "version": "25.0.5.1+2-LTS",
+   "line": "17",
+   "version": "17.0.21.1+2",
    "arch": "arm64",
-   "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz",
-   "sha256": "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984",
+   "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz",
+   "sha256": "1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "node",
-   "line": "20",
-   "version": "20.20.2",
+   "line": "26",
+   "version": "26.15.1",
    "arch": "amd64",
-   "url": "https://nodejs.org/dist/v20.20.2/node-v20.20.2-linux-x64.tar.xz",
-   "sha256": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
+   "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz",
+   "sha256": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
    "format": "tar.xz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "node",
-   "line": "20",
-   "version": "20.20.2",
+   "line": "26",
+   "version": "26.15.1",
    "arch": "arm64",
-   "url": "https://nodejs.org/dist/v20.20.2/node-v20.20.2-linux-arm64.tar.xz",
-   "sha256": "73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71",
+   "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.xz",
+   "sha256": "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420",
+   "format": "tar.xz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "node",
+   "line": "24",
+   "version": "24.24.0",
+   "arch": "amd64",
+   "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
+   "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+   "format": "tar.xz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "node",
+   "line": "24",
+   "version": "24.24.0",
+   "arch": "arm64",
+   "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz",
+   "sha256": "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
    "format": "tar.xz",
    "strip": 1,
    "bin": "bin"
@@ -373,66 +395,66 @@
   },
   {
    "runtime": "node",
-   "line": "24",
-   "version": "24.24.0",
+   "line": "20",
+   "version": "20.20.2",
    "arch": "amd64",
-   "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
-   "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17",
+   "url": "https://nodejs.org/dist/v20.20.2/node-v20.20.2-linux-x64.tar.xz",
+   "sha256": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
    "format": "tar.xz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "node",
-   "line": "24",
-   "version": "24.24.0",
+   "line": "20",
+   "version": "20.20.2",
    "arch": "arm64",
-   "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz",
-   "sha256": "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31",
+   "url": "https://nodejs.org/dist/v20.20.2/node-v20.20.2-linux-arm64.tar.xz",
+   "sha256": "73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71",
    "format": "tar.xz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "python",
-   "line": "3.11",
-   "version": "3.11.18",
+   "line": "3.15",
+   "version": "3.15.3",
    "arch": "amd64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "77d546b24ce1aa47a12680ce41ed6daab65f55777fe56de6592a1bab71dbe49f",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "python",
-   "line": "3.11",
-   "version": "3.11.18",
+   "line": "3.15",
+   "version": "3.15.3",
    "arch": "arm64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "5600ee81f8844e91c346836cacb9bfd25fb049a1c7c39441388cb3db1040f442",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "0d8b85bd41118a9fcb280fd246473671ed0ff97549cdc01908709ccb2f00ba6b",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "python",
-   "line": "3.12",
-   "version": "3.12.16",
+   "line": "3.14",
+   "version": "3.14.11",
    "arch": "amd64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "bcf13b51a5db1de95ae4e72498c0d46f14dd79a7fee55b58cb7f4166687b9093",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "a4077fcbc4043af06bde0e6739bacc660dcbacb52d39d0f69287031f6113d018",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "python",
-   "line": "3.12",
-   "version": "3.12.16",
+   "line": "3.14",
+   "version": "3.14.11",
    "arch": "arm64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "71bdb4f0109369e12e46517eaf12b0b665164afa7742845e7bca9344ae66e7ae",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "5426f31ae33f3ace9fed4fea4a381ba8d2592792778933de9e44ca20e2a1805c",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
@@ -461,44 +483,66 @@
   },
   {
    "runtime": "python",
-   "line": "3.14",
-   "version": "3.14.11",
+   "line": "3.12",
+   "version": "3.12.16",
    "arch": "amd64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "a4077fcbc4043af06bde0e6739bacc660dcbacb52d39d0f69287031f6113d018",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "bcf13b51a5db1de95ae4e72498c0d46f14dd79a7fee55b58cb7f4166687b9093",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "python",
-   "line": "3.14",
-   "version": "3.14.11",
+   "line": "3.12",
+   "version": "3.12.16",
    "arch": "arm64",
-   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.14.11%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
-   "sha256": "5426f31ae33f3ace9fed4fea4a381ba8d2592792778933de9e44ca20e2a1805c",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "71bdb4f0109369e12e46517eaf12b0b665164afa7742845e7bca9344ae66e7ae",
+   "format": "tar.gz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "python",
+   "line": "3.11",
+   "version": "3.11.18",
+   "arch": "amd64",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388",
+   "format": "tar.gz",
+   "strip": 1,
+   "bin": "bin"
+  },
+  {
+   "runtime": "python",
+   "line": "3.11",
+   "version": "3.11.18",
+   "arch": "arm64",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "5600ee81f8844e91c346836cacb9bfd25fb049a1c7c39441388cb3db1040f442",
    "format": "tar.gz",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "ruby",
-   "line": "3.3",
-   "version": "3.3.14",
+   "line": "4.0",
+   "version": "4.0.10",
    "arch": "amd64",
-   "url": "https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.14.tar.gz",
-   "sha256": "d0438ee291b0cacaf97c7a71df4c939d7f3265c8c2d1b8ffe27311f71fc680b0",
+   "url": "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz",
+   "sha256": "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1",
    "format": "source",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "ruby",
-   "line": "3.3",
-   "version": "3.3.14",
+   "line": "4.0",
+   "version": "4.0.10",
    "arch": "arm64",
-   "url": "https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.14.tar.gz",
-   "sha256": "d0438ee291b0cacaf97c7a71df4c939d7f3265c8c2d1b8ffe27311f71fc680b0",
+   "url": "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz",
+   "sha256": "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1",
    "format": "source",
    "strip": 1,
    "bin": "bin"
@@ -527,22 +571,22 @@
   },
   {
    "runtime": "ruby",
-   "line": "4.0",
-   "version": "4.0.10",
+   "line": "3.3",
+   "version": "3.3.14",
    "arch": "amd64",
-   "url": "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz",
-   "sha256": "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1",
+   "url": "https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.14.tar.gz",
+   "sha256": "d0438ee291b0cacaf97c7a71df4c939d7f3265c8c2d1b8ffe27311f71fc680b0",
    "format": "source",
    "strip": 1,
    "bin": "bin"
   },
   {
    "runtime": "ruby",
-   "line": "4.0",
-   "version": "4.0.10",
+   "line": "3.3",
+   "version": "3.3.14",
    "arch": "arm64",
-   "url": "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-4.0.10.tar.gz",
-   "sha256": "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1",
+   "url": "https://cache.ruby-lang.org/pub/ruby/3.3/ruby-3.3.14.tar.gz",
+   "sha256": "d0438ee291b0cacaf97c7a71df4c939d7f3265c8c2d1b8ffe27311f71fc680b0",
    "format": "source",
    "strip": 1,
    "bin": "bin"

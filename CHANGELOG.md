@@ -13,6 +13,8 @@ What changed in each release, newest first. The development history at the end r
 **Changed**
 - **Updating a Docker app is safer.** A safety copy goes to the app's backups first, if there's room for one, and if the new version doesn't run, the app goes back by itself to the version and the data it had. Before, a version that didn't run stayed in place. An app that keeps stopping as it starts is noticed within a few minutes.
 - The Apps page has a **Check for updates** button, and shows the version each app really runs.
+- **The panel fits a phone.** Lists such as your sites, apps and databases show as rows you can read and tap, instead of running off the screen, and the menu starts at the page you're on.
+- The Activity page says what was done in plain words for every action. Many showed a code name, such as `staging.push`.
 - Safety copies are called "safety copy" in a site's or an app's backups. They said "before a restore", but updates take them too.
 - Project OWN also asks GitHub for the list of versions when you install or update an app (at most every ten minutes), not only when you check for updates. Nothing about your server is sent.
 
