@@ -57,9 +57,12 @@ echo "-- import"
 cat > /tmp/dbsync-new.sql <<'EOF'
 CREATE TABLE posts (id INT PRIMARY KEY, title TEXT);
 INSERT INTO posts VALUES (1, 'from the upload');
+CREATE TABLE words (word TEXT CHARACTER SET utf8mb4);
+INSERT INTO words VALUES ('Größe 电脑 😀');
 EOF
 if job "$(upload "$DB" /tmp/dbsync-new.sql | jq -r .job)"; then ok "loaded a dump"; else bad "load a dump"; fi
 check "the database now holds the dump" "mariadb -N \"$DB\" -e 'SELECT title FROM posts' | grep -qx 'from the upload'"
+check "its letters outside English are right, though the file doesn't say it's UTF-8" "mariadb -N \"$DB\" -e 'SELECT HEX(word) FROM words' | grep -qx 4772C3B6C39F6520E794B5E8849120F09F9880"
 check "and only the dump (it replaced the database)" "! mariadb -N \"$DB\" -e 'SHOW TABLES' | grep -qx notes"
 KEPT=$(ls -t /var/backups/own/db-before-import/$DB-*.sql 2>/dev/null | head -1)
 check "the database as it was is kept on the server, root only" "[ -n \"$KEPT\" ] && grep -q 'live data' \"$KEPT\" && [ \"\$(stat -c '%a %U' \"$KEPT\")\" = '600 root' ]"

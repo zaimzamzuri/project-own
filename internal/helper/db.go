@@ -185,6 +185,13 @@ func dbDump(ctx context.Context, name, path string) error {
 	return nil
 }
 
+// utf8Client has the client read a file as UTF-8 when the file doesn't say
+// what it is. A MariaDB dump says so itself (SET NAMES); other programs'
+// exports may not (WP-CLI's), and the client then goes by its locale. A
+// service has none, so it took the file for latin1, and "Größe" was stored
+// as "GrÃ¶ÃŸe".
+const utf8Client = "--default-character-set=utf8mb4"
+
 // dbImport loads a dump file into a database (used by restore).
 func dbImport(ctx context.Context, name, path string) error {
 	if err := validate.DBName(name); err != nil {
@@ -193,7 +200,7 @@ func dbImport(ctx context.Context, name, path string) error {
 	if _, err := mariadb(ctx, fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;", name)); err != nil {
 		return err
 	}
-	r, err := sysx.Run(ctx, 30*time.Minute, nil, "mariadb", "--batch", name, "-e", "source "+path)
+	r, err := sysx.Run(ctx, 30*time.Minute, nil, "mariadb", "--batch", utf8Client, name, "-e", "source "+path)
 	if err != nil {
 		return fmt.Errorf("couldn't load %s: %s", name, sysx.Tail(r.Output, 3))
 	}

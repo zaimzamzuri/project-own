@@ -2,6 +2,11 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.33.1 (2026-12-23)
+
+**Fixed**
+- **Letters outside English, curly quotes and emoji in a database you upload.** A `.sql` file that doesn't say it's UTF-8 was read as Latin-1, so `Größe` arrived as `GrÃ¶ÃŸe`. The databases that OWN DevKit sends for WordPress sites are such files. They're read as UTF-8 now. If a site of yours shows such letters, send its database again (it replaces the one on the server). Backups, restores, staging copies and files exported by MariaDB itself say what they are, and weren't affected.
+
 ## v0.33.0 (2026-12-23)
 
 **Added**

@@ -204,7 +204,7 @@ func dbImportUpload(ctx context.Context, name, id string, s ols.Site, log *logBu
 
 	log.Printf("Loading the dump into %s (as %s)", name, s.SysUser)
 	r, err := sysx.Run(ctx, 2*time.Hour, nil, "runuser", "-u", s.SysUser, "--", "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "HOME="+work,
-		"/bin/sh", "-c", `exec mariadb --defaults-extra-file="$1" --batch "$2" < "$3"`, "sh", cnf, name, sqlPath)
+		"/bin/sh", "-c", `exec mariadb --defaults-extra-file="$1" --batch "$4" "$2" < "$3"`, "sh", cnf, name, sqlPath, utf8Client)
 	if err != nil {
 		out := sysx.Tail(r.Output, 3)
 		log.Printf("The dump didn't load; putting %s back as it was", name)
