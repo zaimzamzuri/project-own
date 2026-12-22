@@ -2,10 +2,10 @@
 # Runtime versions per site, and workers (apps with no website, such as
 # Discord bots): a Bun worker that runs and keeps running with no site in
 # the web server; a site on an older Node.js 22, updated to the newest from
-# Packages, back on it by itself after one that doesn't run it, then
-# switched to Node.js 24; a Python 3.13 site. Each runtime is an official
-# build, downloaded once, checked, and only root can change it. Run after
-# e2e.sh. Internet access.
+# Packages, back on it by itself after one that stops at once and one that
+# never answers, then switched to Node.js 24; a Python 3.13 site. Each
+# runtime is an official build, downloaded once, checked, and only root can
+# change it. Run after e2e.sh. Internet access.
 set -u
 pass=0; fail=0
 ok()   { echo "PASS $*"; pass=$((pass+1)); }
@@ -100,17 +100,24 @@ check "Packages says $NEW is out, for the site that runs on it" "[ -n '$NEW' ] &
 if job "$(post POST /api/runtimes/update '{"runtime":"node","line":"22"}' | jq -r .job)"; then ok "updated Node.js 22"; else bad "update Node.js 22"; fi
 wait_site nodever.own.test "^node v$NEW\$"
 check "the site runs on $NEW now ($(site nodever.own.test)), and there's nothing newer" "[ \"\$(site nodever.own.test)\" = 'node v$NEW' ] && [ \"\$(here .version)\" = '$NEW' ] && [ \"\$(here '.newer // \"\"')\" = '' ]"
-# one that says its version but can't run an app
-W=/tmp/own-node22; rm -rf $W; mkdir -p $W/node/bin
-printf '#!/bin/sh\n[ "$1" = --version ] && echo v22.99.0 && exit 0\necho "broken on purpose" >&2; exit 1\n' > $W/node/bin/node; chmod 755 $W/node/bin/node
-tar -czf $W/node.tar.gz -C $W node
+# two that say their version but don't run the site: one stops at once, one
+# runs and never answers
+W=/tmp/own-node22; rm -rf $W; mkdir -p $W
 PHPCLI=$(ls /usr/local/lsws/lsphp84/bin/php 2>/dev/null || command -v php8.4)
 "$PHPCLI" -S 127.0.0.1:8899 -t $W >/dev/null 2>&1 & WEB=$!; sleep 1
-mine 22.99.0 http://127.0.0.1:8899/node.tar.gz "$(sha256sum < $W/node.tar.gz | cut -d' ' -f1)" tar.gz
-if job "$(post POST /api/runtimes/update '{"runtime":"node","line":"22"}' | jq -r .job)"; then bad "an update to a Node.js that doesn't run the site was called done"; else ok "one that doesn't run the site is reported"; fi
-kill $WEB; nomine; rm -rf $W
-wait_site nodever.own.test "^node v$NEW\$"
-check "and the site is back on $NEW ($(site nodever.own.test))" "[ \"\$(site nodever.own.test)\" = 'node v$NEW' ] && [ \"\$(here .version)\" = '$NEW' ] && [ ! -e /opt/own/runtimes/node-22.old ] && [ ! -e /opt/own/runtimes/node-22.new ]"
+broken(){ # VERSION WHAT-IT-DOES SCRIPT
+  mkdir -p $W/$1/bin
+  printf '#!/bin/sh\n[ "$1" = --version ] && echo v%s && exit 0\n%s\n' "$1" "$3" > $W/$1/bin/node; chmod 755 $W/$1/bin/node
+  tar -czf $W/$1.tar.gz -C $W $1
+  mine "$1" http://127.0.0.1:8899/$1.tar.gz "$(sha256sum < $W/$1.tar.gz | cut -d' ' -f1)" tar.gz
+  if job "$(post POST /api/runtimes/update '{"runtime":"node","line":"22"}' | jq -r .job)"; then bad "an update to a Node.js that $2 was called done"; else ok "one that $2 is reported"; fi
+  nomine
+  wait_site nodever.own.test "^node v$NEW\$"
+  check "and the site is back on $NEW ($(site nodever.own.test))" "[ \"\$(site nodever.own.test)\" = 'node v$NEW' ] && [ \"\$(here .version)\" = '$NEW' ] && [ ! -e /opt/own/runtimes/node-22.old ] && [ ! -e /opt/own/runtimes/node-22.new ]"
+}
+broken 22.98.0 "stops at once" 'echo "broken on purpose" >&2; exit 1'
+broken 22.99.0 "never answers" 'exec sleep 100000'
+kill $WEB; rm -rf $W
 run_job PUT /api/sites/$NODE/app '{"start":"node server.js","runtime":"node@24"}'; wait_site nodever.own.test '^node v24\.'
 check "switched to Node.js 24 ($(site nodever.own.test))" "site nodever.own.test | grep -q '^node v24\.'"
 
