@@ -2,6 +2,33 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.32.0 (2026-12-23)
+
+**Added**
+- **Project OWN Desktop for Mac**, for Macs with Apple silicon (M1 or newer) and macOS 13 or newer. One line in Terminal, `curl -fsSL https://zaimzamzuri.my/project-own/mac | sh`, then **Set up**: the same panel, OpenLiteSpeed, PHP, databases and apps as on a server, on your own Mac, in a few minutes. It asks for no password and needs nothing else installed: it runs Debian's own image with the virtualization that's built into macOS.
+  - Sites open at `http://NAME.localhost`, and their files show up in Finder as **Project OWN Sites**, in your home folder. A change shows on the site at once.
+  - Only that Mac can reach the panel and the sites; other computers on your network can't, until you share one.
+  - **Open at login** and **Keep this Mac awake while it runs** make a Mac mini a host for real sites, online through Cloudflare Tunnel with no router settings.
+  - You choose how much memory it may use. **Stop** gives it all back, and **Remove from this Mac** deletes everything.
+  - The one line updates the app too, and sites that were running come back by themselves. The app is one Swift file with no dependencies, built on GitHub's machines and signed with the release key like the other downloads.
+- **Light and dark for Project OWN Desktop**, on Windows and on the Mac. **Theme**, at the top of the window, is **Automatic** (as your computer is, and it changes along), **Light** or **Dark**. The Windows app was always light before.
+- **The one-line Windows installer updates an open app**, and your sites stay up meanwhile. Before, it asked you to quit the app first.
+
+**Changed**
+- Setting up on a desktop is shorter: pick a starting set, and you're in. The step about the firewall is gone, as only that computer can reach Project OWN (the firewall still goes on).
+- The panel says "this PC" or "this Mac" where it said "this server", and leaves out the advice about DNS and certificates for `.localhost` sites, which need neither.
+- Windows app: opening it when it's already open shows its window instead of a message; **Sites folder** opens in the file manager you've chosen, not always in File Explorer; the orange is a little darker, so its text is easier to read.
+
+**Fixed**
+- **WordPress and other apps at a `NAME.localhost` address** were told their address was `https://`, so signing in to WordPress started with a certificate warning. They get plain `http://` there now, which browsers trust on your own computer. A one-click WordPress from before is put right by itself after the update.
+- Windows app: on a PC where WSL is off, **Set up** asked whether to turn it on, and then did nothing. It turns it on now.
+- Windows app: removing it said "Your sites and data stay where they are" just before deleting them.
+
+**Tests**
+- The Mac app on an M1 Mac mini with 8 GB of memory: from nothing to the panel in 78 seconds, a WordPress site made and signed in to by clicks, files edited in the sites folder, Stop and Start (sites back in under 10 seconds), quitting with a file open, a crash, an update while running, a second copy, starting at login, and Remove. From another computer on the same network, the panel can't be reached and the sites' ports hang up.
+- The Windows app on Windows 11: installed with the one line, set up in under 2 minutes, WordPress signed in to with no warning, every button and tick box, updates while running (the panel answered every request during them), and Remove; light, dark, and Windows changing between them while it's open. The step that turns on WSL was tried with a stand-in for Windows' own command.
+- The live suites on arm64 now run in fresh containers of all four systems. GitHub's own machines sometimes have a proxy on port 443, which the installer rightly refuses to share.
+
 ## v0.31.2 (2026-12-22)
 
 **Security**

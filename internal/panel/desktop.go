@@ -41,7 +41,7 @@ func isLocalOnly(domain string) bool {
 	if strings.HasSuffix(domain, ".worker") {
 		return true // a worker has no website
 	}
-	return domain == "localhost" || strings.HasSuffix(domain, ".localhost")
+	return validate.LocalOnly(domain)
 }
 
 // desktopLink makes the owner on first use, then a one-time sign-in link.

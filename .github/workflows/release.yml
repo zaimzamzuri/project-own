@@ -100,6 +100,73 @@ jobs:
           openssl pkeyutl -verify -pubin -inkey ../../install/release-key.pem -rawin -in OwnDesktop.exe.sha256 -sigfile OwnDesktop.exe.sha256.sig
           gh release upload "$GITHUB_REF_NAME" OwnDesktop.exe OwnDesktop.exe.sha256 OwnDesktop.exe.sha256.sig --clobber
 
+  mac:
+    # Project OWN Desktop for Mac, for Macs with Apple silicon (GitHub's Intel
+    # Macs build it too, and there are more of them free). This machine only
+    # builds: the signing key never comes near it.
+    needs: release
+    runs-on: macos-26-intel
+    timeout-minutes: 8 # it takes two; now and then GitHub gives a machine that hangs
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh desktop/mac/build.sh "$(echo "${GITHUB_REF_NAME#v}" | cut -d- -f1)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OwnDesktop-mac
+          path: desktop/mac/OwnDesktop-mac.zip
+          retention-days: 1
+
+  mac-again:
+    # The same on another machine, if that one hung.
+    needs: [release, mac]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.mac.result != 'success' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh desktop/mac/build.sh "$(echo "${GITHUB_REF_NAME#v}" | cut -d- -f1)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OwnDesktop-mac
+          path: desktop/mac/OwnDesktop-mac.zip
+          retention-days: 1
+
+  mac-publish:
+    needs: [mac, mac-again]
+    if: ${{ !cancelled() && (needs.mac.result == 'success' || needs.mac-again.result == 'success') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OwnDesktop-mac
+          path: mac
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          cd mac
+          sha256sum OwnDesktop-mac.zip > OwnDesktop-mac.zip.sha256 && cat OwnDesktop-mac.zip.sha256
+          [ -n "$RELEASE_SIGNING_KEY" ] || { echo "::error::The RELEASE_SIGNING_KEY secret isn't set."; exit 1; }
+          umask 077
+          key=$(mktemp)
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          openssl pkeyutl -sign -inkey "$key" -rawin -in OwnDesktop-mac.zip.sha256 -out OwnDesktop-mac.zip.sha256.sig
+          rm -f "$key"
+          openssl pkeyutl -verify -pubin -inkey ../install/release-key.pem -rawin -in OwnDesktop-mac.zip.sha256 -sigfile OwnDesktop-mac.zip.sha256.sig
+          gh release upload "$GITHUB_REF_NAME" OwnDesktop-mac.zip OwnDesktop-mac.zip.sha256 OwnDesktop-mac.zip.sha256.sig --clobber
+
   website:
     # Start the Website workflow as its own run (calling it from here as a
     # reusable workflow sometimes can't find its uploaded files).

@@ -169,7 +169,7 @@ func (s *Server) getMail(r *http.Request, p *principal) (any, error) {
 		for _, a := range st.Apps {
 			if a.Name == "roundcube" {
 				if site := st.SiteByID(a.SiteID); site != nil {
-					out["webmail"] = "https://" + site.Domain
+					out["webmail"] = validate.SiteURL(site.Domain)
 				}
 			}
 		}

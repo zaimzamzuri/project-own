@@ -332,6 +332,8 @@ func (s *Server) createSite(r *http.Request, p *principal) (any, error) {
 			s.refreshSecurity(ctx, nil)
 			if site.Worker {
 				j.logf("%s is ready. Deploy it from Git or upload it, and it runs.", strings.TrimSuffix(a.Domain, ".worker"))
+			} else if isLocalOnly(a.Domain) {
+				j.logf("%s is ready: open %s", a.Domain, validate.SiteURL(a.Domain))
 			} else {
 				j.logf("%s is ready. Point its DNS at this server, then it can get a free certificate.", a.Domain)
 			}

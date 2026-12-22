@@ -1,0 +1,108 @@
+#!/bin/sh
+# Project OWN Desktop for Mac, in one line (in Terminal):
+#
+#   curl -fsSL https://zaimzamzuri.my/project-own/mac | sh
+#
+# Project OWN (Open Web Node) on your own Mac: the same panel and server as on
+# Linux, in a small Linux system that macOS itself runs. For Macs with Apple
+# silicon (M1 or newer) and macOS 13 or newer.
+#
+# This downloads OwnDesktop-mac.zip from the latest release, checks it against
+# the release's SHA-256, puts Project OWN Desktop in Applications (no password
+# needed) and opens it. Nothing else on the Mac changes until you click Set up.
+# Run it again to update: an open one is closed for a moment, and your sites
+# come back by themselves.
+#
+# To remove it: "Remove from this Mac" in the app, then drag it to the Trash.
+#
+#   --from=FOLDER   take OwnDesktop-mac.zip and OwnDesktop-mac.zip.sha256 from
+#                   a folder, to test a build before release
+#   --to=FOLDER     put it in this folder instead of Applications
+#   --no-open       don't open it afterwards
+
+NAME='Project OWN Desktop'
+REPO=zaimzamzuri/project-own
+
+if [ -t 1 ]; then BLUE=$(printf '\033[36m'); GREEN=$(printf '\033[32m'); RED=$(printf '\033[31m'); PLAIN=$(printf '\033[0m'); else BLUE='' GREEN='' RED='' PLAIN=''; fi
+say() { echo "$BLUE==> $1$PLAIN"; }
+ok() { echo "$GREEN    + $1$PLAIN"; }
+stop() { echo "$RED$NAME: $1$PLAIN" >&2; exit 1; }
+
+# main runs only once the whole file is here: half a download does nothing.
+main() {
+  set -eu
+  from='' to='' open=1
+  for a in "$@"; do
+    case "$a" in
+      --from=*) from=${a#*=} ;;
+      --to=*) to=${a#*=} ;;
+      --no-open) open=0 ;;
+      *) stop "there's no option $a." ;;
+    esac
+  done
+
+  [ "$(uname -s)" = Darwin ] || stop "this one is for Macs. For a Debian or Ubuntu server:  curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash"
+  [ "$(id -u)" != 0 ] || stop "run it without sudo: it goes into your own account."
+  version=$(sw_vers -productVersion)
+  [ "${version%%.*}" -ge 13 ] || stop "it needs macOS 13 or newer, and this Mac has $version."
+  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || stop "it needs a Mac with Apple silicon (M1 or newer); this one has an Intel processor."
+
+  say "Installing $NAME"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  for f in OwnDesktop-mac.zip OwnDesktop-mac.zip.sha256; do
+    if [ -n "$from" ]; then
+      cp "$from/$f" "$tmp/$f"
+    else
+      curl -fsSL --retry 3 -o "$tmp/$f" "https://github.com/$REPO/releases/latest/download/$f" ||
+        stop "couldn't download $f from GitHub. If a new release came out minutes ago, its Mac app is still being built: try again in 10 minutes."
+    fi
+  done
+  want=$(cut -d ' ' -f 1 < "$tmp/OwnDesktop-mac.zip.sha256")
+  got=$(shasum -a 256 "$tmp/OwnDesktop-mac.zip" | cut -d ' ' -f 1)
+  if [ ${#want} != 64 ] || [ "$want" != "$got" ]; then stop "the download doesn't match the release's SHA-256, so nothing was installed."; fi
+  ok "Downloaded, and checked against the release's SHA-256"
+
+  mkdir "$tmp/new"
+  ditto -x -k "$tmp/OwnDesktop-mac.zip" "$tmp/new"
+  codesign --verify --strict "$tmp/new/$NAME.app" 2>/dev/null || stop "the app in the download is damaged, so nothing was installed."
+
+  # Applications, or the one in your own folder if this account can't change that.
+  dir=${to:-/Applications}
+  if [ -z "$to" ] && [ ! -w "$dir" ]; then dir=$HOME/Applications; fi
+  mkdir -p "$dir"
+  app="$dir/$NAME.app"
+
+  # An open one is asked to quit, which shuts its Linux down properly. If it
+  # was running, your sites start again after the update.
+  running() { pgrep -U "$(id -u)" -f "/$NAME.app/Contents/MacOS/OwnDesktop" || true; }
+  up=0
+  if [ -n "$(running)" ]; then
+    if curl -s -m 3 -o /dev/null http://localhost:8443/api/setup/status; then up=1; fi
+    ok "It's open, so closing it for a moment"
+    # shellcheck disable=SC2046 # one number per process
+    kill $(running) 2>/dev/null || true
+    n=0
+    while [ -n "$(running)" ]; do
+      n=$((n + 1))
+      [ $n -lt 90 ] || stop "it's still open. Quit it from its icon in the menu bar, then run this again."
+      sleep 1
+    done
+  fi
+  if [ -e "$app" ]; then mv "$app" "$tmp/old"; fi
+  mv "$tmp/new/$NAME.app" "$app"
+  ok "In $dir"
+
+  if [ $open = 1 ]; then
+    if [ $up = 1 ]; then open "$app" --args --start; else open "$app"; fi
+    ok "Opened"
+  fi
+  echo
+  if [ -e "$HOME/Library/Application Support/$NAME/ready" ]; then
+    echo "  It's up to date. Your sites are where you left them."
+  else
+    echo "  Next: click Set up in its window. It downloads about 215 MB of Linux, then Project OWN."
+  fi
+}
+
+main "$@"

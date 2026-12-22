@@ -5,7 +5,7 @@
 
 <div align="center">
 
-[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328) [![Windows 10 · 11 with Project OWN Desktop](https://img.shields.io/badge/on%20your%20PC-Windows%2010%20%C2%B7%2011-1f2328)](#on-your-windows-pc)
+[![CI](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/project-own/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/zaimzamzuri/project-own?include_prereleases&label=release&color=e4572e)](https://github.com/zaimzamzuri/project-own/releases) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-1f2328)](LICENSE) ![Debian 12 · 13 · Ubuntu 22.04 · 24.04 · 26.04](https://img.shields.io/badge/runs%20on-Debian%2012%20%C2%B7%2013%20%C2%B7%20Ubuntu%2022.04%20%C2%B7%2024.04%20%C2%B7%2026.04-1f2328) [![Windows 10 · 11 and macOS 13 or newer, with Project OWN Desktop](https://img.shields.io/badge/on%20your%20computer-Windows%2010%20%C2%B7%2011%20%C2%B7%20macOS%2013%2B-1f2328)](#on-your-own-computer)
 
 **[Website](https://zaimzamzuri.my/project-own)** · [Install](#install) · [What it does](#what-it-does) · [Docs](https://zaimzamzuri.my/project-own/docs/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
@@ -19,10 +19,16 @@
 curl -fsSL https://zaimzamzuri.my/project-own/install | sudo bash
 ```
 
-**On your Windows PC**, in PowerShell ([what this does](#on-your-windows-pc)):
+**On your Windows PC**, in PowerShell:
 
 ```powershell
 irm https://zaimzamzuri.my/project-own/win | iex
+```
+
+**On your Mac** with Apple silicon, in Terminal ([what these two do](#on-your-own-computer)):
+
+```sh
+curl -fsSL https://zaimzamzuri.my/project-own/mac | sh
 ```
 
 On a server, the installer prints a one-time link. Open it in your browser, and the setup wizard asks four things: the owner's account, two-factor sign-in, a starting set of software, and the firewall. Every option, and how to check a release yourself, is under [Install](#install).
@@ -51,7 +57,7 @@ On a server, the installer prints a one-time link. Open it in your browser, and 
 ## At a glance
 
 - **Runs on:** A fresh Debian 12 or 13, or Ubuntu 22.04, 24.04 or 26.04, on amd64 or arm64. A VPS, a home PC, an office machine.
-- **On your PC:** Windows 10 or 11, with [Project OWN Desktop](#on-your-windows-pc), a small app that runs the same server. A Mac version is planned.
+- **On your own computer:** Windows 10 or 11, or a Mac with Apple silicon, with [Project OWN Desktop](#on-your-own-computer), a small app that runs the same server.
 - **Needs:** 1 GB of memory. The panel and its helper use about 37 MB together.
 - **Installs:** Only what you pick: web server, PHP, databases, email, backups, security tools, remote access, apps.
 - **Costs:** Nothing, for every feature. No paid tier, no licence key, no account.
@@ -59,22 +65,33 @@ On a server, the installer prints a one-time link. Open it in your browser, and 
 - **Leaves behind:** Plain Debian or Ubuntu with standard config files. Remove the panel and your sites keep running.
 - **Licence:** AGPL-3.0: it stays open, and so do changed versions run as a service.
 
-## On your Windows PC
+<a id="on-your-windows-pc"></a>
+
+## On your own computer
 
 <img src="site/img/desktop.webp" width="520" align="right" alt="The Project OWN Desktop window on Windows: running, with buttons to open the panel, stop, open the sites folder or a terminal, and its log">
 
-**No server yet? Project OWN Desktop is a small app that runs the same server, with the same panel, on Windows 10 or 11.** Build sites on it before they go live, or turn an old laptop into a host for real, with nothing to wipe for Linux.
+**No server yet? Project OWN Desktop is a small app that runs the same server, with the same panel, on your Windows PC or your Mac.** Build sites on it before they go live, or turn an old laptop or a Mac mini into a host for real, with nothing to wipe for Linux.
+
+On Windows 10 or 11, in PowerShell:
 
 ```powershell
 irm https://zaimzamzuri.my/project-own/win | iex
 ```
 
-- **One button sets it up**, in about 10 minutes. It runs inside WSL, the Linux that's built into Windows, and turns that on for you.
-- **Nothing to sign in to.** The panel answers this PC only, and your sites open at names such as `shop.localhost`.
-- **Ready to host.** Cloudflare Tunnel puts sites online with no router settings, and the app keeps the PC awake.
+On a Mac with Apple silicon (M1 or newer), in Terminal:
+
+```sh
+curl -fsSL https://zaimzamzuri.my/project-own/mac | sh
+```
+
+- **One button sets it up**, in a few minutes. On Windows it runs inside WSL, the Linux that's built into Windows, and turns that on for you. On a Mac it runs in a small Linux system of its own, with what's built into macOS, so there's nothing else to install.
+- **Nothing to sign in to.** The panel answers this computer only, and your sites open at names such as `shop.localhost`.
+- **Your sites are a folder.** Open it in File Explorer or Finder, edit with the programs you have, and the site shows the change at once.
+- **Ready to host.** Cloudflare Tunnel puts sites online with no router settings, and the app keeps the computer awake.
 - **Memory only while it runs.** Stop gives it all back.
 
-Or [download OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe). Windows 10 needs version 2004 or newer. How it works is in [desktop/README.md](desktop/README.md). On a Mac? Not yet: a Mac version is planned.
+Run the same line again to update the app. Windows 10 needs version 2004 or newer, and a Mac needs macOS 13 or newer. You can also download [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe) or [OwnDesktop-mac.zip](https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop-mac.zip) yourself. How it works is in [desktop/README.md](desktop/README.md).
 
 <br clear="both">
 
@@ -446,19 +463,23 @@ Memory was measured about a minute after each app's first start, with nothing in
 </details>
 
 <details>
-<summary><b>Project OWN Desktop</b>: the same server on your own Windows PC, to build sites on or host them from</summary>
+<summary><b>Project OWN Desktop</b>: the same server on your own Windows PC or Mac, to build sites on or host them from</summary>
 
 <br>
 
-- **Project OWN itself, on your PC.** Project OWN Desktop runs this server, with its panel, inside WSL, to build and test with exactly what your server runs. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
-- **A small Windows app**, installed with one line in PowerShell, `irm https://zaimzamzuri.my/project-own/win | iex` (or [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release), that runs Project OWN in WSL, Windows' built-in Linux: the same panel, OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js and Python as on your server.
-- **Set up** does everything: turns on WSL if it's off (Windows asks once, then restarts), installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`, turns on systemd, and runs Project OWN's installer with `--desktop`. About 10 minutes.
-- **No passwords to remember, no certificate warning.** The panel only answers this PC, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
-- **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send every `.localhost` name to this computer and WSL passes it on, so there's no hosts file to edit. Share a site with a link or a tunnel, like on a server.
-- **Start, Stop**, the **Sites folder** (`\\wsl.localhost\ProjectOWN\srv\own\sites`) and a **Terminal** there; start with Windows in the tray if you like. It uses memory only while running.
-- **Remove from this PC** deletes it all, after asking twice.
-- If another web server on the PC already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
-- **Host sites from this PC.** An old Windows laptop or a spare PC can be your server as it is, with nothing to wipe for Linux: tick **Keep this PC awake while it runs** and **Start with Windows**, add your sites with their domains, and put them online with **Cloudflare Tunnel** from the panel's Remote access page, with no router settings. The panel stays on the PC only. **Host sites from this PC…** in the app walks through it.
+- **Project OWN itself, on your computer.** Project OWN Desktop runs this server, with its panel, on your PC or Mac, to build and test with exactly what your server runs: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js, Python and the rest. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
+- **On Windows 10 and 11**, a small app, installed with one line in PowerShell, `irm https://zaimzamzuri.my/project-own/win | iex` (or [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release). It runs Project OWN in WSL, Windows' built-in Linux.
+- **On a Mac** with Apple silicon (M1 or newer) and macOS 13 or newer, a small app, installed with one line in Terminal, `curl -fsSL https://zaimzamzuri.my/project-own/mac | sh`, with no password asked. It runs Project OWN in a small Linux system of its own, made with the virtualization that's built into macOS.
+- **Set up** does everything, in a few minutes. On Windows it turns on WSL if it's off (Windows asks once, then restarts) and installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`; on a Mac it downloads Debian's own image, checked against its SHA-512, and starts it. Then it runs Project OWN's installer with `--desktop`.
+- **No passwords to remember, no certificate warning.** The panel only answers this computer, at `http://localhost:8443`, so it needs no setup link, certificate or two-factor sign-in; **Open panel** signs you in with a one-time link that works once, for two minutes.
+- **Sites at `NAME.localhost`**, such as `http://shop.localhost`: browsers send every `.localhost` name to this computer, so there's no hosts file to edit. Share a site with a link or a tunnel, like on a server.
+- **Sites folder** opens your sites' files: in File Explorer on Windows, or the file manager you've chosen, and in Finder on a Mac, as **Project OWN Sites** in your home folder. Edit them with the programs you have; the site shows a change at once.
+- **Start, Stop** and a **Terminal** in its Linux; start with Windows, or when you log in to the Mac, if you like. It uses memory only while running, and on a Mac you choose how much it may use.
+- **Light or dark**, as your computer is, or always one of them if you choose it under **Theme**.
+- **Remove from this PC**, or **this Mac**, deletes it all, after asking twice.
+- **Run the one line again to update the app.** On Windows your sites stay up meanwhile; on a Mac they come back by themselves, seconds later.
+- If another web server on the computer already uses port 80 or 443, the app says so: stop it, or sites won't open at `NAME.localhost`.
+- **Host sites from this PC or Mac.** An old Windows laptop, a spare PC or a Mac mini can be your server as it is, with nothing to wipe for Linux: tick the boxes that keep it awake and start Project OWN by itself, add your sites with their domains, and put them online with **Cloudflare Tunnel** from the panel's Remote access page, with no router settings. The panel stays on that computer only. **Host sites from this PC…** (or **this Mac…**) in the app walks through it.
 - On a Linux desktop, the installer's `--desktop` option gives the same desktop mode without the app. Read [desktop/README.md](desktop/README.md) for more.
 
 </details>
@@ -490,7 +511,8 @@ Apps need more, from a 512 MB server for Vaultwarden to 4 GB for Immich, and 0.3
 - All the web apps installed, reached through their sites and removed on Ubuntu 24.04.
 - Debian 13 in a machine limited to 1 GB of memory, plus 1 GB of swap as the installer adds on small servers: every live test passed, nothing ran out of memory, and with the WordPress set and a site installed, 345 MB was still free.
 - A real 1 GB Oracle Cloud server (Ubuntu 24.04): installed and upgraded with the one-line installer, and the Riftline relay's live test passed there (14 MB of memory).
-- arm64, on every push: on GitHub's arm64 machines, Ubuntu 22.04 and 24.04, and Debian 12 and 13 in a container with systemd, each install and pass 24 live suites as root.
+- arm64, on every push: on GitHub's arm64 machines, Ubuntu 22.04 and 24.04 and Debian 12 and 13, each in a fresh container with systemd, install and pass 24 live suites as root.
+- Project OWN Desktop on Windows 11, and on an M1 Mac mini with 8 GB of memory: set up from nothing, a WordPress site made and signed in to, updated while running, and removed again.
 - Tailscale and Cloudflare Tunnel with real accounts: the tunnel connects with its token as pasted, and a second machine on the tailnet reaches the panel while outside addresses are shut out.
 
 **Not tested yet:**
@@ -539,7 +561,7 @@ The installer downloads the program from this repository's [releases](https://gi
 <details>
 <summary><b>Check a release yourself</b></summary>
 
-Every release from v0.21.1 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
+Every release from v0.21.1 on has `SHA256SUMS` and its signature, `SHA256SUMS.sig` (and `OwnDesktop.exe.sha256.sig` and `OwnDesktop-mac.zip.sha256.sig` for Project OWN Desktop), signed with the release key in [install/release-key.pem](install/release-key.pem):
 
 ```sh
 curl -fsSLO https://zaimzamzuri.my/project-own/release-key.pem
@@ -811,6 +833,7 @@ Pushing a tag such as `v0.1.0` runs the [release workflow](.github/workflows/rel
 
 | Version | Date | What it brought |
 |---|---|---|
+| v0.32.0 | 2026-12-23 | Project OWN Desktop for Mac, and light and dark for both apps; WordPress and apps at `NAME.localhost` open with no certificate warning; the Windows app updates with its sites still running |
 | v0.31.0 to v0.31.2 | 2026-12-05 to 2026-12-22 | Venturi (sales funnels and checkout) as a one-click PHP app, its jobs every minute, staging copies with their own address; OpenLiteSpeed reads a staging copy's `.htaccess` at once; Venturi 0.12.0 with a security fix ([update shops you already have](https://zaimzamzuri.my/project-own/docs/apps.html#update-venturi)), and the newest WordPress, Joomla, MediaWiki, Nextcloud, Drupal 11 and Matomo |
 | v0.27.0 to v0.30.1 | 2026-12-02 to 2026-12-03 | Site limits, panel access through an SSH tunnel only, `own reset-password`, locked offsite copies, installs through a proxy; syslog and previews; a copy of the backups on your own PC; an update that doesn't work is undone by itself, limits for catalogue apps; Debian on arm64 tested on every change |
 | v0.21.0 to v0.26.0 | 2026-12-01 to 2026-12-02 | Nginx or Apache as choices beside OpenLiteSpeed; signed releases; OpenLiteSpeed picks up new `.htaccess` rules by itself; hosting from your own PC with Project OWN Desktop; Rails apps deploy from Git as they are; database download and load, and kept files from the panel; PostgreSQL beside MariaDB; staging copies; alerts and scheduled tasks |
@@ -851,7 +874,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out ([website](https://zaimzamzuri.my/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself in WSL.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.my/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself on your computer.
 - An outside security review
 
 </details>

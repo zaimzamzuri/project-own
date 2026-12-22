@@ -156,6 +156,11 @@ function errorBox() {
   return el;
 }
 
+// here is what the texts call the computer Project OWN runs on; localOnly
+// says a name opens only on that computer (NAME.localhost), with no DNS and
+// no certificate.
+const here = () => { const w = state.me || state.status || {}; return !w.desktop ? 'this server' : w.mac ? 'this Mac' : 'this PC'; };
+const localOnly = (domain) => /(^|\.)localhost$/.test(domain || '');
 const fmtMB = (mb) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 const fmtDate = (s) => s ? new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const ago = (s) => {
@@ -343,17 +348,25 @@ async function setupContinue() {
   const cards = choiceCards(presets.map((p) => ({
     value: p.name, title: p.title, text: p.purpose, recommended: p.name === 'wordpress',
     meta: p.packages.length ? `Uses about ${fmtMB(p.memoryMb)} of memory and ${fmtMB(p.diskMb)} of disk` +
-      (memTotal ? ` (this server has ${fmtMB(memTotal)})` : '') : 'Uses almost nothing until you add packages',
+      (memTotal ? (state.me.desktop ? ` (Project OWN may use ${fmtMB(memTotal)} here)` : ` (this server has ${fmtMB(memTotal)})`) : '') : 'Uses almost nothing until you add packages',
   })), pick, (v) => { pick = v; });
   const next = h('button', { class: 'primary', onclick: async () => {
     next.disabled = true; err.show(null);
     try {
       const r = await api('POST', '/api/setup/preset', { preset: pick });
-      if (r.job) await runJob(r.job, 'Installing what this server needs');
+      if (r.job) await runJob(r.job, `Installing what ${here()} needs`);
+      if (state.me.desktop) {
+        // nobody but this computer reaches it: the firewall goes on without a question
+        await api('POST', '/api/setup/finish', {});
+        await api('POST', '/api/firewall/confirm', {});
+        state.me.setupDone = true;
+        location.hash = '#/'; render();
+        return;
+      }
       box.replaceChildren(firewallStep());
     } catch (e) { err.show(e); next.disabled = false; }
   } }, 'Install and continue');
-  box.append(h('div', { class: 'card' }, stepsBar(4, 4), h('h1', {}, state.me.desktop ? 'What will you build on this PC?' : 'What will this server do?'),
+  box.append(h('div', { class: 'card' }, state.me.desktop ? null : stepsBar(4, 4), h('h1', {}, state.me.desktop ? `What will you build on ${here()}?` : 'What will this server do?'),
     h('p', {}, 'Pick a starting point. Only what it needs gets installed; you can add or remove anything later in Packages.'),
     cards, err, h('div', { class: 'actions' }, next)));
   return box;
@@ -537,7 +550,7 @@ async function shell(r) {
   const me = h('div', { class: 'me' }, h('div', { class: 'avatar', 'aria-hidden': 'true' }, (state.me.username || '?').slice(0, 1)),
     h('div', { class: 'who' }, h('b', { title: state.me.username }, state.me.username), h('span', { class: 'role' }, state.me.role)), h('div', { class: 'tools' }, mode, out));
   const side = h('aside', { class: 'side' }, h('a', { class: 'brand', href: '#/', style: 'text-decoration:none;color:inherit' }, h('img', { src: '/icon.svg', alt: '' }), h('span', {}, 'Project OWN', h('small', {}, 'Open Web Node'))),
-    state.me.desktop ? h('div', { class: 'badge accent where', title: 'Project OWN Desktop: only this computer can reach this panel' }, 'On this PC') : null, nav, me);
+    state.me.desktop ? h('div', { class: 'badge accent where', title: 'Project OWN Desktop: only this computer can reach this panel' }, `On ${here()}`) : null, nav, me);
   const main = h('main', { class: 'main' }, h('p', {}, h('span', { class: 'spinner' })));
   const views = { '': dashboard, sites: sitesView, apps: appsView, site: siteView, 'add-site': addSiteWizard, 'add-balancer': balancerBuilder, bin: binView, databases: databasesView, mail: mailView, backups: backupsView, import: importView,
     packages: packagesView, firewall: firewallView, remote: remoteView, security: securityView, doctor: doctorView, people: peopleView, tokens: tokensView, activity: activityView, account: accountView };
@@ -577,7 +590,7 @@ async function dashboard() {
     health),
   admin ? attention : null,
   sites.length === 0 && admin ? h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Next: add your first site'),
-    h('p', {}, 'A site is a domain such as shop.example.com with its own folder, PHP version and database.'),
+    h('p', {}, `A site is a domain such as ${state.me.desktop ? 'shop.localhost' : 'shop.example.com'} with its own folder, PHP version and database.`),
     h('a', { class: 'btn', href: '#/add-site' }, 'Add a site')) : null,
   admin ? updateCard() : null);
 }
@@ -660,7 +673,7 @@ async function sitesView() {
 async function addSiteWizard() {
   const [pk, rt] = await Promise.all([api('GET', '/api/packages').catch(() => ({ installed: {} })), api('GET', '/api/runtimes').catch(() => ({ kinds: [] }))]);
   const phpVersions = ['8.5', '8.4', '8.3', '8.2', '8.1'].filter((v) => phpReady(pk, v));
-  const data = { domain: '', www: true, kind: 'php', phpVersion: phpVersions[0] || '8.4', database: true };
+  const data = { domain: '', www: !state.me.desktop, kind: 'php', phpVersion: phpVersions[0] || '8.4', database: true };
   const box = h('div', { class: 'card', style: 'max-width:680px' });
   const err = errorBox();
   let step = 1;
@@ -686,7 +699,7 @@ async function addSiteWizard() {
             if (!isApp(data.kind)) data.kind = 'node';
           } else if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(data.domain)) { err.show(new Error('Enter a domain such as shop.example.com')); return; }
           step = 2; draw(); } },
-        h('label', { class: 'field' }, label, d, h('div', { class: 'hint' }, state.me.desktop ? 'On this PC, use a name ending in .localhost, such as shop.localhost: browsers open it here with no setup. A real domain works too, through a share link or a tunnel.'
+        h('label', { class: 'field' }, label, d, h('div', { class: 'hint' }, state.me.desktop ? `On ${here()}, use a name ending in .localhost, such as shop.localhost: browsers open it here with no setup. A real domain works too, through a share link or a tunnel.`
           : 'You can add the site now and point the domain at this server later.')),
         wwwRow,
         h('label', { class: 'check' }, worker, h('span', {}, 'It has no website: a bot or a worker', h('div', { class: 'hint' }, 'Such as a Discord or Telegram bot, or a queue worker. It runs and restarts like any app, deploys from Git, and keeps its token in its settings, with no domain.'))),
@@ -945,7 +958,8 @@ function showSiteCreated(domain, id, res) {
   const db = res && res.database;
   // Secrets are shown once: only the button closes this, not a stray click.
   const close = modal([h('h2', {}, `${domain} is ready`),
-    h('p', {}, 'Upload your files to its public folder, or install an app. Then point the domain\'s DNS at this server.'),
+    localOnly(domain) ? h('p', {}, 'It opens at ', h('a', { href: `http://${domain}`, target: '_blank', rel: 'noopener noreferrer' }, `http://${domain}`), '. Put your files in its public folder (Sites folder, in Project OWN Desktop), or install an app such as WordPress into it.')
+      : h('p', {}, 'Upload your files to its public folder, or install an app. Then point the domain\'s DNS at this server.'),
     db ? h('div', {}, h('h3', {}, 'Database details'), h('p', { class: 'small' }, 'Save these now. The password won\'t be shown again.'), dbRows(db)) : null,
     h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { close(); location.hash = `#/site/${id}`; } }, 'Open the site'))], { canClose: () => !db });
 }
@@ -960,7 +974,7 @@ async function siteView(id) {
       ? (site.appId ? h('span', {}, 'An app from the catalogue · ', h('a', { href: '#/apps' }, 'Apps')) : `Forwards to an app on this server, port ${site.proxyPort}`)
       : site.kind === 'balancer' ? `Load balancer, to ${(site.backends || []).length} backends` : 'Static site')),
     h('tr', {}, h('th', {}, 'Folder'), h('td', {}, h('span', { class: 'mono' }, `${site.root}/public`))),
-    h('tr', {}, h('th', {}, 'Certificate'), h('td', {},
+    h('tr', {}, h('th', {}, 'Certificate'), localOnly(site.domain) ? h('td', {}, 'None needed: this name opens only on this computer, over http.') : h('td', {},
       site.ssl === 'letsencrypt' ? [h('span', { class: 'badge good' }, 'Valid'), ` until ${fmtDate(site.certUntil)}, renews by itself`]
         : site.ssl === 'staging' ? h('span', { class: 'badge warn' }, 'Test certificate')
           : [h('span', { class: 'badge warn' }, 'Temporary'), ' Browsers warn until a free certificate replaces it.'],
@@ -1102,7 +1116,7 @@ function phpAppCard(site, err) {
                 db ? h('div', {}, h('p', { class: 'small' }, 'Its installer asks for the database: use these (shown once).'),
                   h('table', {}, h('tbody', {}, [['database', db.name], ['user', db.user], ['password', db.password], ['host', db.host]].map(([k, v]) =>
                     h('tr', {}, h('th', {}, k), h('td', {}, h('span', { class: 'mono' }, v), ' ', copyButton(v))))))) : null,
-                h('p', { class: 'small muted' }, 'Give the site a free certificate if it has none yet, so you sign in over HTTPS.'),
+                localOnly(site.domain) ? null : h('p', { class: 'small muted' }, 'Give the site a free certificate if it has none yet, so you sign in over HTTPS.'),
                 h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { done(); render(); } }, 'Done'))], { canClose: () => false });
             } catch (x) { e2.show(x); }
           } },

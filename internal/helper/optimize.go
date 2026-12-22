@@ -28,6 +28,7 @@ import (
 	"github.com/projectownhq/own/internal/optimize"
 	"github.com/projectownhq/own/internal/pkgs"
 	"github.com/projectownhq/own/internal/sysx"
+	"github.com/projectownhq/own/internal/validate"
 )
 
 func init() {
@@ -273,7 +274,7 @@ func cronJob(s ols.Site, wpcli string) (args []string, every string, err error) 
 	case "nextcloud":
 		return []string{php, "-f", filepath.Join(root, "cron.php")}, "*:0/5", nil
 	case "matomo":
-		return []string{php, filepath.Join(root, "console"), "core:archive", "--url=https://" + s.Domain + "/"}, "hourly", nil
+		return []string{php, filepath.Join(root, "console"), "core:archive", "--url=" + validate.SiteURL(s.Domain) + "/"}, "hourly", nil
 	case "mediawiki":
 		return []string{php, filepath.Join(root, "maintenance", "run.php"), "runJobs", "--maxtime=240"}, "*:0/5", nil
 	case "venturi":

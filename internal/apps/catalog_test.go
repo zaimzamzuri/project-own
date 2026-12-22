@@ -256,3 +256,32 @@ Status:	STARTED
 		t.Error("ports without a table")
 	}
 }
+
+// On your own computer an app opens at http://NAME.localhost, so nothing in
+// its settings may send people to https there; on a server, everything does.
+func TestAddresses(t *testing.T) {
+	for name, a := range catalog {
+		if a.Game != nil {
+			continue
+		}
+		in := Install{ID: "abcdef123456", Port: 20001, Data: "/srv/own/apps/abcdef123456", TZ: "UTC", Secrets: map[string]string{}}
+		for _, n := range a.SecretNames() {
+			in.Secrets[n] = "Secret_value_0123456789"
+		}
+		for domain, wrong := range map[string][]string{
+			"app.localhost":   {"https://app.localhost", "PROTOCOL: https", `PROTOCOL: "https"`},
+			"app.example.com": {"http://app.example.com", "PROTOCOL: http\n", `PROTOCOL: "http"`, `SECURE_COOKIE: "false"`},
+		} {
+			in.Domain = domain
+			out, err := a.Compose(in)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			for _, w := range wrong {
+				if strings.Contains(string(out), w) {
+					t.Errorf("%s at %s has %q in its settings", name, domain, w)
+				}
+			}
+		}
+	}
+}

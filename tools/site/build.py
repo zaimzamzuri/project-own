@@ -26,7 +26,7 @@ SELL = {
     'Moving in from cPanel': 'Sites, databases and email come over from a cPanel backup, passwords and all.',
     'AI assistants (MCP)': 'Let Claude or another assistant read the logs and run Doctor with you, on your terms.',
     'People, the API, Doctor and updates': 'A team with the right access, an API for everything, a check-up with the fix, and updates that undo themselves.',
-    'Project OWN Desktop': 'The same server on your Windows PC, or a spare laptop turned into a host as it is.',
+    'Project OWN Desktop': 'The same server on your Windows PC or Mac, or a spare laptop turned into a host as it is.',
 }
 SHORT = {'Node.js, Python, Ruby, Bun, Deno, Go, Java, bots and one-click PHP apps': 'Apps, runtimes and bots'}
 

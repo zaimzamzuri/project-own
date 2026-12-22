@@ -38,3 +38,20 @@ func TestNames(t *testing.T) {
 		t.Error("PHPPackageVersion")
 	}
 }
+
+func TestSiteURL(t *testing.T) {
+	for d, want := range map[string]string{
+		"shop.example.com":       "https://shop.example.com",
+		"shop.localhost":         "http://shop.localhost",
+		"staging.shop.localhost": "http://staging.shop.localhost",
+		"localhost.example.com":  "https://localhost.example.com",
+		"mylocalhost.com":        "https://mylocalhost.com",
+	} {
+		if got := SiteURL(d); got != want {
+			t.Errorf("SiteURL(%q) = %q, want %q", d, got, want)
+		}
+		if LocalOnly(d) != (Scheme(d) == "http") {
+			t.Errorf("%q: LocalOnly and Scheme disagree", d)
+		}
+	}
+}

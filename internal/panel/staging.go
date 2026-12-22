@@ -158,7 +158,11 @@ func (s *Server) makeStaging(r *http.Request, p *principal) (any, error) {
 		}
 		s.audited(r, p, "staging.make", live.Domain+" → "+domain, nil)
 		s.refreshSecurity(ctx, nil)
-		j.logf("%s is a staging copy of %s. Point its DNS at this server to open it; push it to %s when it's ready.", domain, live.Domain, live.Domain)
+		open := "Point its DNS at this server to open it"
+		if isLocalOnly(domain) {
+			open = "Open it at " + validate.SiteURL(domain)
+		}
+		j.logf("%s is a staging copy of %s. %s; push it to %s when it's ready.", domain, live.Domain, open, live.Domain)
 		return map[string]any{"siteId": site.ID, "domain": domain, "wordpress": res.WordPress, "notes": res.Notes}, nil
 	})
 	return map[string]any{"job": j.ID, "siteId": site.ID}, nil

@@ -144,7 +144,7 @@ func (s *Server) listApps(r *http.Request, p *principal) (any, error) {
 				Update: x.Version != a.Version, SiteID: x.SiteID, After: a.After, CreatedAt: x.CreatedAt, Public: x.Public,
 				Console: a.Game != nil && len(a.Game.Console) > 0, Relay: a.Game != nil && a.Game.RelayKey != ""}
 			if site := st.SiteByID(x.SiteID); site != nil {
-				v.Domain, v.URL = site.Domain, "https://"+site.Domain
+				v.Domain, v.URL = site.Domain, validate.SiteURL(site.Domain)
 			}
 			if x.Public != "" {
 				v.Ports = append([]string{x.Public}, x.MorePorts...)
@@ -338,8 +338,8 @@ func (s *Server) installApp(r *http.Request, p *principal) (any, error) {
 			login = append(login, map[string]string{"label": label, "value": v})
 		}
 		s.audited(r, p, "app.install", app.Name+" at "+domain, nil)
-		j.logf("%s is ready at https://%s", app.Title, domain)
-		return map[string]any{"appId": appID, "siteId": siteID, "url": "https://" + domain, "login": login, "after": app.After}, nil
+		j.logf("%s is ready at %s", app.Title, validate.SiteURL(domain))
+		return map[string]any{"appId": appID, "siteId": siteID, "url": validate.SiteURL(domain), "login": login, "after": app.After}, nil
 	})
 	return map[string]string{"job": j.ID, "appId": appID}, nil
 }

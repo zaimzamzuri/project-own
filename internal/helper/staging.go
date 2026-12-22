@@ -234,7 +234,7 @@ func venturiAddress(ctx context.Context, s ols.Site) string {
 }
 
 // venturiPoint points a copied Venturi at its site: with a copied database,
-// the address it had here before (or https:// and the site's domain), which
+// the address it had here before (or the usual one for the site), which
 // publishes every page again; with only files copied, the database is still
 // its own, so its pages are published again with its own address.
 func venturiPoint(ctx context.Context, s ols.Site, before string, db bool, log *logBuf) error {
@@ -242,7 +242,7 @@ func venturiPoint(ctx context.Context, s ols.Site, before string, db bool, log *
 	if db {
 		url := before
 		if url == "" {
-			url = "https://" + s.Domain
+			url = validate.SiteURL(s.Domain)
 		}
 		log.Printf("Changing Venturi's address to %s and publishing its pages again", url)
 		args = []string{"venturi", "address", url}
@@ -564,23 +564,46 @@ func init() {
 // pages linked to /public/... and found nothing. Only that exact address is
 // changed, with WP-CLI's search-replace, which knows WordPress's stored
 // settings; images placed in posts since are fixed with it.
-func wpHealURL(ctx context.Context, s ols.Site, log *logBuf) (map[string]bool, error) {
+//
+// It also takes a NAME.localhost off https, which installs before v0.32.0
+// gave it: no browser accepts a certificate for it, so signing in to
+// WordPress started with a warning.
+func wpHealURL(ctx context.Context, s ols.Site, log *logBuf) (map[string]any, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
 	if !isWordPress(s) {
-		return map[string]bool{"fixed": false}, nil
+		return map[string]any{"fixed": false}, nil
 	}
 	cur, err := wpOption(ctx, s, "siteurl")
 	if err != nil {
 		return nil, err
 	}
-	if cur != "https://"+s.Domain+"/public" && cur != "http://"+s.Domain+"/public" {
-		return map[string]bool{"fixed": false}, nil
+	now, steps := healedURL(cur, s.Domain)
+	if len(steps) == 0 {
+		return map[string]any{"fixed": false}, nil
 	}
-	if _, err := wpRun(ctx, s, "search-replace", "//"+s.Domain+"/public", "//"+s.Domain, "--all-tables-with-prefix", "--skip-columns=guid", "--quiet"); err != nil {
-		return nil, err
+	for _, x := range steps {
+		if _, err := wpRun(ctx, s, "search-replace", x[0], x[1], "--all-tables-with-prefix", "--skip-columns=guid", "--quiet"); err != nil {
+			return nil, err
+		}
 	}
-	log.Printf("%s's WordPress address was %s; it's %s now", s.Domain, cur, strings.TrimSuffix(cur, "/public"))
-	return map[string]bool{"fixed": true}, nil
+	log.Printf("%s's WordPress address was %s; it's %s now", s.Domain, cur, now)
+	return map[string]any{"fixed": true, "from": cur, "to": now}, nil
+}
+
+// healedURL says what a one-click WordPress's address should be instead of
+// cur, and what to search for and replace to get there; no steps when cur is
+// right, or is anything the installer didn't write.
+func healedURL(cur, domain string) (now string, steps [][2]string) {
+	now = cur
+	if now == "https://"+domain+"/public" || now == "http://"+domain+"/public" {
+		steps = append(steps, [2]string{"//" + domain + "/public", "//" + domain})
+		now = strings.TrimSuffix(now, "/public")
+	}
+	if validate.LocalOnly(domain) && now == "https://"+domain {
+		steps = append(steps, [2]string{"https://" + domain, "http://" + domain})
+		now = "http://" + domain
+	}
+	return now, steps
 }

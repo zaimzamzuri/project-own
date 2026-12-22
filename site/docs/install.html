@@ -155,7 +155,7 @@ try { var t = localStorage.getItem('own-theme'); if (t === 'light' || t === 'dar
       <div class="code" data-lang="shell"><pre><code>curl -fsSLO https://zaimzamzuri.my/project-own/release-key.pem
 openssl pkeyutl -verify -pubin -inkey release-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
 sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
-      <p>The key's SHA-256 fingerprint is <code>585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c</code> (<code>openssl pkey -pubin -in release-key.pem -outform DER | sha256sum</code>). It's also in the repository, as <code>install/release-key.pem</code>. Project OWN Desktop's <code>OwnDesktop.exe.sha256</code> has its own signature, <code>OwnDesktop.exe.sha256.sig</code>.</p>
+      <p>The key's SHA-256 fingerprint is <code>585a65ee63d242b8f56385390d8c6aefa7f4f55e820606bd15caf059fa72201c</code> (<code>openssl pkey -pubin -in release-key.pem -outform DER | sha256sum</code>). It's also in the repository, as <code>install/release-key.pem</code>. Project OWN Desktop has its own: <code>OwnDesktop.exe.sha256.sig</code> signs <code>OwnDesktop.exe.sha256</code>, and <code>OwnDesktop-mac.zip.sha256.sig</code> signs <code>OwnDesktop-mac.zip.sha256</code>.</p>
 
       <h2 id="options">Options</h2>
       <p>Add options after <code>bash -s --</code>, for example:</p>
@@ -170,7 +170,7 @@ sha256sum --check --ignore-missing SHA256SUMS</code></pre></div>
       <tr><td class="nw"><code>--binary=PATH</code></td><td>Installs a program you built yourself, or one you downloaded with <code>--download-only</code>.</td></tr>
       <tr><td class="nw"><code>--download-only=DIR</code></td><td>Only downloads and checks the program, into the folder DIR, for a server without internet access.</td></tr>
       <tr><td class="nw"><code>--proxy=URL</code></td><td>Reaches the internet through an HTTP proxy, such as <code>http://proxy.example.com:3128</code>. See <a href="#proxy">Behind a proxy</a>.</td></tr>
-      <tr><td class="nw"><code>--desktop</code></td><td>For your own PC instead of a server: the panel answers only this machine, and you sign in with <code>sudo own desktop-link</code>. See <a href="#desktop">On your own PC</a>.</td></tr>
+      <tr><td class="nw"><code>--desktop</code></td><td>For your own computer instead of a server: the panel answers only this machine, and you sign in with <code>sudo own desktop-link</code>. See <a href="#desktop">On your own computer</a>.</td></tr>
       <tr><td class="nw"><code>--force</code></td><td>Installs even if another web server or panel is found.</td></tr>
       </tbody>
       </table></div>
@@ -264,14 +264,25 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <li>Open <a href="troubleshooting.html#doctor">Doctor</a> now and then: it lists anything that needs attention, with the fix.</li>
       </ol>
 
-      <h2 id="desktop">On your own PC</h2>
-      <p>No server yet, or want to build sites on your own computer first? Project OWN runs there too, with no passwords to remember and no certificate warning. On Windows 10 or 11, run this in PowerShell:</p>
+      <h2 id="desktop">On your own computer</h2>
+      <p>No server yet, or want to build sites on your own computer first? Project OWN runs there too, with no passwords to remember and no certificate warning. The app is called Project OWN Desktop.</p>
+      <h3 id="windows">On Windows 10 or 11</h3>
+      <p>Run this in PowerShell:</p>
       <div class="code" data-lang="powershell"><pre><code>irm https://zaimzamzuri.my/project-own/win | iex</code></pre></div>
-      <p>It installs Project OWN Desktop, a small app, for your Windows user (no administrator rights), checked against the release's SHA-256, and opens it. Nothing else on the PC changes until you click <b>Set up</b>. Run the line again to update the app; remove it in Windows' Settings › Apps. You can also download <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe"><code>OwnDesktop.exe</code></a> yourself; it isn't signed with a paid certificate yet, so Windows may warn before opening a downloaded copy (<b>More info</b>, then <b>Run anyway</b>).</p>
+      <p>It installs the app for your Windows user (no administrator rights), checked against the release's SHA-256, and opens it. Nothing else on the PC changes until you click <b>Set up</b>. Run the line again to update the app, with your sites still running; remove it in Windows' Settings › Apps. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer. You can also download <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop.exe"><code>OwnDesktop.exe</code></a> yourself; it isn't signed with a paid certificate yet, so Windows may warn before opening a downloaded copy (<b>More info</b>, then <b>Run anyway</b>).</p>
+      <p><b>Set up</b> turns on WSL, the Linux that's built into Windows, if it's off (Windows asks once, then restarts), makes a small Debian system there called <code>ProjectOWN</code>, and installs the same panel as on a server, in a few minutes. (It isn't <a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit</a>: that's a separate, native Windows program for everyday development, with no WSL.)</p>
+
+      <h3 id="mac">On a Mac</h3>
+      <p>Run this in Terminal:</p>
+      <div class="code" data-lang="shell"><pre><code>curl -fsSL https://zaimzamzuri.my/project-own/mac | sh</code></pre></div>
+      <p>It puts the app in Applications (no password asked), checked against the release's SHA-256, and opens it. Nothing else on the Mac changes until you click <b>Set up</b>. Run the line again to update the app; sites that were running come back by themselves, seconds later. It needs a Mac with Apple silicon (M1 or newer) and macOS 13 or newer. You can also download <a href="https://github.com/zaimzamzuri/project-own/releases/latest/download/OwnDesktop-mac.zip"><code>OwnDesktop-mac.zip</code></a> yourself; it isn't signed with a paid Apple certificate yet, so macOS stops a copy that came through a browser until you allow it in System Settings › Privacy &amp; Security (<b>Open Anyway</b>).</p>
+      <p><b>Set up</b> downloads Debian's own image (about 215 MB, checked against its SHA-512), runs it with the virtualization that's built into macOS, and installs the same panel as on a server, in a few minutes. Your sites' files show up in Finder as <b>Project OWN Sites</b>, in your home folder. Other computers on your network can't reach the panel or the sites, until you share one.</p>
+
+      <h3 id="desktop-use">Then, on both</h3>
       <ul>
-      <li><b>What Set up does:</b> it turns on WSL, the Linux that's built into Windows, if it's off (Windows asks once, then restarts), makes a small Debian system there called <code>ProjectOWN</code>, and installs the same panel as on a server, in about 10 minutes. <b>Open panel</b> signs you in, and sites open at addresses such as <code>http://shop.localhost</code>. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer. (It isn't <a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit</a>: that's a separate, native Windows program for everyday development, with no WSL.)</li>
-      <li><b>Host sites from that PC:</b> an old Windows laptop or a spare PC can be your server as it is. In Project OWN Desktop, tick <b>Keep this PC awake while it runs</b> and <b>Start with Windows</b>; add your sites with their domains; and put them online with Cloudflare Tunnel (see <a href="security.html#tunnel">Remote access</a>), with no router settings. The panel stays on the PC only.</li>
-      <li><b>On a Mac:</b> not yet; a Mac version is planned.</li>
+      <li><b>Open panel</b> signs you in, and sites open at addresses such as <code>http://shop.localhost</code>. <b>Sites folder</b> opens their files; edit them with the programs you have. <b>Stop</b> gives the memory back. The window is light or dark, as your computer is, or as you set it under <b>Theme</b>.</li>
+      <li><b>Host sites from that computer:</b> an old Windows laptop, a spare PC or a Mac mini can be your server as it is. In Project OWN Desktop, tick the boxes that keep the computer awake and start Project OWN by itself; add your sites with their domains; and put them online with Cloudflare Tunnel (see <a href="security.html#tunnel">Remote access</a>), with no router settings. The panel stays on that computer only.</li>
+      <li><b>Remove from this PC</b>, or <b>this Mac</b>, deletes its Linux system with every site in it, after asking twice.</li>
       <li><b>On a Linux desktop:</b> install with <code>--desktop</code>. The panel answers only this machine, at <code>http://localhost:8443</code>, and this prints a sign-in link that works once, for two minutes:</li>
       </ul>
       <div class="code" data-lang="shell"><pre><code>sudo own desktop-link</code></pre></div>
@@ -299,7 +310,7 @@ sudo bash install/install.sh --binary=./own</code></pre></div>
       <li><a href="#wizard">The setup wizard</a></li>
       <li><a href="#sign-in">Signing in</a></li>
       <li><a href="#next">What to do next</a></li>
-      <li><a href="#desktop">On your own PC</a></li>
+      <li><a href="#desktop">On your own computer</a></li>
     </ol>
   </aside>
 </div>

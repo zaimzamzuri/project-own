@@ -16,9 +16,10 @@
 #   --web=SERVER       the web server: openlitespeed (the default), nginx or
 #                        apache; switch later on the panel's Packages page
 #   --force            install even if another web server or panel is found
-#   --desktop          for your own PC (Project OWN Desktop, in WSL): the
-#                        panel listens only on this machine, and you sign in
-#                        with `sudo own desktop-link` instead of a setup link
+#   --desktop          for your own computer (Project OWN Desktop: in WSL on
+#                        Windows; --desktop=mac on a Mac): the panel listens
+#                        only on this machine, and you sign in with
+#                        `sudo own desktop-link` instead of a setup link
 #   --download-only=DIR  only download and check the program into DIR, for
 #                        servers without internet access; then use --binary
 #   --proxy=URL        reach the internet through an HTTP proxy, such as
@@ -35,13 +36,18 @@ MINIMAL=0
 FORCE=0
 WEB=""
 DESKTOP=0
+ON="" # the computer a desktop install is on: mac, or empty for a Windows PC
 PROXY=""
-[ -f /etc/own/desktop ] && DESKTOP=1 # stays a desktop install on upgrades
+if [ -f /etc/own/desktop ]; then # stays a desktop install on upgrades
+  DESKTOP=1
+  if grep -qx "on=mac" /etc/own/desktop; then ON=mac; fi
+fi
 for arg in "$@"; do
   case "$arg" in
     --minimal) MINIMAL=1 ;;
     --force) FORCE=1 ;;
     --desktop) DESKTOP=1 ;;
+    --desktop=mac) DESKTOP=1; ON=mac ;;
     --binary=*) BINARY="${arg#*=}" ;;
     --version=*) OWN_VERSION="${arg#*=}" ;;
     --download-only=*) DOWNLOAD_ONLY="${arg#*=}" ;;
@@ -247,9 +253,11 @@ if [ -n "$WEB" ] && [ ! -f "$MARK" ]; then
 fi
 PANEL_ADDR=""
 if [ "$DESKTOP" -eq 1 ]; then
-  # On your own PC the panel answers only this machine (WSL passes
-  # localhost through to Windows), so it needs no setup link or two-factor.
+  # On your own computer the panel answers only this machine (WSL passes
+  # localhost through to Windows, and the Mac app to macOS), so it needs no
+  # setup link or two-factor.
   echo "Project OWN Desktop: the panel listens on localhost only." > /etc/own/desktop
+  [ -z "$ON" ] || echo "on=$ON" >> /etc/own/desktop
   PANEL_ADDR="127.0.0.1"
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -302,6 +310,7 @@ Group=own
 Environment=OWN_PANEL_PORT=$PORT
 Environment=OWN_PANEL_ADDR=$PANEL_ADDR
 Environment=OWN_DESKTOP=$DESKTOP
+Environment=OWN_DESKTOP_ON=$ON
 ExecStart=/usr/local/bin/own panel
 Restart=on-failure
 RestartSec=2
@@ -371,7 +380,7 @@ date -u +%FT%TZ > "$MARK"
 # ---------------------------------------------------------------- done
 echo
 if [ "$DESKTOP" -eq 1 ]; then
-  printf '%sProject OWN is installed on this PC.%s Open the panel from Project OWN Desktop, or with a one-time link:
+  printf '%sProject OWN is installed on this '"$([ "$ON" = mac ] && echo Mac || echo PC)"'.%s Open the panel from Project OWN Desktop, or with a one-time link:
 
 ' "$bold" "$reset"
   echo "  sudo own desktop-link"

@@ -181,7 +181,7 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 		return nil, fmt.Errorf("couldn't give the files to the site: %s", sysx.Tail(r.Output, 2))
 	}
 
-	url := "https://" + s.Domain
+	url := validate.SiteURL(s.Domain)
 	out := map[string]string{"url": url + "/", "user": "admin"}
 	run := func(script string, args ...string) error {
 		return runPHPWrapped(ctx, s, php, s.DocRoot(), script, args, log)
@@ -247,7 +247,7 @@ func phpAppInstall(ctx context.Context, a phpAppArgs, log *logBuf) (any, error) 
 			"--database-user="+a.DBUser, "--database-pass="+a.DBPass, "--admin-user=admin", "--admin-pass="+a.Password, "--data-dir="+data); err != nil {
 			return nil, err
 		}
-		for _, set := range [][]string{{"trusted_domains", "1", "--value=" + s.Domain}, {"overwrite.cli.url", "--value=" + url}, {"overwriteprotocol", "--value=https"}} {
+		for _, set := range [][]string{{"trusted_domains", "1", "--value=" + s.Domain}, {"overwrite.cli.url", "--value=" + url}, {"overwriteprotocol", "--value=" + validate.Scheme(s.Domain)}} {
 			if err := run(occ, append([]string{"config:system:set"}, set...)...); err != nil {
 				return nil, err
 			}

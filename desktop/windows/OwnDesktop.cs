@@ -38,27 +38,58 @@ namespace OwnDesktop
     static class Program
     {
         // OwnDesktop.exe                    open the window
+        // OwnDesktop.exe --start            and start Project OWN (used after an update)
         // OwnDesktop.exe --tray             start in the tray (used when starting with Windows)
+        // OwnDesktop.exe --leave            close the one that's open and leave its sites running (used before an update)
         // OwnDesktop.exe --make-icon FILE   write app.ico (used when building)
         [STAThread]
         static int Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--make-icon") { Icons.SaveIco(args[1]); return 0; }
+            if (Array.IndexOf(args, "--leave") >= 0) { CloseOther(); return 0; }
             bool created;
             using (var one = new Mutex(true, "ProjectOWN.Desktop", out created))
             {
                 if (!created)
                 {
-                    MessageBox.Show("Project OWN Desktop is already running. Look for its icon next to the clock.",
-                        "Project OWN Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    // One copy at a time: a second one has the first show its window.
+                    Native.AllowSetForegroundWindow(-1);
+                    try { EventWaitHandle.OpenExisting(ShowEvent).Set(); }
+                    catch
+                    {
+                        MessageBox.Show("Project OWN Desktop is already running. Look for its icon next to the clock.",
+                            "Project OWN Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                     return 0;
                 }
                 Native.UseSystemDpi();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm(args.Length > 0 && args[0] == "--tray"));
+                using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEvent))
+                using (var leave = new EventWaitHandle(false, EventResetMode.AutoReset, LeaveEvent))
+                using (var form = new MainForm(Array.IndexOf(args, "--tray") >= 0, Array.IndexOf(args, "--start") >= 0))
+                {
+                    ThreadPool.RegisterWaitForSingleObject(show, (s, late) => form.ShowAgain(), null, Timeout.Infinite, false);
+                    ThreadPool.RegisterWaitForSingleObject(leave, (s, late) => form.StepAside(), null, Timeout.Infinite, true);
+                    Application.ThreadException += (s, e) => form.Say("Something went wrong: " + e.Exception.Message);
+                    Application.Run(form);
+                }
             }
             return 0;
+        }
+
+        const string ShowEvent = "ProjectOWN.Desktop.Show", LeaveEvent = "ProjectOWN.Desktop.Leave";
+
+        static void CloseOther()
+        {
+            try { EventWaitHandle.OpenExisting(LeaveEvent).Set(); }
+            catch
+            {
+                // Before v0.32.0 it couldn't be asked. Ending it leaves its Linux up too.
+                var self = Process.GetCurrentProcess();
+                foreach (var p in Process.GetProcessesByName(self.ProcessName))
+                    if (p.Id != self.Id) try { p.Kill(); } catch { }
+            }
         }
     }
 
@@ -163,28 +194,31 @@ namespace OwnDesktop
 
     class MainForm : Form
     {
-        readonly Label status, statusDot, hint;
-        readonly Button setupBtn, openBtn, startBtn, folderBtn, shellBtn;
-        readonly CheckBox autostart, keepAwake;
+        readonly Label title, sub, status, statusDot, hint;
+        readonly Button setupBtn, openBtn, startBtn, folderBtn, shellBtn, themeBtn;
+        readonly TickBox autostart, keepAwake;
+        readonly LinkLabel hostLink, removeLink, help;
+        readonly TableLayoutPanel page;
+        readonly Panel logBox;
         readonly TextBox log;
+        readonly ContextMenuStrip menu, themeMenu;
         readonly NotifyIcon tray;
         readonly ToolStripMenuItem trayStart;
         readonly System.Windows.Forms.Timer poll;
         Process keepAlive;
         volatile bool busy;
-        bool startHidden, toldAboutTray, quitting;
+        readonly bool startHidden, startNow;
+        bool toldAboutTray, quitting, leaving;
+        Look look = Look.Now;
+        Func<Look, Color> dot = l => l.Muted; // the status dot's colour, in the look of the moment
 
-        static readonly Color Ink = Color.FromArgb(22, 21, 15), Paper = Color.FromArgb(242, 239, 231),
-            Signal = Color.FromArgb(226, 73, 47), Muted = Color.FromArgb(106, 102, 90), Ok = Color.FromArgb(44, 122, 75);
-
-        public MainForm(bool hidden)
+        public MainForm(bool hidden, bool start)
         {
             startHidden = hidden;
+            startNow = start;
             Text = "Project OWN Desktop";
             Icon = Icons.MakeMultiSize();
             Font = new Font("Segoe UI", 9.75f);
-            BackColor = Paper;
-            ForeColor = Ink;
             // Everything below sizes itself from the font, so it looks the
             // same at 100% or 175% display scaling.
             float k = Native.Scale(this);
@@ -193,16 +227,24 @@ namespace OwnDesktop
             StartPosition = FormStartPosition.CenterScreen;
             Padding = new Padding((int)(18 * k), (int)(12 * k), (int)(18 * k), (int)(12 * k));
 
-            var title = new Label { Text = "Project OWN Desktop", Font = new Font("Segoe UI Semibold", 17f), AutoSize = true, Margin = new Padding(0) };
-            var sub = new Label
+            title = new Label { Text = "Project OWN Desktop", Font = new Font("Segoe UI Semibold", 17f), AutoSize = true, Margin = new Padding(0) };
+            themeBtn = MakeButton("Theme", false);
+            themeBtn.Padding = new Padding(6, 2, 6, 2);
+            themeBtn.Margin = new Padding(0, (int)(3 * k), 0, 0);
+            var head = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, Margin = new Padding(0) };
+            head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            head.Controls.Add(title);
+            head.Controls.Add(themeBtn);
+            sub = new Label
             {
                 Text = "Open Web Node, on this PC: build sites with the same stack as your server, or host them from here, no Linux to install.",
-                ForeColor = Muted, AutoSize = true, Margin = new Padding(2, 2, 0, (int)(10 * k)), MaximumSize = new Size((int)(600 * k), 0)
+                AutoSize = true, Margin = new Padding(2, 2, 0, (int)(10 * k)), MaximumSize = new Size((int)(600 * k), 0)
             };
-            statusDot = new Label { Text = "●", ForeColor = Muted, AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(0, 0, 2, 0) };
+            statusDot = new Label { Text = "●", AutoSize = true, Font = new Font("Segoe UI", 11f), Margin = new Padding(0, 0, 2, 0) };
             status = new Label { Text = "Checking…", AutoSize = true, Font = new Font("Segoe UI Semibold", 10.5f), Margin = new Padding(0, 1, 0, 0) };
             var statusRow = Flow(statusDot, status);
-            hint = new Label { Text = "", ForeColor = Muted, AutoSize = true, MaximumSize = new Size((int)(600 * k), 0), Margin = new Padding(2, 0, 0, (int)(10 * k)) };
+            hint = new Label { Text = "", AutoSize = true, MaximumSize = new Size((int)(600 * k), 0), Margin = new Padding(2, 0, 0, (int)(10 * k)) };
 
             setupBtn = MakeButton("Set up", true);
             openBtn = MakeButton("Open panel", true);
@@ -215,38 +257,49 @@ namespace OwnDesktop
             folderBtn.Click += (s, e) => OpenSitesFolder();
             shellBtn.Click += (s, e) => OpenTerminal();
             var buttons = Flow(setupBtn, openBtn, startBtn, folderBtn, shellBtn);
+            buttons.Margin = new Padding((int)(4.6f * k), 0, 0, 0); // labels start their text a little in; the rest lines up with it
 
-            autostart = new CheckBox { Text = "Start with Windows (in the tray)", AutoSize = true, Checked = Autostart.On, Margin = new Padding(2, (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
+            autostart = new TickBox { Text = "Start with Windows (in the tray)", AutoSize = true, Checked = Autostart.On, Margin = new Padding((int)(4 * k), (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
             autostart.CheckedChanged += (s, e) => Autostart.Set(autostart.Checked);
-            keepAwake = new CheckBox { Text = "Keep this PC awake while it runs (to host sites from it)", AutoSize = true, Checked = Hosting.KeepAwake, Margin = new Padding(2, (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
+            keepAwake = new TickBox { Text = "Keep this PC awake while it runs (to host sites from it)", AutoSize = true, Checked = Hosting.KeepAwake, Margin = new Padding((int)(4 * k), (int)(8 * k), (int)(18 * k), (int)(6 * k)) };
             keepAwake.CheckedChanged += (s, e) => { Hosting.KeepAwake = keepAwake.Checked; RefreshStatus(); };
-            var hostLink = new LinkLabel { Text = "Host sites from this PC…", AutoSize = true, LinkColor = Signal, Margin = new Padding(0, (int)(10 * k), (int)(18 * k), 0) };
+            hostLink = new LinkLabel { Text = "Host sites from this PC…", AutoSize = true, Margin = new Padding(2, (int)(10 * k), (int)(18 * k), 0) };
             hostLink.LinkClicked += (s, e) => ShowHosting();
-            var removeLink = new LinkLabel { Text = "Remove from this PC…", AutoSize = true, LinkColor = Muted, Margin = new Padding(0, (int)(10 * k), 0, 0) };
+            removeLink = new LinkLabel { Text = "Remove from this PC…", AutoSize = true, Margin = new Padding(0, (int)(10 * k), 0, 0) };
             removeLink.LinkClicked += (s, e) => Remove();
             var options = Flow(autostart, keepAwake, hostLink, removeLink);
 
             log = new TextBox
             {
-                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, Dock = DockStyle.Fill,
-                BackColor = Ink, ForeColor = Color.FromArgb(236, 232, 221), BorderStyle = BorderStyle.None,
-                Font = new Font("Cascadia Mono", 9f), Margin = new Padding(0, (int)(4 * k), 0, (int)(8 * k))
+                Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None,
+                Font = new Font("Cascadia Mono", 9f), AccessibleName = "What it's doing"
             };
             if (log.Font.Name != "Cascadia Mono") log.Font = new Font("Consolas", 9f);
+            log.HandleCreated += (s, e) => Native.DarkScrollBar(log.Handle); // it's dark in both looks
+            logBox = new Panel { Dock = DockStyle.Fill, Padding = new Padding((int)(10 * k), (int)(8 * k), (int)(2 * k), (int)(8 * k)), Margin = new Padding((int)(4.6f * k), (int)(4 * k), 0, (int)(8 * k)) };
+            logBox.Controls.Add(log);
 
-            var help = new LinkLabel { Text = "Help and source: github.com/zaimzamzuri/project-own", AutoSize = true, LinkColor = Signal, Margin = new Padding(0) };
+            help = new LinkLabel { Text = "Help and source: github.com/zaimzamzuri/project-own", AutoSize = true, Margin = new Padding(2, 0, 0, 0) };
             help.LinkClicked += (s, e) => Open("https://github.com/zaimzamzuri/project-own");
 
-            var page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, BackColor = Paper };
+            page = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            foreach (Control c in new Control[] { title, sub, statusRow, hint, buttons, options, log, help })
+            foreach (Control c in new Control[] { head, sub, statusRow, hint, buttons, options, logBox, help })
             {
-                page.RowStyles.Add(c == log ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
+                page.RowStyles.Add(c == logBox ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
                 page.Controls.Add(c);
             }
             Controls.Add(page);
 
-            var menu = new ContextMenuStrip();
+            themeMenu = new ContextMenuStrip();
+            foreach (var t in new[] { new[] { "", "Automatic (follows Windows)" }, new[] { "light", "Light" }, new[] { "dark", "Dark" } })
+            {
+                string choice = t[0];
+                themeMenu.Items.Add(new ToolStripMenuItem(t[1], null, (s, e) => { Look.Choice = choice; ApplyLook(); }) { Tag = choice });
+            }
+            themeBtn.Click += (s, e) => themeMenu.Show(themeBtn, new Point(0, themeBtn.Height));
+
+            menu = new ContextMenuStrip();
             menu.Items.Add("Open panel", null, (s, e) => RunBusy(OpenPanel));
             trayStart = new ToolStripMenuItem("Start", null, (s, e) => RunBusy(Running() ? (Action)Stop : StartAndWait));
             menu.Items.Add(trayStart);
@@ -260,7 +313,46 @@ namespace OwnDesktop
             poll = new System.Windows.Forms.Timer { Interval = 4000 };
             poll.Tick += (s, e) => { if (!busy) RefreshStatus(); };
 
-            Say("Project OWN Desktop " + Application.ProductVersion + ". Project OWN stands for Open Web Node.");
+            ApplyLook();
+            Say("Project OWN Desktop " + new Version(Application.ProductVersion).ToString(3) + ". Project OWN stands for Open Web Node.");
+        }
+
+        // ApplyLook gives everything the colours of the look that's on.
+        void ApplyLook()
+        {
+            look = Look.Now;
+            BackColor = page.BackColor = look.Paper;
+            ForeColor = look.Ink;
+            sub.ForeColor = hint.ForeColor = look.Muted;
+            statusDot.ForeColor = dot(look);
+            foreach (var b in new[] { setupBtn, openBtn }) Dress(b, true, look);
+            foreach (var b in new[] { startBtn, folderBtn, shellBtn, themeBtn }) Dress(b, false, look);
+            foreach (var t in new[] { autostart, keepAwake }) { t.Look = look; t.Invalidate(); }
+            foreach (var l in new[] { hostLink, removeLink, help })
+            {
+                l.LinkColor = l.VisitedLinkColor = l == removeLink ? look.Muted : look.Link;
+                l.ActiveLinkColor = look.Ink;
+            }
+            logBox.BackColor = log.BackColor = look.Log;
+            log.ForeColor = look.LogInk;
+            menu.Renderer = themeMenu.Renderer = new MenuLook(look);
+            string choice = Look.Choice;
+            foreach (ToolStripMenuItem i in themeMenu.Items) i.Checked = (string)i.Tag == choice;
+            themeBtn.Text = "Theme: " + (choice == "light" ? "Light" : choice == "dark" ? "Dark" : "Automatic") + " ▾";
+            if (IsHandleCreated) Native.DarkTitle(Handle, look.Dark);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Native.DarkTitle(Handle, look.Dark);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            // Windows switched between light and dark, or to high contrast.
+            if (m.Msg == 0x001A && page != null && (m.LParam == IntPtr.Zero || Marshal.PtrToStringUni(m.LParam) == "ImmersiveColorSet")) BeginInvoke((Action)ApplyLook);
         }
 
         static FlowLayoutPanel Flow(params Control[] items)
@@ -270,18 +362,24 @@ namespace OwnDesktop
             return f;
         }
 
-        Button MakeButton(string text, bool primary)
+        internal static Button MakeButton(string text, bool primary)
         {
-            var b = new Button
+            var b = new PushButton
             {
                 Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand,
                 Padding = new Padding(10, 5, 10, 5), Margin = new Padding(0, 0, 8, 4)
             };
-            b.FlatAppearance.BorderColor = primary ? Signal : Color.FromArgb(195, 187, 168);
-            b.BackColor = primary ? Signal : Color.FromArgb(251, 250, 246);
-            b.ForeColor = primary ? Color.White : Ink;
             if (primary) b.Font = new Font("Segoe UI Semibold", 9.75f);
             return b;
+        }
+
+        internal static void Dress(Button b, bool primary, Look look)
+        {
+            ((PushButton)b).Look = look;
+            b.BackColor = primary ? look.Signal : look.Card;
+            b.ForeColor = primary ? look.OnSignal : look.Ink;
+            b.FlatAppearance.BorderColor = primary ? look.Signal : look.Line;
+            b.FlatAppearance.MouseOverBackColor = b.FlatAppearance.MouseDownBackColor = primary ? look.SignalOver : look.Over;
         }
 
         protected override void OnShown(EventArgs e)
@@ -291,8 +389,8 @@ namespace OwnDesktop
             RunBusy(() =>
             {
                 RefreshStatus();
-                // Starting with Windows: bring Project OWN up too.
-                if (startHidden && Wsl.Exists() && File.Exists(Marker)) StartAndWait();
+                // Starting with Windows, or after an update: bring Project OWN up too.
+                if ((startHidden || startNow) && Wsl.Exists() && File.Exists(Marker)) StartAndWait();
             });
             poll.Start();
         }
@@ -310,7 +408,7 @@ namespace OwnDesktop
                 }
                 return;
             }
-            StopKeepAlive();
+            if (!leaving) StopKeepAlive();
             Native.KeepAwake(false);
             tray.Visible = false;
             base.OnFormClosing(e);
@@ -318,11 +416,16 @@ namespace OwnDesktop
 
         void ShowWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
 
+        public void ShowAgain() { Ui(ShowWindow); }
+
+        // StepAside closes the app for an update, with Linux and the sites left running; the next one takes over.
+        public void StepAside() { Ui(() => { leaving = quitting = true; Close(); }); }
+
         // ShowHosting says how an old laptop or a spare PC hosts sites with
         // Project OWN, with no router settings and nothing to format.
         void ShowHosting()
         {
-            MessageBox.Show(this,
+            Ask("Host sites from this PC",
                 "This PC can host your sites for the whole internet, as it is: no need to wipe it for Linux, and no router settings.\n\n" +
                 "1. Tick Start with Windows and Keep this PC awake, and keep it plugged in.\n\n" +
                 "2. In the panel, add each site with its own domain.\n\n" +
@@ -331,7 +434,18 @@ namespace OwnDesktop
                 "The panel stays on this PC only: nobody on the internet can reach it.\n\n" +
                 "Good to know: closing a laptop's lid still puts it to sleep unless Windows' power options say \"Do nothing\"; " +
                 "Windows Update restarts it now and then, and Project OWN comes back once you sign in. Step by step, with pictures: the Remote access page of the docs.",
-                "Host sites from this PC", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "OK", null, false);
+        }
+
+        // Ask waits for an answer, from any thread; true is the first button.
+        bool Ask(string heading, string text, string yes, string no, bool danger)
+        {
+            if (InvokeRequired) return (bool)Invoke(new Func<bool>(() => Ask(heading, text, yes, no, danger)));
+            using (var q = new Question(look, Icon, heading, text, yes, no, danger))
+            {
+                if (!Visible) q.StartPosition = FormStartPosition.CenterScreen;
+                return q.ShowDialog(Visible ? this : null) == DialogResult.OK;
+            }
         }
 
         void Quit()
@@ -343,7 +457,7 @@ namespace OwnDesktop
         // ---- state
 
         // Marker says setup finished on this PC (the distribution alone may be half set up).
-        static string Marker
+        internal static string Marker
         {
             get
             {
@@ -369,17 +483,18 @@ namespace OwnDesktop
                 startBtn.Enabled = folderBtn.Enabled = shellBtn.Enabled = ready;
                 startBtn.Text = Running() ? "Stop" : "Start";
                 trayStart.Text = Running() ? "Stop" : "Start";
-                if (!wsl) SetStatus(Muted, "Not set up yet", "Windows needs WSL (its built-in Linux) first. Set up adds it; Windows then restarts once.");
-                else if (!ready) SetStatus(Muted, "Not set up yet", "Set up downloads Debian into WSL and installs Project OWN there. About 10 minutes.");
-                else if (up) SetStatus(Ok, "Running", "Panel at http://localhost:" + Wsl.PanelPort + " · sites at http://NAME.localhost");
-                else if (Running()) SetStatus(Signal, "Starting…", "Waiting for the panel to answer.");
-                else SetStatus(Muted, "Stopped", "Start it to work on your sites. It uses memory only while running.");
+                if (!wsl) SetStatus(l => l.Muted, "Not set up yet", "Windows needs WSL (its built-in Linux) first. Set up adds it; Windows then restarts once.");
+                else if (!ready) SetStatus(l => l.Muted, "Not set up yet", "Set up downloads Debian into WSL and installs Project OWN there. It takes a few minutes.");
+                else if (up) SetStatus(l => l.Good, "Running", "Panel at http://localhost:" + Wsl.PanelPort + " · sites at http://NAME.localhost");
+                else if (Running()) SetStatus(l => l.Link, "Starting…", "Waiting for the panel to answer.");
+                else SetStatus(l => l.Muted, "Stopped", "Start it to work on your sites. It uses memory only while running.");
             });
         }
 
-        void SetStatus(Color c, string text, string more)
+        void SetStatus(Func<Look, Color> colour, string text, string more)
         {
-            statusDot.ForeColor = c;
+            dot = colour;
+            statusDot.ForeColor = dot(look);
             status.Text = text;
             hint.Text = more;
             tray.Text = "Project OWN Desktop: " + text;
@@ -424,12 +539,10 @@ namespace OwnDesktop
         {
             if (!Wsl.Installed())
             {
-                bool yes = false;
-                Ui(() => yes = MessageBox.Show(this,
+                if (!Ask("Turn on WSL?",
                     "Project OWN runs in WSL, the Linux that's built into Windows. It isn't turned on yet.\n\n" +
-                    "Turn it on now? Windows asks for permission, and you'll need to restart the PC once. Then open Project OWN Desktop again.",
-                    "Turn on WSL", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK);
-                if (!yes) return;
+                    "Windows asks for permission, and you'll need to restart the PC once. Then open Project OWN Desktop again.",
+                    "Turn on WSL", "Cancel", false)) return;
                 try
                 {
                     var psi = new ProcessStartInfo("wsl.exe", "--install --no-distribution") { UseShellExecute = true, Verb = "runas" };
@@ -561,7 +674,10 @@ namespace OwnDesktop
 
         void OpenSitesFolder()
         {
-            try { Process.Start("explorer.exe", @"\\wsl.localhost\" + Wsl.Distro + @"\srv\own\sites"); }
+            // With the file manager this person has chosen, which may not be Explorer.
+            string sites = @"\\wsl.localhost\" + Wsl.Distro + @"\srv\own\sites";
+            try { Process.Start(new ProcessStartInfo(sites) { UseShellExecute = true }); return; } catch { }
+            try { Process.Start("explorer.exe", sites); }
             catch (Exception e) { Say("Couldn't open the sites folder: " + e.Message); }
         }
 
@@ -573,14 +689,19 @@ namespace OwnDesktop
 
         void Remove()
         {
-            if (MessageBox.Show(this, "Remove Project OWN from this PC?\n\nThis deletes its Linux system with every site, database and file in it. It can't be undone.",
-                "Remove Project OWN", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
-            if (MessageBox.Show(this, "Really delete every site and database in Project OWN Desktop?", "Remove Project OWN",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (!Ask("Remove Project OWN from this PC?", "This deletes its Linux system with every site, database and file in it. It can't be undone.", "Continue", "Cancel", true)) return;
+            if (!Ask("Really delete every site and database in Project OWN Desktop?", "There's no way to get them back afterwards, unless you have a backup elsewhere.", "Delete everything", "Cancel", true)) return;
             RunBusy(() =>
             {
-                Stop();
-                Wsl.Run("--unregister " + Wsl.Distro, Say, null);
+                StopKeepAlive();
+                Wsl.Run("--terminate " + Wsl.Distro, null, null);
+                var said = new List<string>();
+                if (Wsl.Run("--unregister " + Wsl.Distro, l => said.Add(l), null) != 0)
+                {
+                    Say("Windows couldn't remove it:");
+                    foreach (var l in said) Say("  " + l);
+                    return;
+                }
                 try { File.Delete(Marker); } catch { }
                 Autostart.Set(false);
                 Ui(() => autostart.Checked = false);
@@ -590,7 +711,7 @@ namespace OwnDesktop
 
         // ---- helpers
 
-        void Say(string line)
+        internal void Say(string line)
         {
             Ui(() =>
             {
@@ -610,6 +731,212 @@ namespace OwnDesktop
         {
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (Exception e) { Say("Couldn't open " + url + ": " + e.Message); }
+        }
+    }
+
+    // ------------------------------------------------------------------ light and dark
+
+    // Look is the window's colours: the same as the website's, the panel's
+    // and the Mac app's. Automatic follows Windows; a choice is remembered in
+    // the same folder as the setup marker.
+    class Look
+    {
+        public Color Paper, Card, Over, Ink, Muted, Grey, Line, Signal, SignalOver, OnSignal, Link, Good, Log, LogInk;
+        public bool Dark;
+
+        static Color Rgb(int v) { return Color.FromArgb(v >> 16 & 255, v >> 8 & 255, v & 255); }
+
+        static readonly Look Day = new Look
+        {
+            Paper = Rgb(0xF2EFE7), Card = Rgb(0xFBFAF6), Over = Rgb(0xE6E1D3), Ink = Rgb(0x16150F), Muted = Rgb(0x5F5B50), Grey = Rgb(0x7F796B), Line = Rgb(0xC3BBA8),
+            Signal = Rgb(0xC4381E), SignalOver = Rgb(0xA92E17), OnSignal = Color.White, Link = Rgb(0xB5341B), Good = Rgb(0x1F6B3D), Log = Rgb(0x16150F), LogInk = Rgb(0xECE8DD)
+        };
+        static readonly Look Night = new Look
+        {
+            Paper = Rgb(0x1B1A14), Card = Rgb(0x2B2921), Over = Rgb(0x3A372D), Ink = Rgb(0xF2EFE7), Muted = Rgb(0xB4AE9E), Grey = Rgb(0x9A9484), Line = Rgb(0x6E6957),
+            Signal = Rgb(0xC8412A), SignalOver = Rgb(0xB5341B), OnSignal = Color.White, Link = Rgb(0xFF7A5F), Good = Rgb(0x6FCF97), Log = Rgb(0x100F0B), LogInk = Rgb(0xECE8DD),
+            Dark = true
+        };
+
+        // Choice is "light", "dark", or "" to follow Windows.
+        public static string Choice
+        {
+            get
+            {
+                try { string c = File.ReadAllText(File_).Trim(); return c == "light" || c == "dark" ? c : ""; }
+                catch (IOException) { return ""; }
+            }
+            set
+            {
+                try { if (value == "") File.Delete(File_); else File.WriteAllText(File_, value); }
+                catch (IOException) { }
+            }
+        }
+
+        static string File_ { get { return Path.Combine(Path.GetDirectoryName(MainForm.Marker), "theme"); } }
+
+        public static Look Now
+        {
+            get
+            {
+                if (SystemInformation.HighContrast)
+                    return new Look
+                    {
+                        Paper = SystemColors.Window, Card = SystemColors.Window, Over = SystemColors.Window, Ink = SystemColors.WindowText, Muted = SystemColors.WindowText,
+                        Grey = SystemColors.GrayText, Line = SystemColors.WindowText, Signal = SystemColors.Highlight, SignalOver = SystemColors.Highlight, OnSignal = SystemColors.HighlightText,
+                        Link = SystemColors.HotTrack, Good = SystemColors.WindowText, Log = SystemColors.Window, LogInk = SystemColors.WindowText,
+                        Dark = SystemColors.Window.GetBrightness() < 0.5f
+                    };
+                string c = Choice;
+                return c == "dark" || c == "" && WindowsIsDark ? Night : Day;
+            }
+        }
+
+        static bool WindowsIsDark
+        {
+            get
+            {
+                object light = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);
+                return light is int && (int)light == 0;
+            }
+        }
+    }
+
+    // PushButton draws itself while it's greyed out: Windows' own way can't be
+    // read on a dark window.
+    class PushButton : Button
+    {
+        public Look Look;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Enabled || Look == null) { base.OnPaint(e); return; }
+            e.Graphics.Clear(Look.Card);
+            using (var line = new Pen(Look.Line)) e.Graphics.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Look.Grey, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+    }
+
+    // TickBox is a tick box in the window's colours; Windows draws its own
+    // for light windows only.
+    class TickBox : CheckBox
+    {
+        public Look Look = Look.Now;
+        bool over;
+
+        public TickBox() { SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); }
+
+        float K { get { return Dpi / 96f; } }
+        float dpi;
+        float Dpi { get { if (dpi == 0) using (var g = CreateGraphics()) dpi = g.DpiX; return dpi; } }
+
+        public override Size GetPreferredSize(Size proposed)
+        {
+            var t = TextRenderer.MeasureText(Text, Font);
+            return new Size((int)(24 * K) + t.Width, Math.Max(t.Height, (int)(18 * K)));
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Look.Paper);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = 15 * K, y = (Height - s) / 2f;
+            using (var box = Icons.Rounded(new RectangleF(1, y, s, s), 3 * K))
+            using (var fill = new SolidBrush(Checked ? Look.Signal : Look.Card))
+            using (var edge = new Pen(Checked ? Look.Signal : over ? Look.Ink : Look.Muted, K))
+            {
+                g.FillPath(fill, box);
+                g.DrawPath(edge, box);
+            }
+            if (Checked)
+                using (var tick = new Pen(Look.OnSignal, 1.9f * K) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(tick, new[] { new PointF(1 + s * .25f, y + s * .53f), new PointF(1 + s * .43f, y + s * .71f), new PointF(1 + s * .77f, y + s * .31f) });
+            var at = new Rectangle((int)(21 * K), 0, Width - (int)(21 * K), Height);
+            TextRenderer.DrawText(g, Text, Font, at, Look.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            if (Focused && ShowFocusCues)
+                using (var ring = new Pen(Look.Ink, 1) { DashStyle = DashStyle.Dot }) { g.SmoothingMode = SmoothingMode.None; g.DrawRectangle(ring, at.X, at.Y, at.Width - 1, at.Height - 1); }
+        }
+    }
+
+    // MenuLook draws the menus in the window's colours.
+    class MenuLook : ToolStripProfessionalRenderer
+    {
+        readonly Look look;
+
+        public MenuLook(Look l) : base(new Colours(l)) { look = l; RoundedEdges = false; }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = look.Ink; base.OnRenderItemText(e); }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            var r = e.ImageRectangle;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var tick = new Pen(look.Link, r.Width / 8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                e.Graphics.DrawLines(tick, new[] { new PointF(r.X + r.Width * .2f, r.Y + r.Height * .55f), new PointF(r.X + r.Width * .42f, r.Y + r.Height * .75f), new PointF(r.X + r.Width * .82f, r.Y + r.Height * .28f) });
+        }
+
+        class Colours : ProfessionalColorTable
+        {
+            readonly Look l;
+            public Colours(Look look) { l = look; UseSystemColors = false; }
+            public override Color ToolStripDropDownBackground { get { return l.Card; } }
+            public override Color ImageMarginGradientBegin { get { return l.Card; } }
+            public override Color ImageMarginGradientMiddle { get { return l.Card; } }
+            public override Color ImageMarginGradientEnd { get { return l.Card; } }
+            public override Color MenuBorder { get { return l.Line; } }
+            public override Color MenuItemBorder { get { return l.Line; } }
+            public override Color MenuItemSelected { get { return l.Over; } }
+            public override Color SeparatorDark { get { return l.Line; } }
+            public override Color SeparatorLight { get { return l.Card; } }
+        }
+    }
+
+    // Question is a message with one or two buttons, in the window's look
+    // (Windows' own message boxes are always light). With danger, the first
+    // button isn't the one Enter presses.
+    class Question : Form
+    {
+        public Question(Look look, Icon icon, string heading, string text, string yes, string no, bool danger)
+        {
+            Text = "Project OWN Desktop";
+            Icon = icon;
+            Font = new Font("Segoe UI", 9.75f);
+            BackColor = look.Paper;
+            ForeColor = look.Ink;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            float k = Native.Scale(this);
+            Padding = new Padding((int)(20 * k), (int)(16 * k), (int)(20 * k), (int)(14 * k));
+            var wide = new Size((int)(470 * k), 0);
+            var page = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Fill };
+            page.Controls.Add(new Label { Text = heading, Font = new Font("Segoe UI Semibold", 12.5f), AutoSize = true, MaximumSize = wide, Margin = new Padding(0, 0, 0, (int)(8 * k)) });
+            page.Controls.Add(new Label { Text = text, AutoSize = true, MaximumSize = wide, Margin = new Padding(0, 0, 0, (int)(16 * k)), UseMnemonic = false });
+            var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Anchor = AnchorStyles.Right, Margin = new Padding(0) };
+            var first = MainForm.MakeButton(yes, true);
+            first.DialogResult = DialogResult.OK;
+            MainForm.Dress(first, true, look);
+            row.Controls.Add(first);
+            AcceptButton = CancelButton = first;
+            if (no != null)
+            {
+                var second = MainForm.MakeButton(no, false);
+                second.DialogResult = DialogResult.Cancel;
+                second.Margin = new Padding(0, 0, 0, 4);
+                MainForm.Dress(second, false, look);
+                row.Controls.Add(second);
+                CancelButton = second;
+                if (danger) { AcceptButton = second; Shown += (s, e) => second.Select(); }
+            }
+            page.Controls.Add(row);
+            Controls.Add(page);
+            Load += (s, e) => Native.DarkTitle(Handle, look.Dark);
         }
     }
 
@@ -769,7 +1096,7 @@ namespace OwnDesktop
             }
         }
 
-        static GraphicsPath Rounded(RectangleF r, float radius)
+        internal static GraphicsPath Rounded(RectangleF r, float radius)
         {
             float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
             var p = new GraphicsPath();
@@ -801,6 +1128,24 @@ namespace OwnDesktop
             awake = on;
         }
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr window, string app, string ids);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        // DarkTitle asks Windows for a dark or a light title bar (attribute 20,
+        // or 19 before Windows 10 version 2004; older ones keep their light one).
+        public static void DarkTitle(IntPtr window, bool dark)
+        {
+            int on = dark ? 1 : 0;
+            try { if (DwmSetWindowAttribute(window, 20, ref on, 4) != 0) DwmSetWindowAttribute(window, 19, ref on, 4); }
+            catch (Exception) { return; }
+            // Windows 10 draws it again only when the window is activated or not.
+            SendMessage(window, 0x0086, IntPtr.Zero, IntPtr.Zero);
+            SendMessage(window, 0x0086, (IntPtr)(Form.ActiveForm != null && Form.ActiveForm.Handle == window ? 1 : 0), IntPtr.Zero);
+        }
+
+        public static void DarkScrollBar(IntPtr control) { try { SetWindowTheme(control, "DarkMode_Explorer", null); } catch (Exception) { } }
 
         public static void UseSystemDpi()
         {

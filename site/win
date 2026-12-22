@@ -9,7 +9,7 @@
 # release's SHA-256, puts it in %LOCALAPPDATA%\Programs\Project OWN Desktop (no
 # administrator rights), adds it to the Start menu and to Settings > Apps (to
 # remove it), and opens it. Nothing else on the PC changes until you click
-# Set up. Run it again to update.
+# Set up. Run it again to update; your sites keep running meanwhile.
 param(
   [string]$From = '',   # a folder with OwnDesktop.exe and OwnDesktop.exe.sha256, to test a build before release
   [switch]$NoLaunch,    # don't open it afterwards
@@ -29,18 +29,25 @@ param(
 
   function Say([string]$t) { Write-Host "==> $t" -ForegroundColor Cyan }
   function Ok([string]$t) { Write-Host "    + $t" -ForegroundColor Green }
+  function Get-Open { Get-Process -Name OwnDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } }
+  # Close-Open closes an open one, with the program in $With (from v0.32.0 on, it can do that). Its Linux stays up.
+  function Close-Open([string]$With) {
+    if (-not (Get-Open)) { return }
+    Ok 'It''s open, so closing it for a moment (your sites stay up)'
+    if ([version](Get-Item $With).VersionInfo.FileVersion -ge [version]'0.32') { Start-Process -FilePath $With -ArgumentList '--leave' -Wait }
+    for ($i = 0; $i -lt 40 -and (Get-Open); $i++) { Start-Sleep -Milliseconds 500 }
+    if (Get-Open) { throw 'it''s still open. Quit it from its icon next to the clock, then run this again. Your sites come back when you open it.' }
+  }
 
   try {
     # WSL 2, which it runs in, needs these.
     if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Version.Build -lt 19041) {
       throw 'it needs 64-bit Windows 11, or Windows 10 version 2004 or newer.'
     }
-    if (Get-Process -Name OwnDesktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) {
-      throw 'it''s open. Quit it from its icon next to the clock, then run this again. Your sites come back when you open it.'
-    }
 
     if ($Uninstall) {
       Say "Removing $Name"
+      Close-Open $Exe
       if (Test-Path (Join-Path $Dir 'uninstall.ps1')) { & (Join-Path $Dir 'uninstall.ps1') -Quiet; Ok 'Removed.' } else { Ok 'It isn''t installed here.' }
       return
     }
@@ -61,6 +68,13 @@ param(
       if ($want -notmatch '^[0-9a-f]{64}$' -or $want -ne $got) { throw 'the download doesn''t match the release''s SHA-256, so nothing was installed.' }
       Ok 'Downloaded, and checked against the release''s SHA-256'
 
+      # Was it running? Then your sites start again after the update.
+      $up = $false
+      if (Get-Open) {
+        $c = New-Object Net.Sockets.TcpClient
+        try { $up = $c.ConnectAsync('127.0.0.1', 8443).Wait(1500) } catch { } finally { $c.Dispose() }
+      }
+      Close-Open (Join-Path $tmp 'OwnDesktop.exe')
       New-Item -ItemType Directory -Path $Dir -Force | Out-Null
       Copy-Item (Join-Path $tmp 'OwnDesktop.exe') $Exe -Force
       Ok "In $Dir"
@@ -79,12 +93,15 @@ param(
 param([switch]`$Quiet)
 `$ErrorActionPreference = 'SilentlyContinue'
 function Tell([string]`$t) { if (`$Quiet) { Write-Host "    `$t" } else { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show(`$t, '$Name') } }
-if (Get-Process -Name OwnDesktop | Where-Object { `$_.Path -eq '$($Exe -replace "'", "''")' }) { Tell 'Quit $Name first (its icon next to the clock), then remove it again.'; exit 1 }
+function Get-Open { Get-Process -Name OwnDesktop | Where-Object { `$_.Path -eq '$($Exe -replace "'", "''")' } }
+if (Get-Open) { Start-Process '$($Exe -replace "'", "''")' -ArgumentList '--leave' -Wait; for (`$i = 0; `$i -lt 40 -and (Get-Open); `$i++) { Start-Sleep -Milliseconds 500 } }
+if (Get-Open) { Tell 'Quit $Name first (its icon next to the clock), then remove it again.'; exit 1 }
 Remove-Item '$($Shortcut -replace "'", "''")' -Force
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name '$Name' -Force
 Remove-Item '$Key' -Recurse -Force
 `$sites = Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -PathType Container
 if (`$sites) { `$sites = [bool](Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' | Where-Object { `$_.GetValue('DistributionName') -eq 'ProjectOWN' }) }
+if (`$sites) { wsl.exe --terminate ProjectOWN | Out-Null }
 Set-Location `$env:SystemRoot
 Remove-Item '$($Dir -replace "'", "''")' -Recurse -Force
 if (`$sites) { Tell "$Name is removed. Your sites are still on this PC, in its Linux system. To delete them too, run in PowerShell:  wsl --unregister ProjectOWN" } else { Tell '$Name is removed.' }
@@ -105,12 +122,16 @@ if (`$sites) { Tell "$Name is removed. Your sites are still on this PC, in its L
     }
 
     if (-not $NoLaunch) {
-      Start-Process -FilePath $Exe -WorkingDirectory $Dir
+      if ($up) { Start-Process -FilePath $Exe -ArgumentList '--start' -WorkingDirectory $Dir } else { Start-Process -FilePath $Exe -WorkingDirectory $Dir }
       Ok 'Opened'
     }
     Write-Host ''
-    Write-Host '  Next: click Set up in its window. It takes about 10 minutes, and turns on WSL first if it''s off'
-    Write-Host '  (Windows asks once, then restarts).'
+    if (Test-Path (Join-Path $env:LOCALAPPDATA 'ProjectOWN\desktop-ready')) {
+      Write-Host '  It''s up to date. Your sites are where you left them.'
+    } else {
+      Write-Host '  Next: click Set up in its window. It takes a few minutes, and turns on WSL first if it''s off'
+      Write-Host '  (Windows asks once, then restarts).'
+    }
   } catch {
     Write-Host "${Name}: $($_.Exception.Message)" -ForegroundColor Red
     if ($PSCommandPath) { $global:LASTEXITCODE = 1; throw }

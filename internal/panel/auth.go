@@ -343,7 +343,7 @@ func (s *Server) setupDone() bool {
 func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) (any, error) {
 	var out map[string]any
 	s.store.View(func(st *store.State) {
-		out = map[string]any{"setupDone": st.Settings.SetupDone, "hasOwner": st.Owners() > 0, "desktop": s.cfg.Desktop}
+		out = map[string]any{"setupDone": st.Settings.SetupDone, "hasOwner": st.Owners() > 0, "desktop": s.cfg.Desktop, "mac": s.cfg.Mac}
 	})
 	return out, nil
 }
@@ -558,7 +558,7 @@ func (s *Server) me(r *http.Request, p *principal) (any, error) {
 	return map[string]any{
 		"id": p.user.ID, "username": p.user.Username, "role": p.user.Role, "sites": p.user.Sites,
 		"totpEnabled": p.user.TOTPEnabled, "csrf": p.csrf, "via": p.via, "needTotpSetup": pending,
-		"setupDone": setupDone, "version": s.cfg.Version, "desktop": s.cfg.Desktop,
+		"setupDone": setupDone, "version": s.cfg.Version, "desktop": s.cfg.Desktop, "mac": s.cfg.Mac,
 	}, nil
 }
 

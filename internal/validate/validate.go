@@ -51,6 +51,25 @@ func Domain(s string) error {
 	return nil
 }
 
+// LocalOnly says whether a domain only exists on the computer itself:
+// browsers send every NAME.localhost to the machine they run on, no DNS.
+func LocalOnly(domain string) bool {
+	return domain == "localhost" || strings.HasSuffix(domain, ".localhost")
+}
+
+// SiteURL is the address a site is opened at, with no slash at the end:
+// https, or plain http for a NAME.localhost. Browsers trust that one as it
+// is, and it can't have a certificate they'd accept.
+func SiteURL(domain string) string { return Scheme(domain) + "://" + domain }
+
+// Scheme is http or https, as in SiteURL.
+func Scheme(domain string) string {
+	if LocalOnly(domain) {
+		return "http"
+	}
+	return "https"
+}
+
 // Username checks a panel login name.
 func Username(s string) error {
 	if !usernameRe.MatchString(s) {

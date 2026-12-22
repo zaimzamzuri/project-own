@@ -122,6 +122,7 @@ func runPanel(ctx context.Context) error {
 		CLISocket: envOr("OWN_CLI_SOCKET", cliSocket),
 		Version:   Version,
 		Desktop:   os.Getenv("OWN_DESKTOP") == "1",
+		Mac:       os.Getenv("OWN_DESKTOP_ON") == "mac",
 	})
 	if err != nil {
 		return err

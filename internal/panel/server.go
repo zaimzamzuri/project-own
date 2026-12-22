@@ -50,6 +50,8 @@ type Config struct {
 	// Desktop is Project OWN Desktop: the panel on your own PC, listening
 	// only on localhost, signed in to with one-time links (see desktop.go).
 	Desktop bool
+	// Mac says the desktop is a Mac (its texts say so), not a Windows PC.
+	Mac bool
 	// CommunityIndex is where the community app catalogue is read from
 	// (community.go); empty means the usual place.
 	CommunityIndex string
@@ -286,8 +288,9 @@ func (s *Server) refreshWebConfig(ctx context.Context) {
 }
 
 // healWordPress fixes the address of WordPress sites installed with one
-// click from v0.17.0 to v0.24.0, which ended in /public (see the helper's
-// wpHealURL). It changes nothing on any other site.
+// click that older versions got wrong: ending in /public, or https on a
+// NAME.localhost (see the helper's wpHealURL). It changes nothing on any
+// other site.
 func (s *Server) healWordPress(ctx context.Context) {
 	var sites []*store.Site
 	s.store.View(func(st *store.State) {
@@ -304,10 +307,13 @@ func (s *Server) healWordPress(ctx context.Context) {
 			log.Printf("couldn't check %s's WordPress address: %v", site.Domain, err)
 			continue
 		}
-		var r struct{ Fixed bool }
+		var r struct {
+			Fixed    bool
+			From, To string
+		}
 		json.Unmarshal(resp.Result, &r)
 		if r.Fixed {
-			s.audit.Add(store.Entry{Actor: "system", Via: "update", Action: "wordpress.healurl", Target: site.Domain, OK: true, Detail: "its address no longer ends in /public"})
+			s.audit.Add(store.Entry{Actor: "system", Via: "update", Action: "wordpress.healurl", Target: site.Domain, OK: true, Detail: "its address was " + r.From + "; now " + r.To})
 		}
 	}
 }

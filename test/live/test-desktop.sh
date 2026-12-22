@@ -3,8 +3,10 @@
 # does inside WSL). The panel must answer only on localhost; `own
 # desktop-link` makes the owner and a sign-in link that works once; no
 # two-factor is asked; the setup wizard carries on (a starting set, the
-# firewall); and a NAME.localhost site opens, without DNS or certificate
-# nags. Run on a fresh machine, instead of e2e.sh.
+# firewall); a NAME.localhost site opens, without DNS or certificate nags,
+# and so does a one-click WordPress there, over plain http all the way. Then
+# the same as the Mac app installs it. Run on a fresh machine, instead of
+# e2e.sh.
 set -u
 pass=0; fail=0
 ok()   { echo "PASS $*"; pass=$((pass+1)); }
@@ -46,7 +48,7 @@ check "the link works only once" "[ \"\$(curl -sk -o /dev/null -w '%{http_code}'
 check "a second link doesn't make a second owner" "own desktop-link >/dev/null && [ \"\$(jq '[.users[] | select(.role==\"owner\")] | length' /var/lib/own/state.json)\" = 1 ]"
 
 echo "-- the wizard carries on"
-if job "$(post POST /api/setup/preset '{"preset":"static"}' | jq -r .job)"; then ok "a starting set installs"; else bad "starting set"; fi
+if job "$(post POST /api/setup/preset '{"preset":"wordpress"}' | jq -r .job)"; then ok "a starting set installs"; else bad "starting set"; fi
 check "setup finishes with the firewall" "post POST /api/setup/finish '{}' | jq -e '.firewall' >/dev/null && post POST /api/firewall/confirm '{}' >/dev/null"
 
 echo "-- a site at NAME.localhost"
@@ -58,4 +60,37 @@ check "it opens at http://shop.localhost" "curl -s --resolve shop.localhost:80:1
 check "Let's Encrypt isn't offered for it" "[ \"\$(c -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H \"X-CSRF-Token: $CSRF\" $P/api/sites/$SITE/ssl -d '{}')\" = 409 ]"
 check "Doctor doesn't nag about its DNS or two-factor" "! c $P/api/doctor | jq -r '.[].title' | grep -qiE 'shop.localhost|two-factor'"
 check "the activity log has the desktop link" "grep -q 'desktop.link' /var/lib/own/audit.log"
+
+echo "-- one-click WordPress at NAME.localhost"
+D=/srv/own/sites/blog.localhost/public
+OUT=$(post POST /api/sites '{"domain":"blog.localhost","kind":"php"}')
+SITE=$(echo "$OUT" | jq -r .siteId)
+if job "$(echo "$OUT" | jq -r .job)"; then ok "made blog.localhost"; else bad "make blog.localhost"; echo "$OUT"; fi
+JOB=$(post POST /api/sites/$SITE/phpapp '{"app":"wordpress","title":"Blog","email":"me@example.com"}' | jq -r .job)
+if job "$JOB"; then ok "WordPress installs"; else bad "WordPress installs"; fi
+check "the panel gives its address as http" "c $P/api/jobs/$JOB | jq -r '.result.url' | grep -qx 'http://blog.localhost/'"
+WPUSER=$(stat -c %U $D/wp-config.php)
+WPPHP=$(ls /usr/local/lsws/lsphp8*/bin/php 2>/dev/null | tail -1)
+wpo(){ runuser -u "$WPUSER" -- "${WPPHP:-php}" "$(ls /opt/own/tools/wp-cli-*.phar | head -1)" --path=$D --skip-plugins --skip-themes option "$@" 2>/dev/null; }
+b(){ curl -s -m 20 --resolve blog.localhost:80:127.0.0.1 "$@"; }
+check "so does WordPress" "[ \"\$(wpo get siteurl) \$(wpo get home)\" = 'http://blog.localhost http://blog.localhost' ]"
+check "its sign-in form posts to http, so no certificate warning" "b http://blog.localhost/wp-login.php | grep -q 'action=\"http://blog.localhost/wp-login.php\"'"
+WPPW=$(c $P/api/jobs/$JOB | jq -r '.result.login[] | select(.label=="password") | .value')
+WPNAME=$(c $P/api/jobs/$JOB | jq -r '.result.login[] | select(.label!="password") | .value' | head -1)
+rm -f /tmp/jar-wp; b -c /tmp/jar-wp -o /dev/null http://blog.localhost/wp-login.php
+TO=$(b -b /tmp/jar-wp -c /tmp/jar-wp -o /dev/null -w '%{redirect_url}' --data-urlencode "log=$WPNAME" --data-urlencode "pwd=$WPPW" -d testcookie=1 http://blog.localhost/wp-login.php)
+check "its owner signs in, and stays on http" "[ \"$TO\" = http://blog.localhost/wp-admin/ ] && b -b /tmp/jar-wp http://blog.localhost/wp-admin/ | grep -q wpadminbar"
+check "none of its links say https" "! b http://blog.localhost/ | grep -q 'https://blog.localhost'"
+wpo update siteurl https://blog.localhost >/dev/null; wpo update home https://blog.localhost >/dev/null
+SJ=$(jq -c '.sites[] | select(.domain=="blog.localhost") | {id, domain, kind, phpVersion, sysUser}' /var/lib/own/state.json)
+WAS=$(wpo get siteurl); own helper-run wordpress.healurl "{\"site\":$SJ}" >/dev/null 2>&1
+check "one that versions before v0.32.0 gave https is put right" "[ \"$WAS\" = https://blog.localhost ] && [ \"\$(wpo get siteurl) \$(wpo get home)\" = 'http://blog.localhost http://blog.localhost' ]"
+
+echo "-- on a Mac"
+bash "$(dirname "$0")/../../install/install.sh" --desktop=mac --binary="$(command -v own)" > /tmp/own-desk-mac.log 2>&1
+check "the installer says so" "grep -q 'installed on this Mac' /tmp/own-desk-mac.log && grep -qx 'on=mac' /etc/own/desktop"
+sleep 2
+check "the panel says so too" "curl -s $P/api/setup/status | jq -e '.desktop == true and .mac == true' >/dev/null"
+bash "$(dirname "$0")/../../install/install.sh" --binary="$(command -v own)" > /tmp/own-desk-mac.log 2>&1; sleep 2
+check "and stays so after an upgrade" "curl -s $P/api/setup/status | jq -e '.desktop == true and .mac == true' >/dev/null"
 echo "== $pass passed, $fail failed"

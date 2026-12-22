@@ -12,6 +12,7 @@ import (
 	"strings"
 	"text/template"
 
+	"github.com/projectownhq/own/internal/validate"
 	"github.com/projectownhq/own/riftline"
 )
 
@@ -165,6 +166,11 @@ type Install struct {
 	MemoryMB int               // a Java server's heap
 	Options  map[string]string // checked with CheckOptions
 }
+
+// URL is where the app is opened, and Scheme its http or https (plain http
+// only for a NAME.localhost on your own computer).
+func (in Install) URL() string    { return validate.SiteURL(in.Domain) }
+func (in Install) Scheme() string { return validate.Scheme(in.Domain) }
 
 var secretRe = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
@@ -397,7 +403,7 @@ configs:
     ports: ["127.0.0.1:{{.Port}}:80"]
     volumes: ["{{.Data}}/data:/data"]
     environment:
-      DOMAIN: "https://{{.Domain}}"
+      DOMAIN: "{{.URL}}"
       ADMIN_TOKEN: "{{index .Secrets "admin_token"}}"
       TZ: "{{.TZ}}"
 `,
@@ -454,8 +460,9 @@ configs:
     volumes: ["{{.Data}}/data:/home/node/.n8n"]
     environment:
       N8N_HOST: "{{.Domain}}"
-      N8N_PROTOCOL: "https"
-      WEBHOOK_URL: "https://{{.Domain}}/"
+      N8N_PROTOCOL: "{{.Scheme}}"
+      N8N_SECURE_COOKIE: "{{eq .Scheme "https"}}"
+      WEBHOOK_URL: "{{.URL}}/"
       GENERIC_TIMEZONE: "{{.TZ}}"
       TZ: "{{.TZ}}"
 `,
@@ -475,7 +482,7 @@ configs:
       USER_UID: "1000"
       USER_GID: "1000"
       FORGEJO__database__DB_TYPE: "sqlite3"
-      FORGEJO__server__ROOT_URL: "https://{{.Domain}}/"
+      FORGEJO__server__ROOT_URL: "{{.URL}}/"
       FORGEJO__server__DISABLE_SSH: "true"
       TZ: "{{.TZ}}"
 `,
@@ -502,7 +509,7 @@ configs:
       NEXTCLOUD_ADMIN_USER: admin
       NEXTCLOUD_ADMIN_PASSWORD: "{{index .Secrets "admin_password"}}"
       NEXTCLOUD_TRUSTED_DOMAINS: "{{.Domain}}"
-      OVERWRITEPROTOCOL: https
+      OVERWRITEPROTOCOL: {{.Scheme}}
       TRUSTED_PROXIES: "172.16.0.0/12 127.0.0.1"
       TZ: "{{.TZ}}"
   db:
@@ -558,7 +565,7 @@ configs:
       - "{{.Data}}/consume:/usr/src/paperless/consume"
     environment:
       PAPERLESS_REDIS: redis://broker:6379
-      PAPERLESS_URL: "https://{{.Domain}}"
+      PAPERLESS_URL: "{{.URL}}"
       PAPERLESS_SECRET_KEY: "{{index .Secrets "secret_key"}}"
       PAPERLESS_ADMIN_USER: admin
       PAPERLESS_ADMIN_PASSWORD: "{{index .Secrets "admin_password"}}"

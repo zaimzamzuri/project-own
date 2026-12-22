@@ -1,13 +1,14 @@
 #!/bin/bash
-# Debian in a systemd-nspawn container, booted with systemd and with a
-# network of its own, to run the installer and the live suites on Debian
-# where there's no Debian machine to hand (GitHub's arm64 machines are all
-# Ubuntu). Runs on any systemd host, as root.
+# A fresh Debian or Ubuntu in a systemd-nspawn container, booted with systemd
+# and with a network of its own, to run the installer and the live suites in.
+# GitHub's machines are never a fresh server: they come with web servers,
+# databases and Docker, and some run a program of GitHub's own on port 443.
+# Runs on any systemd host, as root.
 #
-#   container.sh up RELEASE SRC   Debian RELEASE (bookworm, trixie) made with
-#                                 debootstrap (kept for the next time), SRC's
-#                                 contents (install/, test/, own) copied to
-#                                 /root/own-src inside, then booted
+#   container.sh up RELEASE SRC   Debian (bookworm, trixie) or Ubuntu (jammy,
+#                                 noble) made with debootstrap (kept for the
+#                                 next time), SRC's contents (install/, test/,
+#                                 own) copied to /root/own-src inside, booted
 #   container.sh run CMD...       a command inside, as root, its output here
 #                                 and its exit status returned
 #   container.sh down             stops it
@@ -23,10 +24,18 @@ up)
     apt-get install -y -q systemd-container debootstrap >/dev/null || exit 1
   fi
   B=/var/lib/machines/base-$REL
+  case "$REL" in
+    jammy|noble)
+      FROM=http://ports.ubuntu.com/ubuntu-ports; [ "$(dpkg --print-architecture)" != amd64 ] || FROM=http://archive.ubuntu.com/ubuntu
+      PARTS=main,universe ;;
+    *) FROM=http://deb.debian.org/debian; PARTS=main ;;
+  esac
   if [ ! -x $B/usr/bin/systemctl ]; then
-    debootstrap --variant=minbase \
+    debootstrap --variant=minbase --components=$PARTS \
       --include=systemd,systemd-sysv,dbus,ca-certificates,curl,sudo,iproute2,procps,gnupg,kmod,iptables,nftables,openssh-server,cron,locales,jq,oathtool \
-      "$REL" $B http://deb.debian.org/debian >/tmp/debootstrap.log 2>&1 </dev/null || { tail -20 /tmp/debootstrap.log; exit 1; }
+      "$REL" $B $FROM >/tmp/debootstrap.log 2>&1 </dev/null || { tail -20 /tmp/debootstrap.log; exit 1; }
+    # updates and security fixes, as every real Ubuntu server has them
+    [ $PARTS = main ] || printf 'deb %s %s main universe\n' $FROM "$REL" $FROM "$REL-updates" $FROM "$REL-security" > $B/etc/apt/sources.list
   fi
   machinectl terminate $M >/dev/null 2>&1; sleep 2
   rm -rf $D; cp -a $B $D   # a fresh system every time
