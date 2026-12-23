@@ -58,6 +58,22 @@ check "safety snapshots kept separately (got $SAF)" "[ $SAF -ge 2 ]"
 NEWEST=$(grep -B4 '"kind": "manual"' /tmp/l | grep -o '"id": "[0-9a-f]*"' | head -1 | grep -o '[0-9a-f]\{64\}')
 own helper-run backup.restore "{\"site\":$A,\"snapshot\":\"$NEWEST\",\"what\":\"all\",\"databases\":[\"shop_db\"],\"check\":true}" >/tmp/o 2>&1 && ok "restore from a kept backup" || { bad "restore after retention"; tail -5 /tmp/o; }
 
+# A restic that's stopped halfway (the server restarts while old backups are
+# pruned) leaves its lock, and restic alone never takes it away. Backups go on
+# all the same.
+STORE=/var/backups/own/site0001; KEY=/etc/own/backup-keys/site0001.key
+# (a lock counts once it's written: until then its name ends in -tmp-NUMBER)
+locks() { find $STORE/locks -type f -size +0 ! -name '*tmp*' | wc -l; }
+restic -q -r $STORE -p $KEY prune >/dev/null 2>&1 & RP=$!
+for _ in $(seq 1 1000); do [ "$(locks)" = 0 ] || break; done
+kill -9 $RP; wait $RP 2>/dev/null
+check "a restic stopped halfway leaves its lock" "[ \$(locks) = 1 ]"
+check "and that keeps restic itself out" "! restic -q -r $STORE -p $KEY snapshots >/dev/null 2>&1"
+own helper-run backup.list "{\"site\":$A}" >/tmp/o 2>&1 && ok "the backups are listed all the same" || { bad "list with a lock left behind"; tail -3 /tmp/o; }
+own helper-run backup.run "{\"site\":$A,\"databases\":[\"shop_db\"]}" >/tmp/o 2>&1 && ok "and the next backup works" || { bad "a backup after a restic stopped halfway"; tail -5 /tmp/o; }
+own helper-run backup.forget "{\"site\":$A,\"keepLast\":2}" >/tmp/o 2>&1 && ok "and so does cleaning up" || { bad "cleaning up after a restic stopped halfway"; tail -5 /tmp/o; }
+check "no lock is left" "[ \$(locks) = 0 ]"
+
 # A real site (WordPress has about 3000 files): older restic prints a line
 # per file, and the snapshot's ID comes last, after megabytes of them.
 mkdir -p "$PUB/many"

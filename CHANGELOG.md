@@ -2,6 +2,12 @@
 
 What changed in each release, newest first. The development history at the end records how the project got here.
 
+## v0.33.2 (2026-12-23)
+
+**Fixed**
+- **Backups go on after one was cut short.** Old backups are cleaned up after a new one, and a site's backups are locked for those moments. If the server restarted or lost power just then, the lock stayed, and from then on every backup, clean-up and restore of that site or app failed with "repository is already locked", until somebody took the lock away by hand. Now a lock that nobody holds any more is taken away, and the work goes on. **If backups of yours stopped with that message, they work again by themselves after the update**; nothing in them was lost.
+- The list of a site's backups is there while old ones are cleaned up. It could show the same message for a moment.
+
 ## v0.33.1 (2026-12-23)
 
 **Fixed**

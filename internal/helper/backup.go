@@ -214,7 +214,16 @@ func restic(ctx context.Context, siteID string, timeout time.Duration, log *logB
 		}
 		log.Printf("Created an encrypted backup store for this site")
 	}
-	return sysx.Run(ctx, timeout, env, "restic", args...)
+	r, err := sysx.Run(ctx, timeout, env, "restic", args...)
+	if err != nil && strings.Contains(r.Output, "already locked") {
+		// lockSite lets one restic at a time work on a store, so this lock is
+		// from one that was stopped halfway (the server restarted while old
+		// backups were pruned, say). It would be in the way of every backup
+		// from then on; unlock takes away what nobody holds any more.
+		sysx.Run(ctx, 5*time.Minute, env, "restic", "unlock")
+		r, err = sysx.Run(ctx, timeout, env, "restic", args...)
+	}
+	return r, err
 }
 
 func backupSite(ctx context.Context, a backupArgs, log *logBuf) (string, error) {
@@ -340,7 +349,8 @@ func taggedSnapshots(ctx context.Context, repoID, tag string) ([]Snapshot, error
 	if _, err := os.Stat(filepath.Join(repoPath(repoID), "config")); err != nil {
 		return []Snapshot{}, nil
 	}
-	r, err := restic(ctx, repoID, 5*time.Minute, &logBuf{}, "snapshots", "--json", "--tag", tag)
+	// (without a lock: the list is there while old backups are pruned, too)
+	r, err := restic(ctx, repoID, 5*time.Minute, &logBuf{}, "snapshots", "--json", "--no-lock", "--tag", tag)
 	if err != nil {
 		return nil, err
 	}
