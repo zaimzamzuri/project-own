@@ -469,7 +469,7 @@ Memory was measured about a minute after each app's first start, with nothing in
 
 <br>
 
-- **Project OWN itself, on your computer.** Project OWN Desktop runs this server, with its panel, on your PC or Mac, to build and test with exactly what your server runs: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js, Python and the rest. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native Windows program for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
+- **Project OWN itself, on your computer.** Project OWN Desktop runs this server, with its panel, on your PC or Mac, to build and test with exactly what your server runs: OpenLiteSpeed, PHP 8.1 to 8.5, MariaDB, Node.js, Python and the rest. It isn't [OWN DevKit](https://zaimzamzuri.my/own-devkit/): that's a separate, native program for Windows and Mac, for everyday development (your own stack of PHP, Node.js, Python and databases, side by side, portable), with no WSL and no virtual machine.
 - **On Windows 10 and 11**, a small app, installed with one line in PowerShell, `irm https://zaimzamzuri.my/project-own/win | iex` (or [OwnDesktop.exe](https://github.com/zaimzamzuri/project-own/releases/latest), in each release). It runs Project OWN in WSL, Windows' built-in Linux.
 - **On a Mac** with Apple silicon (M1 or newer) and macOS 13 or newer, a small app, installed with one line in Terminal, `curl -fsSL https://zaimzamzuri.my/project-own/mac | sh`, with no password asked. It runs Project OWN in a small Linux system of its own, made with the virtualization that's built into macOS.
 - **Set up** does everything, in a few minutes. On Windows it turns on WSL if it's off (Windows asks once, then restarts) and installs Debian from Microsoft's WSL catalogue as its own system called `ProjectOWN`; on a Mac it downloads Debian's own image, checked against its SHA-512, and starts it. Then it runs Project OWN's installer with `--desktop`.
@@ -880,7 +880,7 @@ Every change, and how the project got here, is in the [changelog](CHANGELOG.md).
 
 <br>
 
-- **OWN DevKit**, now out ([website](https://zaimzamzuri.my/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself on your computer.
+- **OWN DevKit**, now out ([website](https://zaimzamzuri.my/own-devkit/), [repository](https://github.com/zaimzamzuri/own-devkit)): your own dev stack on Windows or a Mac, set up your way and carried anywhere. PHP, Node.js, Python, databases and more from official builds, portable or installed, several versions side by side, only what you pick. It's a separate program from Project OWN Desktop, which runs this server itself on your computer.
 - An outside security review
 
 </details>
