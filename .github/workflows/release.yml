@@ -58,10 +58,19 @@ jobs:
         run: |
           pre=""
           case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $pre \
-            --title "Project OWN ${GITHUB_REF_NAME}"
+          # On a second go the release is there already: the same files again.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes $pre \
+              --title "Project OWN ${GITHUB_REF_NAME}"
+          fi
       - name: The installer can download this release, and checks its signature
         run: |
+          # GitHub can need a moment before a new release's files answer.
+          for f in own-linux-amd64 SHA256SUMS SHA256SUMS.sig; do
+            curl -fsSIL --retry 20 --retry-delay 5 --retry-all-errors -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$f"
+          done
           bash install/install.sh --download-only=/tmp/own-dl --version="$GITHUB_REF_NAME" | tee /tmp/dl.log
           grep -q "signature and checksum checked" /tmp/dl.log
           /tmp/own-dl/own version | grep -F "${GITHUB_REF_NAME#v}"
